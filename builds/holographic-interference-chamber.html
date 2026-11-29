@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Holographic Interference Chamber</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #000;
+    overflow: hidden;
+    font-family: 'Courier New', monospace;
+    color: #fff;
+  }
+  canvas { display: block; }
+  .controls {
+    position: fixed;
+    top: 16px;
+    left: 16px;
+    background: rgba(0,0,0,0.75);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 8px;
+    padding: 12px 16px;
+    font-size: 11px;
+    z-index: 10;
+    backdrop-filter: blur(10px);
+  }
+  .controls label {
+    display: block;
+    margin: 6px 0;
+    color: #aaa;
+  }
+  .controls input[type="range"] {
+    width: 140px;
+    vertical-align: middle;
+    margin-right: 6px;
+  }
+  .controls .val {
+    color: #7f7fff;
+    font-size: 10px;
+  }
+  .title {
+    position: fixed;
+    bottom: 16px;
+    right: 20px;
+    color: rgba(255,255,255,0.15);
+    font-size: 11px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    z-index: 10;
+  }
+  .hint {
+    position: fixed;
+    bottom: 16px;
+    left: 20px;
+    color: rgba(255,255,255,0.2);
+    font-size: 10px;
+    letter-spacing: 1px;
+    z-index: 10;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="controls">
+  <label>WAVE COUNT <input type="range" id="waveCount" min="2" max="8" value="4" step="1"><span class="val" id="waveCountVal">4</span></label>
+  <label>FREQUENCY <input type="range" id="freq" min="0.5" max="8" value="2.5" step="0.1"><span class="val" id="freqVal">2.5</span></label>
+  <label>DECAY <input type="range" id="decay" min="0.1" max="3" value="1" step="0.05"><span class="val" id="decayVal">1.0</span></label>
+  <label>MOIRÉ <input type="range" id="moire" min="1" max="6" value="3" step="0.5"><span class="val" id="moireVal">3.0</span></label>
+  <label>HUE SHIFT <input type="range" id="hue" min="0" max="360" value="0" step="1"><span class="val" id="hueVal">0</span></label>
+</div>
+<div class="title">Holographic Interference Chamber</div>
+<div class="hint">move mouse to focus resonance</div>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H, CX, CY;
+let mouse = { x: 0, y: 0, active: false };
+
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  CX = W / 2;
+  CY = H / 2;
+}
+resize();
+window.addEventListener('resize', resize);
+window.addEventListener('mousemove', e => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+  mouse.active = true;
+});
+
+const sliders = {
+  waveCount: document.getElementById('waveCount'),
+  freq: document.getElementById('freq'),
+  decay: document.getElementById('decay'),
+  moire: document.getElementById('moire'),
+  hue: document.getElementById('hue')
+};
+const vals = {
+  waveCount: document.getElementById('waveCountVal'),
+  freq: document.getElementById('freqVal'),
+  decay: document.getElementById('decayVal'),
+  moire: document.getElementById('moireVal'),
+  hue: document.getElementById('hueVal')
+};
+Object.keys(sliders).forEach(k => {
+  sliders[k].addEventListener('input', () => { vals[k].textContent = sliders[k].value; });
+});
+
+function hsl(h, s, l, a) {
+  h = ((h % 360) + 360) % 360;
+  return a !== undefined ? `hsla(${h},${s}%,${l}%,${a})` : `hsl(${h},${s}%,${l}%)`;
+}
+
+function drawFrame(t) {
+  const waveCount = parseFloat(sliders.waveCount.value);
+  const freq = parseFloat(sliders.freq.value);
+  const decay = parseFloat(sliders.decay.value);
+  const moire = parseFloat(sliders.moire.value);
+  const hueShift = parseFloat(sliders.hue.value);
+
+  // Fade trail
+  ctx.fillStyle = 'rgba(0,0,0,0.08)';
+  ctx.fillRect(0, 0, W, H);
+
+  const focalX = mouse.active ? mouse.x : CX + Math.sin(t * 0.0003) * W * 0.15;
+  const focalY = mouse.active ? mouse.y : CY + Math.cos(t * 0.0004) * H * 0.1;
+
+  const resolution = 6;
+  const imgData = ctx.getImageData(0, 0, W, H);
+  const data = imgData.data;
+
+  for (let y = 0; y < H; y += resolution) {
+    for (let x = 0; x < W; x += resolution) {
+      const dx = x - focalX;
+      const dy = y - focalY;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const angle = Math.atan2(dy, dx);
+
+      let val = 0;
+      for (let w = 0; w < waveCount; w++) {
+        const phase = (w / waveCount) * Math.PI * 2 + t * 0.001;
+        const wave = Math.sin(dist * freq * 0.015 - t * 0.002 + phase);
+        const moireWave = Math.sin(angle * moire + t * 0.0005 + w);
+        const envelope = Math.exp(-dist * 0.0015 * decay);
+        val += wave * moireWave * envelope;
+      }
+      val = val / waveCount;
+
+      // Map to color
+      const intensity = (val + 1) * 0.5;
+      const hue = (hueShift + intensity * 200 + dist * 0.15 + t * 0.02) % 360;
+      const sat = 70 + intensity * 30;
+      const light = 15 + intensity * 55;
+      const alpha = Math.max(0, Math.min(1, intensity * 1.2));
+
+      // HSL to RGB
+      const c = (1 - Math.abs(2 * light / 100 - 1)) * (sat / 100);
+      const x2 = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+      const m = light / 100 - c / 2;
+      let r, g, b;
+      if (hue < 60) { r = c; g = x2; b = 0; }
+      else if (hue < 120) { r = x2; g = c; b = 0; }
+      else if (hue < 180) { r = 0; g = c; b = x2; }
+      else if (hue < 240) { r = 0; g = x2; b = c; }
+      else if (hue < 300) { r = x2; g = 0; b = c; }
+      else { r = c; g = 0; b = x2; }
+
+      const ri = Math.floor((r + m) * 255);
+      const gi = Math.floor((g + m) * 255);
+      const bi = Math.floor((b + m) * 255);
+
+      // Fill resolution block
+      for (let dy2 = 0; dy2 < resolution && y + dy2 < H; dy2++) {
+        for (let dx2 = 0; dx2 < resolution && x + dx2 < W; dx2++) {
+          const idx = ((y + dy2) * W + (x + dx2)) * 4;
+          data[idx] = ri;
+          data[idx + 1] = gi;
+          data[idx + 2] = bi;
+          data[idx + 3] = 255;
+        }
+      }
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+
+  // Draw focal glow
+  const grd = ctx.createRadialGradient(focalX, focalY, 0, focalX, focalY, 200);
+  const fhue = (hueShift + t * 0.03) % 360;
+  grd.addColorStop(0, hsl(fhue, 80, 60, 0.06));
+  grd.addColorStop(1, hsl(fhue, 80, 60, 0));
+  ctx.fillStyle = grd;
+  ctx.fillRect(focalX - 200, focalY - 200, 400, 400);
+
+  requestAnimationFrame(drawFrame);
+}
+
+// Initial black fill
+ctx.fillStyle = '#000';
+ctx.fillRect(0, 0, W, H);
+requestAnimationFrame(drawFrame);
+</script>
+</body>
+</html>
