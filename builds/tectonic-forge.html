@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tectonic Forge — Continental Drift Simulator</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #0a0a0f;
+  overflow: hidden;
+  font-family: 'Courier New', monospace;
+  color: #c8c8d0;
+  height: 100vh;
+  width: 100vw;
+}
+canvas { display: block; position: absolute; top: 0; left: 0; }
+#ui {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 10;
+  background: rgba(10, 10, 20, 0.85);
+  border: 1px solid rgba(100, 140, 200, 0.3);
+  border-radius: 12px;
+  padding: 16px 20px;
+  backdrop-filter: blur(10px);
+  max-width: 300px;
+}
+h1 {
+  font-size: 15px;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #7ab8e8;
+  margin-bottom: 4px;
+}
+.subtitle {
+  font-size: 10px;
+  color: #556;
+  letter-spacing: 1px;
+  margin-bottom: 14px;
+}
+.control {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 6px 0;
+  font-size: 11px;
+}
+.control label { color: #889; }
+.control input[type=range] {
+  width: 120px;
+  accent-color: #4a8ec8;
+  height: 3px;
+}
+.control .val { color: #7ab8e8; min-width: 28px; text-align: right; }
+.btn-row { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
+.btn {
+  background: rgba(74, 142, 200, 0.15);
+  border: 1px solid rgba(74, 142, 200, 0.4);
+  color: #7ab8e8;
+  padding: 5px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-family: 'Courier New', monospace;
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  transition: all 0.2s;
+}
+.btn:hover { background: rgba(74, 142, 200, 0.3); border-color: #7ab8e8; }
+.btn.active { background: rgba(74, 142, 200, 0.35); border-color: #7ab8e8; color: #fff; }
+#stats {
+  position: absolute;
+  bottom: 16px;
+  left: 16px;
+  z-index: 10;
+  font-size: 10px;
+  color: #445;
+  letter-spacing: 1px;
+}
+#hint {
+  position: absolute;
+  bottom: 16px;
+  right: 16px;
+  z-index: 10;
+  font-size: 10px;
+  color: #334;
+  letter-spacing: 1px;
+  text-align: right;
+}
+.elevation-legend {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 10;
+  background: rgba(10, 10, 20, 0.85);
+  border: 1px solid rgba(100, 140, 200, 0.2);
+  border-radius: 8px;
+  padding: 10px 14px;
+  backdrop-filter: blur(10px);
+}
+.legend-title {
+  font-size: 9px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #556;
+  margin-bottom: 6px;
+}
+.legend-bar {
+  width: 16px;
+  height: 120px;
+  border-radius: 3px;
+  margin-left: auto;
+}
+.legend-labels {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 120px;
+  font-size: 9px;
+  color: #556;
+  margin-left: 6px;
+}
+.legend-row { display: flex; align-items: center; }
+</style>
+</head>
+<body>
+
+<canvas id="elevation"></canvas>
+<canvas id="plates"></canvas>
+
+<div id="ui">
+  <h1>Tectonic Forge</h1>
+  <div class="subtitle">continental drift simulator</div>
+
+  <div class="control">
+    <label>Plates</label>
+    <input type="range" id="plateCount" min="2" max="10" value="5">
+    <span class="val" id="plateCountVal">5</span>
+  </div>
+  <div class="control">
+    <label>Speed</label>
+    <input type="range" id="speed" min="1" max="100" value="30">
+    <span class="val" id="speedVal">30</span>
+  </div>
+  <div class="control">
+    <label>Resolution</label>
+    <input type="range" id="resolution" min="2" max="8" value="4">
+    <span class="val" id="resolutionVal">4</span>
+  </div>
+  <div class="control">
+    <label>Collision</label>
+    <input type="range" id="collisionForce" min="1" max="100" value="50">
+    <span class="val" id="collisionForceVal">50</span>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn" id="btnReset">Reset</button>
+    <button class="btn" id="btnPause">Pause</button>
+    <button class="btn" id="btnSave">Save</button>
+    <button class="btn" id="btnRegenerate">New World</button>
+  </div>
+</div>
+
+<div class="elevation-legend">
+  <div class="legend-title">Elevation</div>
+  <div class="legend-row">
+    <canvas id="legendBar" class="legend-bar" width="16" height="120"></canvas>
+  </div>
+</div>
+
+<div id="stats">
+  AGE: <span id="age">0</span> MY ·<br>
+  PLATES: <span id="plateStat">5</span> ·
+  FPS: <span id="fps">60</span>
+</div>
+<div id="hint">
+  Click+drag to push plates<br>
+  Right-click to create volcano
+</div>
+
+<script>
+// ── TECTONIC FORGE ──────────────────────────────────────────────
+// Simulates drifting tectonic plates, collision mountain building,
+// rift valley formation, and volcanic activity on a 2D elevation map.
+
+const W = window.innerWidth;
+const H = window.innerHeight;
+
+// ── Resolutions ──────────────────────────────────────────────
+let CELL = 4; // pixel size per cell
+let cols, rows;
+let elevation = [];
+let heatmap = [];
+
+// ── State ────────────────────────────────────────────────────
+let plates = [];
+let paused = false;
+let age = 0;
+let mouseDown = false;
+let mouseButton = 0;
+let mouseX = 0, mouseY = 0;
+let prevMouseX = 0, prevMouseY = 0;
+let plateCount = 5;
+let driftSpeed = 0.3;
+let collisionForce = 0.5;
+
+// ── Color Palettes ───────────────────────────────────────────
+function deepOcean(d) {
+  const t = Math.max(0, Math.min(1, d));
+  if (t < 0.3) return [8, 18, 45];
+  if (t < 0.4) return [15, 50, 90];
+  if (t < 0.5) return [25, 90, 120];
+  if (t < 0.55) return [40, 130, 140];
+  if (t < 0.6) return [60, 155, 120];
+  if (t < 0.65) return [100, 170, 90];
+  if (t < 0.7) return [140, 165, 70];
+  if (t < 0.78) return [170, 150, 60];
+  if (t < 0.85) return [195, 155, 120];
+  if (t < 0.92) return [200, 190, 175];
+  return [230, 235, 245];
+}
+
+function terrainColor(d) {
+  // d: -1 (deep ocean) to +1 (high mountain)
+  const t = (d + 1) / 2; // 0..1
+  const colors = [
+    [10, 20, 55],    // deep ocean
+    [20, 55, 100],   // ocean
+    [30, 90, 130],   // shallow
+    [45, 140, 140],  // coast
+    [70, 155, 110],  // lowland
+    [110, 160, 80],  // plains
+    [150, 150, 65],  // highland
+    [180, 140, 90],  // plateau
+    [200, 175, 140], // mountain
+    [220, 215, 205], // snow
+  ];
+  const idx = t * (colors.length - 1);
+  const i = Math.floor(idx);
+  const f = idx - i;
+  if (i >= colors.length - 1) return colors[colors.length - 1];
+  const a = colors[i], b = colors[i + 1];
+  return [
+    a[0] + (b[0] - a[0]) * f,
+    a[1] + (b[1] - a[1]) * f,
+    a[2] + (b[2] - a[2]) * f
+  ];
+}
+
+function heatColor(d) {
+  const t = Math.max(0, Math.min(1, (d + 1) / 2));
+  if (t < 0.5) {
+    const s = t * 2;
+    return [0, s * 30, s * 120];
+  } else {
+    const s = (t - 0.5) * 2;
+    return [s * 255, s * 60, 0];
+  }
+}
+
+// ── Plate Class ──────────────────────────────────────────────
+class Plate {
+  constructor(x, y, vx, vy, id) {
+    this.x = x;
+    this.y = y;
+    this.vx = vx;
+    this.vy = vy;
+    this.id = id;
+    this.radius = 80 + Math.random() * 140;
+    this.angle = Math.random() * Math.PI * 2;
+    this.spinSpeed = (Math.random() - 0.5) * 0.002;
+    this.elevation = (Math.random() - 0.5) * 0.4; // continental vs oceanic
+    this.targetAngle = this.angle;
+    this.color = [
+      0.5 + Math.random() * 0.5,
+      0.5 + Math.random() * 0.5,
+      0.5 + Math.random() * 0.5
+    ];
+    this.active = true;
+    this.age = 0;
+  }
+
+  update(dt) {
+    this.age += dt;
+    this.x += this.vx * driftSpeed * dt;
+    this.y += this.vy * driftSpeed * dt;
+    this.angle += this.spinSpeed * dt;
+
+    // Soft boundary bounce
+    const margin = this.radius;
+    if (this.x < margin) { this.x = margin; this.vx = Math.abs(this.vx); }
+    if (this.x > W - margin) { this.x = W - margin; this.vx = -Math.abs(this.vx); }
+    if (this.y < margin) { this.y = margin; this.vy = Math.abs(this.vy); }
+    if (this.y > H - margin) { this.y = H - margin; this.vy = -Math.abs(this.vy); }
+
+    // Slow wandering
+    if (Math.random() < 0.005) {
+      const wanderAngle = Math.random() * Math.PI * 2;
+      this.vx += Math.cos(wanderAngle) * 0.15;
+      this.vy += Math.sin(wanderAngle) * 0.15;
+      const spd = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
+      if (spd > 2.5) { this.vx *= 2.5 / spd; this.vy *= 2.5 / spd; }
+      if (spd < 0.2) { this.vx *= 2; this.vy *= 2; }
+    }
+  }
+
+  influence(px, py) {
+    const dx = px - this.x;
+    const dy = py - this.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist < this.radius) {
+      const factor = 1 - dist / this.radius;
+      const cos = Math.cos(this.angle);
+      const sin = Math.sin(this.angle);
+      const localX = dx * cos + dy * sin;
+      const localY = -dx * sin + dy * cos;
+      const noise = Math.sin(localX * 0.02 + this.age * 0.01) *
+                    Math.cos(localY * 0.02 + this.age * 0.013);
+      return this.elevation * factor * (0.7 + 0.3 * noise);
+    }
+    return 0;
+  }
+
+  draw(ctx) {
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.rotate(this.angle);
+    ctx.globalAlpha = 0.12;
+    ctx.fillStyle = `rgb(${this.color[0]*255|0},${this.color[1]*255|0},${this.color[2]*255|0})`;
+    ctx.beginPath();
+    const pts = 8;
+    for (let i = 0; i <= pts; i++) {
+      const a = (i / pts) * Math.PI * 2;
+      const r = this.radius * (0.8 + 0.2 * Math.sin(a * 3 + this.age * 0.02));
+      const x = Math.cos(a) * r;
+      const y = Math.sin(a) * r;
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+// ── World Generation ─────────────────────────────────────────
+function initWorld() {
+  cols = Math.ceil(W / CELL);
+  rows = Math.ceil(H / CELL);
+  elevation = new Float32Array(cols * rows);
+  heatmap = new Float32Array(cols * rows);
+
+  // Noise for seed terrain
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const idx = y * cols + x;
+      const nx = x / cols;
+      const ny = y / rows;
+      elevation[idx] = simpleNoise(nx * 4, ny * 4) * 0.3 +
+                       simpleNoise(nx * 8, ny * 8) * 0.15;
+    }
+  }
+
+  // Create plates
+  createPlates();
+}
+
+function createPlates() {
+  plates = [];
+  // Seed points using Poisson-like distribution
+  const margin = W * 0.15;
+  const candidates = [];
+  for (let i = 0; i < 200; i++) {
+    candidates.push({
+      x: margin + Math.random() * (W - 2 * margin),
+      y: margin + Math.random() * (H - 2 * margin)
+    });
+  }
+
+  // Greedy farthest-point selection
+  const selected = [candidates[0]];
+  while (selected.length < plateCount && selected.length < candidates.length) {
+    let bestDist = 0, bestIdx = 0;
+    for (let i = 0; i < candidates.length; i++) {
+      let minD = Infinity;
+      for (const s of selected) {
+        const d = (candidates[i].x - s.x) ** 2 + (candidates[i].y - s.y) ** 2;
+        if (d < minD) minD = d;
+      }
+      if (minD > bestDist) { bestDist = minD; bestIdx = i; }
+    }
+    selected.push(candidates[bestIdx]);
+  }
+
+  for (let i = 0; i < selected.length; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 0.3 + Math.random() * 1.0;
+    plates.push(new Plate(
+      selected[i].x, selected[i].y,
+      Math.cos(angle) * speed,
+      Math.sin(angle) * speed,
+      i
+    ));
+  }
+}
+
+// ── Simple 2D noise ──────────────────────────────────────────
+function simpleNoise(x, y) {
+  const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+  return (n - Math.floor(n)) * 2 - 1;
+}
+
+function smoothNoise(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const fx = x - ix, fy = y - iy;
+  const sx = fx * fx * (3 - 2 * fx);
+  const sy = fy * fy * (3 - 2 * fy);
+  const n00 = simpleNoise(ix, iy);
+  const n10 = simpleNoise(ix + 1, iy);
+  const n01 = simpleNoise(ix, iy + 1);
+  const n11 = simpleNoise(ix + 1, iy + 1);
+  return (n00 * (1 - sx) + n10 * sx) * (1 - sy) +
+         (n01 * (1 - sx) + n11 * sx) * sy;
+}
+
+function fbm(x, y, octaves = 4) {
+  let val = 0, amp = 1, freq = 1, max = 0;
+  for (let i = 0; i < octaves; i++) {
+    val += smoothNoise(x * freq, y * freq) * amp;
+    max += amp;
+    amp *= 0.5;
+    freq *= 2.1;
+  }
+  return val / max;
+}
+
+// ── Elevation Update ─────────────────────────────────────────
+function updateElevation() {
+  // Reset to plate base influence
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const idx = y * cols + x;
+      const px = x * CELL;
+      const py = y * CELL;
+
+      // Sum plate influences
+      let inf = 0;
+      let closestPlate = null;
+      let closestDist = Infinity;
+      for (const plate of plates) {
+        const dx = px - plate.x;
+        const dy = py - plate.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        const r = plate.radius;
+        if (dist < r * 1.5) {
+          const factor = Math.max(0, 1 - dist / (r * 1.2));
+          inf += plate.elevation * factor * factor;
+        }
+        if (dist < closestDist) {
+          closestDist = dist;
+          closestPlate = plate;
+        }
+      }
+
+      // Smooth base
+      const base = elevation[idx] * 0.3;
+      const tectonic = inf * 1.2;
+      let val = base + tectonic;
+
+      // Add noise texture
+      val += fbm(x * 0.05 + age * 0.0005, y * 0.05 + age * 0.0003, 3) * 0.2;
+
+      // Collision zones between nearby plates → mountain building
+      for (let i = 0; i < plates.length; i++) {
+        for (let j = i + 1; j < plates.length; j++) {
+          const a = plates[i], b = plates[j];
+          const mx = (a.x + b.x) / 2;
+          const my = (a.y + b.y) / 2;
+          const dx = px - mx, dy = py - my;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          const approach = -(a.vx * (b.x - a.x) + a.vy * (b.y - a.y));
+          if (approach > 0 && dist < 150) {
+            const factor = (1 - dist / 150) * approach * 0.03 * collisionForce;
+            val += factor;
+          }
+          // Divergence → rift
+          if (approach < -0.5 && dist < 120) {
+            const factor = (1 - dist / 120) * approach * 0.02;
+            val += factor;
+          }
+        }
+      }
+
+      // Sea level
+      if (val < -0.15) val += (val + 0.15) * 0.3; // ocean floor flattens
+
+      // Slow erosion
+      heatmap[idx] = heatmap[idx] * 0.95 + val * 0.05;
+      elevation[idx] = heatmap[idx];
+    }
+  }
+}
+
+// ── Rendering ────────────────────────────────────────────────
+const elevCanvas = document.getElementById('elevation');
+const elevCtx = elevCanvas.getContext('2d');
+const plateCanvas = document.getElementById('plates');
+const plateCtx = plateCanvas.getContext('2d');
+const imgData = elevCtx.createImageData(W, H);
+const data = imgData.data;
+
+function renderElevation() {
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const cx = Math.floor(x / CELL);
+      const cy = Math.floor(y / CELL);
+      if (cx >= cols || cy >= rows) continue;
+      const val = elevation[cy * cols + cx];
+      const color = terrainColor(val);
+      const idx = (y * W + x) * 4;
+      data[idx] = color[0];
+      data[idx + 1] = color[1];
+      data[idx + 2] = color[2];
+      data[idx + 3] = 255;
+    }
+  }
+  elevCtx.putImageData(imgData, 0, 0);
+
+  // Subtle grid overlay
+  elevCtx.strokeStyle = 'rgba(100, 140, 200, 0.03)';
+  elevCtx.lineWidth = 0.5;
+  for (let x = 0; x < W; x += CELL * 8) {
+    elevCtx.beginPath();
+    elevCtx.moveTo(x, 0);
+    elevCtx.lineTo(x, H);
+    elevCtx.stroke();
+  }
+  for (let y = 0; y < H; y += CELL * 8) {
+    elevCtx.beginPath();
+    elevCtx.moveTo(0, y);
+    elevCtx.lineTo(W, y);
+    elevCtx.stroke();
+  }
+}
+
+function renderPlates() {
+  plateCtx.clearRect(0, 0, W, H);
+
+  // Draw plate boundaries
+  plateCtx.strokeStyle = 'rgba(200, 160, 80, 0.15)';
+  plateCtx.lineWidth = 1.5;
+  for (let i = 0; i < plates.length; i++) {
+    for (let j = i + 1; j < plates.length; j++) {
+      const a = plates[i], b = plates[j];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const minDist = (a.radius + b.radius) * 0.8;
+      if (dist < minDist * 1.5) {
+        const alpha = Math.max(0, 1 - dist / (minDist * 1.5));
+        plateCtx.strokeStyle = `rgba(200, 160, 80, ${alpha * 0.2})`;
+        plateCtx.beginPath();
+        plateCtx.moveTo(a.x, a.y);
+        plateCtx.lineTo(b.x, b.y);
+        plateCtx.stroke();
+      }
+    }
+  }
+
+  // Draw plates
+  for (const plate of plates) {
+    plate.draw(plateCtx);
+  }
+
+  // Draw cursor
+  if (mouseDown) {
+    plateCtx.strokeStyle = 'rgba(122, 184, 232, 0.5)';
+    plateCtx.lineWidth = 2;
+    plateCtx.beginPath();
+    plateCtx.arc(mouseX, mouseY, 40, 0, Math.PI * 2);
+    plateCtx.stroke();
+    plateCtx.beginPath();
+    plateCtx.moveTo(prevMouseX, prevMouseY);
+    plateCtx.lineTo(mouseX, mouseY);
+    plateCtx.stroke();
+  }
+}
+
+// ── Volcanoes ────────────────────────────────────────────────
+let volcanoes = [];
+
+function addVolcano(x, y) {
+  volcanoes.push({ x, y, age: 0, maxAge: 200 + Math.random() * 300 });
+  // Add elevation
+  for (let dy = -20; dy <= 20; dy++) {
+    for (let dx = -20; dx <= 20; dx++) {
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (d < 20) {
+        const cx = Math.floor((x + dx) / CELL);
+        const cy = Math.floor((y + dy) / CELL);
+        if (cx >= 0 && cx < cols && cy >= 0 && cy < rows) {
+          const idx = cy * cols + cx;
+          const h = (1 - d / 20) * 0.5;
+          elevation[idx] = Math.max(elevation[idx], h);
+          heatmap[idx] = elevation[idx];
+        }
+      }
+    }
+  }
+}
+
+function updateVolcanoes() {
+  for (let i = volcanoes.length - 1; i >= 0; i--) {
+    volcanoes[i].age++;
+    if (volcanoes[i].age > volcanoes[i].maxAge) volcanoes.splice(i, 1);
+  }
+}
+
+function renderVolcanoes() {
+  for (const v of volcanoes) {
+    const alpha = 1 - v.age / v.maxAge;
+    const glow = plateCtx.createRadialGradient(v.x, v.y, 0, v.x, v.y, 30);
+    glow.addColorStop(0, `rgba(255, 100, 20, ${alpha * 0.8})`);
+    glow.addColorStop(0.3, `rgba(255, 60, 10, ${alpha * 0.4})`);
+    glow.addColorStop(1, 'rgba(255, 30, 0, 0)');
+    plateCtx.fillStyle = glow;
+    plateCtx.beginPath();
+    plateCtx.arc(v.x, v.y, 30, 0, Math.PI * 2);
+    plateCtx.fill();
+
+    // Particle
+    if (Math.random() < 0.3) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 5 + Math.random() * 15;
+      const px = v.x + Math.cos(a) * r;
+      const py = v.y + Math.sin(a) * r - Math.random() * 20;
+      plateCtx.fillStyle = `rgba(255, ${100 + Math.random()*100 | 0}, 20, ${alpha * 0.7})`;
+      plateCtx.beginPath();
+      plateCtx.arc(px, py, 1 + Math.random() * 2, 0, Math.PI * 2);
+      plateCtx.fill();
+    }
+  }
+}
+
+// ── Mouse Interaction ────────────────────────────────────────
+document.addEventListener('mousedown', (e) => {
+  mouseDown = true;
+  mouseButton = e.button;
+  mouseX = e.clientX;
+  mouseY = e.clientY;
+  prevMouseX = mouseX;
+  prevMouseY = mouseY;
+  if (e.button === 2) addVolcano(e.clientX, e.clientY);
+});
+document.addEventListener('mouseup', () => mouseDown = false);
+document.addEventListener('mousemove', (e) => {
+  prevMouseX = mouseX; prevMouseY = mouseY;
+  mouseX = e.clientX; mouseY = e.clientY;
+});
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+function applyMouseForce() {
+  if (!mouseDown || mouseButton !== 0) return;
+  const dx = mouseX - prevMouseX;
+  const dy = mouseY - prevMouseY;
+  const speed = Math.sqrt(dx * dx + dy * dy);
+  if (speed < 1) return;
+  const force = speed * 0.02;
+  for (const plate of plates) {
+    const pdx = plate.x - mouseX;
+    const pdy = plate.y - mouseY;
+    const dist = Math.sqrt(pdx * pdx + pdy * pdy);
+    if (dist < 200) {
+      const factor = (1 - dist / 200) * force;
+      plate.vx += (dx / speed) * factor;
+      plate.vy += (dy / speed) * factor;
+    }
+  }
+  // Also push elevation at cursor
+  const cx = Math.floor(mouseX / CELL);
+  const cy = Math.floor(mouseY / CELL);
+  const r = 8;
+  for (let dy = -r; dy <= r; dy++) {
+    for (let dx = -r; dx <= r; dx++) {
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (d > r) continue;
+      const ix = cx + dx, iy = cy + dy;
+      if (ix >= 0 && ix < cols && iy >= 0 && iy < rows) {
+        const f = (1 - d / r) * 0.05;
+        elevation[iy * cols + ix] += f;
+        heatmap[iy * cols + ix] = elevation[iy * cols + ix];
+      }
+    }
+  }
+}
+
+// ── Controls ─────────────────────────────────────────────────
+document.getElementById('plateCount').addEventListener('input', (e) => {
+  plateCount = +e.target.value;
+  document.getElementById('plateCountVal').textContent = plateCount;
+  document.getElementById('plateStat').textContent = plateCount;
+});
+document.getElementById('speed').addEventListener('input', (e) => {
+  driftSpeed = +e.target.value / 100;
+  document.getElementById('speedVal').textContent = e.target.value;
+});
+document.getElementById('resolution').addEventListener('input', (e) => {
+  CELL = +e.target.value;
+  document.getElementById('resolutionVal').textContent = e.target.value;
+});
+document.getElementById('collisionForce').addEventListener('input', (e) => {
+  collisionForce = +e.target.value / 100;
+  document.getElementById('collisionForceVal').textContent = e.target.value;
+});
+document.getElementById('btnPause').addEventListener('click', (e) => {
+  paused = !paused;
+  e.target.textContent = paused ? 'Resume' : 'Pause';
+  e.target.classList.toggle('active', paused);
+});
+document.getElementById('btnReset').addEventListener('click', () => {
+  initWorld();
+  age = 0;
+  volcanoes = [];
+});
+document.getElementById('btnRegenerate').addEventListener('click', () => {
+  initWorld();
+  age = 0;
+  volcanoes = [];
+});
+document.getElementById('btnSave').addEventListener('click', () => {
+  const link = document.createElement('a');
+  link.download = `tectonic-forge-${Date.now()}.png`;
+  link.href = elevCanvas.toDataURL('image/png');
+  link.click();
+});
+
+// ── Legend Bar ───────────────────────────────────────────────
+const legendCanvas = document.getElementById('legendBar');
+const legendCtx = legendCanvas.getContext('2d');
+for (let y = 0; y < 120; y++) {
+  const d = (1 - y / 119) * 2 - 1;
+  const c = terrainColor(d);
+  legendCtx.fillStyle = `rgb(${c[0]|0},${c[1]|0},${c[2]|0})`;
+  legendCtx.fillRect(0, y, 16, 1);
+}
+
+// ── Resize ───────────────────────────────────────────────────
+function resize() {
+  // Keep canvas size, just update if window changed
+}
+window.addEventListener('resize', () => {
+  // Full reinit on resize
+  const newW = window.innerWidth;
+  const newH = window.innerHeight;
+  if (Math.abs(newW - W) > 10 || Math.abs(newH - H) > 10) {
+    location.reload();
+  }
+});
+
+// ── Main Loop ────────────────────────────────────────────────
+let lastTime = performance.now();
+let frameCount = 0;
+let fpsTime = 0;
+
+function loop(now) {
+  requestAnimationFrame(loop);
+
+  const dt = Math.min(3, (now - lastTime) / 16.67);
+  lastTime = now;
+
+  // FPS
+  frameCount++;
+  fpsTime += now - lastTime + (dt * 16.67);
+  if (frameCount % 30 === 0) {
+    document.getElementById('fps').textContent = (1000 / ((now - lastTime) / dt) || 60) | 0;
+  }
+
+  if (!paused) {
+    age += dt;
+
+    // Update plates
+    for (const plate of plates) plate.update(dt);
+
+    // Update elevation (every other frame for perf)
+    if (frameCount % 2 === 0) updateElevation();
+
+    // Volcanoes
+    updateVolcanoes();
+
+    // Mouse
+    applyMouseForce();
+  }
+
+  renderElevation();
+  renderPlates();
+  renderVolcanoes();
+
+  // Age display
+  document.getElementById('age').textContent = (age * 0.1) | 0;
+}
+
+// ── Init ─────────────────────────────────────────────────────
+initWorld();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
