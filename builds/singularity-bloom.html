@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Singularity Bloom</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #000;
+    overflow: hidden;
+    font-family: 'Courier New', monospace;
+    color: #888;
+  }
+  canvas {
+    display: block;
+    cursor: crosshair;
+  }
+  .controls {
+    position: fixed;
+    top: 16px;
+    left: 16px;
+    z-index: 10;
+    background: rgba(0,0,0,0.75);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 10px;
+    padding: 14px 18px;
+    font-size: 11px;
+    letter-spacing: 1px;
+    backdrop-filter: blur(6px);
+    min-width: 200px;
+  }
+  .controls h2 {
+    color: #fff;
+    font-size: 13px;
+    margin-bottom: 10px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+  }
+  .control-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+  .control-row label {
+    color: #666;
+    text-transform: uppercase;
+    font-size: 10px;
+  }
+  .control-row input[type="range"] {
+    width: 90px;
+    accent-color: #7b6fff;
+  }
+  .palette-btns {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+    flex-wrap: wrap;
+  }
+  .palette-btn {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    cursor: pointer;
+    transition: border-color 0.2s, transform 0.2s;
+  }
+  .palette-btn:hover {
+    transform: scale(1.15);
+  }
+  .palette-btn.active {
+    border-color: #fff;
+  }
+  .info {
+    position: fixed;
+    bottom: 14px;
+    right: 16px;
+    font-size: 10px;
+    color: #333;
+    letter-spacing: 1px;
+    text-align: right;
+    z-index: 10;
+  }
+  .stats {
+    margin-top: 8px;
+    color: #444;
+    font-size: 10px;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="controls">
+  <h2>✦ Singularity Bloom</h2>
+  <div class="control-row">
+    <label>Particles</label>
+    <input type="range" id="particleCount" min="100" max="3000" value="1200">
+  </div>
+  <div class="control-row">
+    <label>Trail</label>
+    <input type="range" id="trailLen" min="1" max="20" value="8">
+  </div>
+  <div class="control-row">
+    <label>Gravity</label>
+    <input type="range" id="gravity" min="1" max="30" value="10">
+  </div>
+  <div class="control-row">
+    <label>Turbulence</label>
+    <input type="range" id="turbulence" min="0" max="50" value="15">
+  </div>
+  <div class="control-row">
+    <label>Palette</label>
+  </div>
+  <div class="palette-btns" id="paletteBtns"></div>
+  <div class="stats" id="stats">1200 particles · 1 attractor</div>
+</div>
+<div class="info">
+  click = add attractor<br>
+  space = toggle bloom<br>
+  c = clear attractors<br>
+  r = reset
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+let W, H;
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// Palettes — each has a set of hues + accent colors
+const palettes = [
+  { name: 'Aurora',  hues: [140, 180, 220, 260, 300], accent: '#ffffff', bg: '#020208' },
+  { name: 'Inferno', hues: [0, 20, 40, 55, 15],     accent: '#ffcc00', bg: '#080202' },
+  { name: 'Ocean',   hues: [190, 210, 230, 170, 250],accent: '#aaddff', bg: '#010610' },
+  { name: 'Bloom',   hues: [320, 340, 360, 280, 30], accent: '#ffe0f0', bg: '#060208' },
+  { name: 'Neon',    hues: [120, 180, 300, 60, 240], accent: '#ffffff', bg: '#020202' },
+  { name: 'Monochrome', hues: [0, 0, 0, 0, 0],     accent: '#ffffff', bg: '#050505' },
+];
+let currentPalette = 0;
+
+function getColor(palette, t) {
+  const p = palettes[palette];
+  const hueIdx = Math.floor(t * (p.hues.length - 1));
+  const nextIdx = Math.min(hueIdx + 1, p.hues.length - 1);
+  const frac = (t * (p.hues.length - 1)) - hueIdx;
+  const h1 = p.hues[hueIdx];
+  const h2 = p.hues[nextIdx];
+  const h = h1 === h2 ? h1 : h1 + (h2 - h1) * frac;
+  const s = 70 + Math.sin(t * 6.28) * 25;
+  const l = 45 + Math.cos(t * 4.0) * 20;
+  return `hsla(${h}, ${s}%, ${l}%, `;
+}
+
+// Build palette buttons
+const paletteBtns = document.getElementById('paletteBtns');
+palettes.forEach((p, i) => {
+  const btn = document.createElement('div');
+  btn.className = 'palette-btn' + (i === 0 ? ' active' : '');
+  btn.style.background = `linear-gradient(135deg, hsl(${p.hues[0]},80%,55%), hsl(${p.hues[2]||p.hues[0]},80%,55%))`;
+  btn.title = p.name;
+  btn.onclick = () => {
+    currentPalette = i;
+    document.querySelectorAll('.palette-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  };
+  paletteBtns.appendChild(btn);
+});
+
+// Attractors
+let attractors = [];
+function addAttractor(x, y) {
+  attractors.push({
+    x: x || Math.random() * W,
+    y: y || Math.random() * H,
+    vx: (Math.random() - 0.5) * 0.3,
+    vy: (Math.random() - 0.5) * 0.3,
+    mass: 0.5 + Math.random() * 1.5,
+    hue: Math.random(),
+    phase: Math.random() * Math.PI * 2,
+  });
+}
+
+// Initialize with one attractor
+addAttractor(W / 2, H / 2);
+
+canvas.addEventListener('click', (e) => {
+  addAttractor(e.clientX, e.clientY);
+  updateStats();
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') {
+    bloomEnabled = !bloomEnabled;
+  } else if (e.key === 'c') {
+    attractors = [];
+    updateStats();
+  } else if (e.key === 'r') {
+    initParticles();
+  }
+});
+
+// Particles
+let particles = [];
+let bloomEnabled = true;
+
+function createParticle() {
+  const a = attractors[Math.floor(Math.random() * attractors.length)] || { x: W/2, y: H/2, hue: 0 };
+  const angle = Math.random() * Math.PI * 2;
+  const dist = 50 + Math.random() * 200;
+  return {
+    x: a.x + Math.cos(angle) * dist,
+    y: a.y + Math.sin(angle) * dist,
+    vx: (Math.random() - 0.5) * 2,
+    vy: (Math.random() - 0.5) * 2,
+    life: 0.5 + Math.random() * 0.5,
+    maxLife: 300 + Math.random() * 400,
+    hue: Math.random(),
+    size: 0.5 + Math.random() * 1.5,
+    attractorIdx: Math.floor(Math.random() * Math.max(1, attractors.length)),
+  };
+}
+
+function initParticles() {
+  const count = parseInt(document.getElementById('particleCount').value);
+  particles = [];
+  for (let i = 0; i < count; i++) {
+    particles.push(createParticle());
+  }
+}
+initParticles();
+
+document.getElementById('particleCount').addEventListener('input', () => {
+  initParticles();
+  updateStats();
+});
+
+function updateStats() {
+  document.getElementById('stats').textContent =
+    `${particles.length} particles · ${attractors.length} attractor${attractors.length !== 1 ? 's' : ''}`;
+}
+
+// Noise function (simplex-like)
+function noise(x, y, z) {
+  const X = Math.floor(x) & 255;
+  const Y = Math.floor(y) & 255;
+  const Z = Math.floor(z) & 255;
+  x -= Math.floor(x);
+  y -= Math.floor(y);
+  z -= Math.floor(z);
+  const u = x * x * (3 - 2 * x);
+  const v = y * y * (3 - 2 * y);
+  const w = z * z * (3 - 2 * z);
+  const a = (X + Y * 57 + Z * 131) * 0.01745329;
+  const b = (X + 1 + Y * 57 + Z * 131) * 0.01745329;
+  const c = (X + (Y + 1) * 57 + Z * 131) * 0.01745329;
+  const d = (X + 1 + (Y + 1) * 57 + Z * 131) * 0.01745329;
+  return Math.sin(a + u * (Math.sin(b) - Math.sin(a))) * (1 - v) +
+         Math.sin(c + u * (Math.sin(d) - Math.sin(c))) * v;
+}
+
+// Mouse influence
+let mouse = { x: W/2, y: H/2, active: false };
+canvas.addEventListener('mousemove', (e) => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+  mouse.active = true;
+});
+canvas.addEventListener('mouseleave', () => { mouse.active = false; });
+
+let time = 0;
+let frame = 0;
+
+function animate() {
+  frame++;
+
+  // Fade trail
+  const trailAlpha = parseInt(document.getElementById('trailLen').value) / 100;
+  ctx.fillStyle = palettes[currentPalette].bg;
+  ctx.globalAlpha = Math.max(0.02, trailAlpha);
+  ctx.fillRect(0, 0, W, H);
+  ctx.globalAlpha = 1;
+
+  // Update attractors — gentle orbital drift
+  attractors.forEach((a, i) => {
+    a.phase += 0.003;
+    const cx = W / 2 + Math.cos(a.phase * (0.5 + i * 0.3)) * W * 0.25;
+    const cy = H / 2 + Math.sin(a.phase * (0.7 + i * 0.2)) * H * 0.25;
+    a.x += (cx - a.x) * 0.001;
+    a.y += (cy - a.y) * 0.001;
+    a.x += a.vx;
+    a.y += a.vy;
+    // Bounce softly
+    if (a.x < 0 || a.x > W) a.vx *= -1;
+    if (a.y < 0 || a.y > H) a.vy *= -1;
+    a.x = Math.max(0, Math.min(W, a.x));
+    a.y = Math.max(0, Math.min(H, a.y));
+  });
+
+  const gravityStrength = parseInt(document.getElementById('gravity').value) / 1000;
+  const turbulence = parseInt(document.getElementById('turbulence').value) / 1000;
+
+  // Update & draw particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.life++;
+
+    if (p.life > p.maxLife || p.x < -50 || p.x > W + 50 || p.y < -50 || p.y > H + 50) {
+      particles[i] = createParticle();
+      continue;
+    }
+
+    // Pick attractor — cycle for dynamic behavior
+    const aIdx = (Math.floor(p.life / 120) + p.attractorIdx) % Math.max(1, attractors.length);
+    const a = attractors[aIdx] || attractors[0];
+
+    if (!a) {
+      particles[i] = createParticle();
+      continue;
+    }
+
+    const dx = a.x - p.x;
+    const dy = a.y - p.y;
+    const dist = Math.sqrt(dx * dx + dy * dy) + 0.1;
+    const force = gravityStrength * a.mass * 50 / (dist + 10);
+
+    // Gravitational pull toward attractor
+    p.vx += (dx / dist) * force;
+    p.vy += (dy / dist) * force;
+
+    // Turbulence / noise
+    const n = noise(p.x * 0.003, p.y * 0.003, time * 0.5);
+    const angle = n * Math.PI * 4;
+    p.vx += Math.cos(angle) * turbulence * 8;
+    p.vy += Math.sin(angle) * turbulence * 8;
+
+    // Mouse repulsion
+    if (mouse.active) {
+      const mdx = p.x - mouse.x;
+      const mdy = p.y - mouse.y;
+      const mDist = Math.sqrt(mdx * mdx + mdy * mdy) + 0.1;
+      if (mDist < 150) {
+        const mForce = (150 - mDist) / 150 * 0.8;
+        p.vx += (mdx / mDist) * mForce;
+        p.vy += (mdy / mDist) * mForce;
+      }
+    }
+
+    // Damping
+    p.vx *= 0.96;
+    p.vy *= 0.96;
+
+    // Speed cap
+    const speed = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
+    if (speed > 6) {
+      p.vx = (p.vx / speed) * 6;
+      p.vy = (p.vy / speed) * 6;
+    }
+
+    p.x += p.vx;
+    p.y += p.vy;
+
+    // Color based on speed + life
+    const lifeT = p.life / p.maxLife;
+    const speedT = Math.min(speed / 4, 1);
+    const colorT = (speedT * 0.6 + lifeT * 0.4 + p.hue * 0.3) % 1;
+    const alpha = Math.sin(lifeT * Math.PI) * 0.7;
+
+    const colorBase = getColor(currentPalette, colorT);
+
+    // Draw with glow
+    if (bloomEnabled) {
+      ctx.shadowBlur = 6 + speed * 3;
+      ctx.shadowColor = colorBase + '0.6)';
+    } else {
+      ctx.shadowBlur = 0;
+    }
+
+    ctx.fillStyle = colorBase + alpha + ')';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size * (0.8 + speed * 0.4), 0, Math.PI * 2);
+    ctx.fill();
+
+    // Trail line to previous position (approximate)
+    if (speed > 0.5) {
+      const tailX = p.x - p.vx * 2;
+      const tailY = p.y - p.vy * 2;
+      ctx.strokeStyle = colorBase + (alpha * 0.3) + ')';
+      ctx.lineWidth = p.size * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(tailX, tailY);
+      ctx.stroke();
+    }
+  }
+
+  ctx.shadowBlur = 0;
+
+  // Draw attractor cores
+  attractors.forEach((a, i) => {
+    const pulse = Math.sin(time * 2 + a.phase) * 0.3 + 0.7;
+    const r = 3 * a.mass * pulse;
+    const c = getColor(currentPalette, (i * 0.3 + time * 0.1) % 1);
+
+    if (bloomEnabled) {
+      ctx.shadowBlur = 20;
+      ctx.shadowColor = c + '0.8)';
+    }
+
+    ctx.fillStyle = c + '0.9)';
+    ctx.beginPath();
+    ctx.arc(a.x, a.y, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Soft ring
+    ctx.strokeStyle = c + '0.15)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(a.x, a.y, r + 8 + Math.sin(time * 3 + i) * 4, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.shadowBlur = 0;
+  });
+
+  time += 0.016;
+  requestAnimationFrame(animate);
+}
+
+// Initial fade in
+ctx.fillStyle = palettes[currentPalette].bg;
+ctx.fillRect(0, 0, W, H);
+
+animate();
+
+// Handle resize attractor repositioning
+window.addEventListener('resize', () => {
+  attractors.forEach(a => {
+    a.x = Math.min(a.x, W);
+    a.y = Math.min(a.y, H);
+  });
+});
+</script>
+</body>
+</html>
