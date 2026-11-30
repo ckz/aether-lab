@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Metaball Blob Chamber</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a0f;
+    overflow: hidden;
+    font-family: 'Courier New', monospace;
+    color: #ccc;
+  }
+  canvas { display: block; }
+  #ui {
+    position: fixed;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    z-index: 10;
+    background: rgba(10, 10, 20, 0.75);
+    backdrop-filter: blur(10px);
+    padding: 10px 20px;
+    border-radius: 50px;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  #ui button {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.1);
+    color: #aaa;
+    padding: 7px 13px;
+    border-radius: 20px;
+    cursor: pointer;
+    font-family: 'Courier New', monospace;
+    font-size: 11px;
+    letter-spacing: 1px;
+    transition: all 0.2s;
+  }
+  #ui button:hover {
+    background: rgba(255,255,255,0.12);
+    color: #fff;
+  }
+  #ui button.active {
+    background: rgba(120, 100, 255, 0.25);
+    border-color: rgba(120, 100, 255, 0.5);
+    color: #fff;
+  }
+  #info {
+    position: fixed;
+    bottom: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 11px;
+    color: #3a3a4a;
+    letter-spacing: 1px;
+    text-align: center;
+    z-index: 10;
+    white-space: nowrap;
+  }
+  #info span { color: #666; }
+  #counter {
+    position: fixed;
+    top: 20px;
+    right: 24px;
+    font-size: 10px;
+    color: #333;
+    letter-spacing: 1px;
+    z-index: 10;
+  }
+</style>
+</head>
+<body>
+<div id="ui">
+  <button class="palette-btn active" data-palette="0">Lava</button>
+  <button class="palette-btn" data-palette="1">Ocean</button>
+  <button class="palette-btn" data-palette="2">Neon</button>
+  <button class="palette-btn" data-palette="3">Aurora</button>
+  <button class="palette-btn" data-palette="4">Monochrome</button>
+</div>
+<div id="counter"></div>
+<div id="info">
+  <span>Click</span> spawn · <span>Drag</span> attract · <span>Scroll</span> resize · <span>Space</span> burst
+</div>
+<canvas id="c"></canvas>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+let W, H;
+
+// Offscreen renderer at reduced resolution
+const SCALE = 5;
+let offCanvas, offCtx, offW, offH;
+let imageData, pixels;
+
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  offW = Math.ceil(W / SCALE);
+  offH = Math.ceil(H / SCALE);
+  offCanvas = document.createElement('canvas');
+  offCanvas.width = offW;
+  offCanvas.height = offH;
+  offCtx = offCanvas.getContext('2d');
+  imageData = offCtx.createImageData(offW, offH);
+  pixels = imageData.data;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// --- Palettes ---
+const palettes = [
+  { // Lava
+    name: 'Lava',
+    bg: [18, 5, 5],
+    colors: [
+      [255, 34, 0],
+      [255, 85, 0],
+      [255, 136, 0],
+      [255, 170, 0],
+      [255, 204, 0],
+      [255, 68, 0],
+      [238, 17, 0],
+      [255, 119, 0]
+    ]
+  },
+  { // Ocean
+    name: 'Ocean',
+    bg: [3, 10, 20],
+    colors: [
+      [0, 51, 170],
+      [0, 85, 204],
+      [0, 119, 238],
+      [0, 153, 255],
+      [0, 187, 255],
+      [0, 102, 221],
+      [0, 68, 187],
+      [0, 136, 255]
+    ]
+  },
+  { // Neon
+    name: 'Neon',
+    bg: [10, 4, 16],
+    colors: [
+      [255, 0, 255],
+      [0, 255, 136],
+      [255, 0, 136],
+      [136, 0, 255],
+      [0, 255, 204],
+      [255, 68, 0],
+      [0, 136, 255],
+      [255, 0, 170]
+    ]
+  },
+  { // Aurora
+    name: 'Aurora',
+    bg: [4, 18, 10],
+    colors: [
+      [0, 255, 102],
+      [0, 204, 170],
+      [68, 255, 136],
+      [136, 102, 255],
+      [0, 255, 170],
+      [34, 221, 204],
+      [102, 255, 68],
+      [170, 68, 255]
+    ]
+  },
+  { // Monochrome
+    name: 'Monochrome',
+    bg: [8, 8, 12],
+    colors: [
+      [170, 170, 204],
+      [204, 204, 221],
+      [136, 136, 170],
+      [221, 221, 238],
+      [119, 119, 170],
+      [187, 187, 204],
+      [153, 153, 187],
+      [204, 204, 221]
+    ]
+  }
+];
+
+let currentPalette = 0;
+
+// --- Blobs ---
+const blobs = [];
+const MAX_BLOBS = 40;
+
+class Blob {
+  constructor(x, y, r, vx, vy) {
+    this.x = x;
+    this.y = y;
+    this.r = r;
+    this.vx = vx !== undefined ? vx : (Math.random() - 0.5) * 2;
+    this.vy = vy !== undefined ? vy : (Math.random() - 0.5) * 2;
+    this.phase = Math.random() * Math.PI * 2;
+    this.wobbleAmp = 0.02 + Math.random() * 0.03;
+    this.life = 1;
+    this.decay = 0;
+    this.pulsePhase = Math.random() * Math.PI * 2;
+    this.pulseSpeed = 0.02 + Math.random() * 0.02;
+  }
+  update() {
+    this.phase += this.wobbleAmp;
+    this.pulsePhase += this.pulseSpeed;
+    this.vx += Math.sin(this.phase) * 0.04;
+    this.vy += Math.cos(this.phase * 0.8) * 0.04;
+
+    if (mouse.down) {
+      const dx = mouse.x - this.x;
+      const dy = mouse.y - this.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < 280 && dist > 1) {
+        const force = 0.5 / (dist * 0.05 + 1);
+        this.vx += (dx / dist) * force;
+        this.vy += (dy / dist) * force;
+      }
+    }
+
+    const margin = this.r * 0.5;
+    if (this.x < margin) this.vx += 0.15;
+    if (this.x > W - margin) this.vx -= 0.15;
+    if (this.y < margin) this.vy += 0.15;
+    if (this.y > H - margin) this.vy -= 0.15;
+
+    this.vx *= 0.993;
+    this.vy *= 0.993;
+
+    const speed = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
+    if (speed > 3.5) {
+      this.vx = (this.vx / speed) * 3.5;
+      this.vy = (this.vy / speed) * 3.5;
+    }
+
+    this.x += this.vx;
+    this.y += this.vy;
+
+    if (this.decay > 0) this.life -= this.decay;
+  }
+  get r() { return this._r; }
+  set r(v) { this._r = v; }
+  getDisplayRadius() {
+    return (this.r || this._r || 30) * (1 + 0.06 * Math.sin(this.pulsePhase)) * this.life;
+  }
+}
+
+// Initialize blobs with `_r` backing field
+Object.defineProperty(Blob.prototype, '_r', {
+  get() { return this.__r || 30; },
+  set(v) { this.__r = v; },
+  configurable: true,
+  enumerable: false
+});
+Object.defineProperty(Blob.prototype, 'r', {
+  get() { return this.__r || 30; },
+  set(v) { this.__r = v; },
+  configurable: true,
+  enumerable: true
+});
+
+function spawnBlob(x, y, r) {
+  if (blobs.length >= MAX_BLOBS) blobs.shift();
+  const b = new Blob(x, y, r || (25 + Math.random() * 35));
+  blobs.push(b);
+}
+
+function spawnInitial() {
+  for (let i = 0; i < 14; i++) {
+    spawnBlob(
+      100 + Math.random() * (W - 200),
+      100 + Math.random() * (H - 200),
+      25 + Math.random() * 40
+    );
+  }
+}
+
+// Delay initial spawn until we have dimensions
+setTimeout(spawnInitial, 50);
+
+// --- Mouse ---
+const mouse = { x: -1000, y: -1000, down: false };
+canvas.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+canvas.addEventListener('mousedown', e => {
+  mouse.down = true;
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+  spawnBlob(e.clientX, e.clientY, 20 + Math.random() * 35);
+});
+canvas.addEventListener('mouseup', () => mouse.down = false);
+canvas.addEventListener('mouseleave', () => { mouse.down = false; mouse.x = -1000; mouse.y = -1000; });
+
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  const t = e.touches[0];
+  mouse.x = t.clientX; mouse.y = t.clientY; mouse.down = true;
+  spawnBlob(t.clientX, t.clientY, 20 + Math.random() * 35);
+}, { passive: false });
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  const t = e.touches[0];
+  mouse.x = t.clientX; mouse.y = t.clientY;
+}, { passive: false });
+canvas.addEventListener('touchend', () => mouse.down = false);
+
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  let nearest = null, nearDist = Infinity;
+  for (const b of blobs) {
+    const dx = b.x - mouse.x, dy = b.y - mouse.y;
+    const d = dx * dx + dy * dy;
+    if (d < nearDist) { nearDist = d; nearest = b; }
+  }
+  if (nearest) nearest.r = Math.max(8, Math.min(100, nearest.r - e.deltaY * 0.05));
+}, { passive: false });
+
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    for (let i = 0; i < 8; i++) {
+      const angle = (i / 8) * Math.PI * 2;
+      spawnBlob(W/2 + Math.cos(angle) * 120, H/2 + Math.sin(angle) * 120, 15 + Math.random() * 25);
+    }
+  }
+});
+
+// --- Palette buttons ---
+document.querySelectorAll('.palette-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.palette-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentPalette = parseInt(btn.dataset.palette);
+  });
+});
+
+// --- Pixel field renderer ---
+function colorLerp(a, b, t) {
+  return [
+    a[0] + (b[0] - a[0]) * t,
+    a[1] + (b[1] - a[1]) * t,
+    a[2] + (b[2] - a[2]) * t
+  ];
+}
+
+function renderField() {
+  const pal = palettes[currentPalette];
+  const colors = pal.colors;
+
+  // Clear
+  pixels.fill(0);
+  for (let i = 0; i < offW * offH; i++) {
+    pixels[i * 4 + 3] = 255;
+  }
+
+  const bg = pal.bg;
+  for (let j = 0; j < offH; j++) {
+    for (let i = 0; i < offW; i++) {
+      const px = i * SCALE + SCALE / 2;
+      const py = j * SCALE + SCALE / 2;
+
+      let sum = 0;
+      let maxBlobInfluence = 0;
+      let closestBlob = null;
+
+      for (const b of blobs) {
+        if (b.life <= 0) continue;
+        const dx = px - b.x;
+        const dy = py - b.y;
+        const d2 = dx * dx + dy * dy;
+        const r = b.r * (1 + 0.06 * Math.sin(b.pulsePhase)) * b.life;
+        const influence = (r * r) / (d2 + 1);
+        sum += influence;
+        if (influence > maxBlobInfluence) {
+          maxBlobInfluence = influence;
+          closestBlob = b;
+        }
+      }
+
+      const idx = (j * offW + i) * 4;
+
+      if (sum > 0.8) {
+        // Inside metaball
+        const intensity = Math.min(1, (sum - 0.8) / 2.0);
+        const smoothIntensity = intensity * intensity * (3 - 2 * intensity); // smoothstep
+
+        // Color based on closest blob
+        const ci = closestBlob ? closestBlob.pulsePhase % colors.length : 0;
+        const ci0 = Math.floor(Math.abs(ci)) % colors.length;
+        const ci1 = (ci0 + 1) % colors.length;
+        const cf = ci - Math.floor(ci);
+        const baseColor = colorLp(colors[ci0], colors[ci1], (cf + 1) % 1);
+
+        // Brightness varies with field intensity
+        const bright = 0.5 + smoothIntensity * 0.5;
+
+        // Edge glow — higher near threshold, dimmer deep inside
+        const edgeFactor = Math.max(0, 1 - smoothIntensity * 0.7);
+
+        pixels[idx]     = Math.min(255, baseColor[0] * bright * (0.7 + edgeFactor * 0.3));
+        pixels[idx + 1] = Math.min(255, baseColor[1] * bright * (0.7 + edgeFactor * 0.3));
+        pixels[idx + 2] = Math.min(255, baseColor[2] * bright * (0.7 + edgeFactor * 0.3));
+        pixels[idx + 3] = 255;
+      } else if (sum > 0.3) {
+        // Outer glow
+        const glowIntensity = (sum - 0.3) / 0.5;
+        const ci = closestBlob ? closestBlob.pulsePhase % colors.length : 0;
+        const ci0 = Math.floor(Math.abs(ci)) % colors.length;
+        const col = colors[ci0];
+        const a = glowIntensity * 0.25;
+
+        pixels[idx]     = bg[0] + (col[0] - bg[0]) * a;
+        pixels[idx + 1] = bg[1] + (col[1] - bg[1]) * a;
+        pixels[idx + 2] = bg[2] + (col[2] - bg[2]) * a;
+        pixels[idx + 3] = 255;
+      } else {
+        // Background
+        pixels[idx]     = bg[0];
+        pixels[idx + 1] = bg[1];
+        pixels[idx + 2] = bg[2];
+        pixels[idx + 3] = 255;
+      }
+    }
+  }
+
+  offCtx.putImageData(imageData, 0, 0);
+
+  // Draw scaled up to main canvas
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(offCanvas, 0, 0, W, H);
+
+  // Overlay glossy highlight on each blob center
+  for (const b of blobs) {
+    if (b.life <= 0) continue;
+    const r = b.r * b.life;
+    const grad = ctx.createRadialGradient(
+      b.x - r * 0.2, b.y - r * 0.3, r * 0.05,
+      b.x, b.y, r * 0.7
+    );
+    grad.addColorStop(0, 'rgba(255,255,255,0.12)');
+    grad.addColorStop(0.5, 'rgba(255,255,255,0.03)');
+    grad.addColorStop(1, 'transparent');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, r * 0.7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function colorLp(a, b, t) {
+  return [
+    a[0] + (b[0] - a[0]) * t,
+    a[1] + (b[1] - a[1]) * t,
+    a[2] + (b[2] - a[2]) * t
+  ];
+}
+
+// --- Animation loop ---
+function animate() {
+  // Update blobs
+  for (const b of blobs) b.update();
+
+  // Remove dead
+  for (let i = blobs.length - 1; i >= 0; i--) {
+    if (blobs[i].life <= 0) blobs.splice(i, 1);
+  }
+
+  renderField();
+
+  document.getElementById('counter').textContent =
+    blobs.length + ' blobs · ' + (offW * offH / 1000).toFixed(0) + 'k cells';
+
+  requestAnimationFrame(animate);
+}
+
+animate();
+</script>
+</body>
+</html>
