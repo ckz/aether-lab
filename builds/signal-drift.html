@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Signal Drift — Deep Space Signal Explorer</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #000;
+    font-family: 'Courier New', monospace;
+    color: #0f0;
+    overflow: hidden;
+    height: 100vh;
+    cursor: crosshair;
+  }
+  canvas { display: block; }
+  #hud {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    padding: 16px 24px;
+    background: linear-gradient(to bottom, rgba(0,0,0,0.9), transparent);
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    pointer-events: none;
+    z-index: 10;
+  }
+  #hud > * { pointer-events: auto; }
+  .hud-block {
+    background: rgba(0, 20, 0, 0.6);
+    border: 1px solid rgba(0, 255, 0, 0.2);
+    border-radius: 6px;
+    padding: 10px 16px;
+    backdrop-filter: blur(4px);
+  }
+  .hud-label {
+    color: #0a6;
+    font-size: 9px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+  .hud-value {
+    color: #0f8;
+    font-size: 14px;
+    font-weight: bold;
+  }
+  #freq-display {
+    font-size: 28px;
+    color: #0fc;
+    text-shadow: 0 0 20px rgba(0, 255, 200, 0.6);
+    letter-spacing: 2px;
+  }
+  #signal-meter {
+    width: 200px;
+    height: 8px;
+    background: rgba(0, 255, 0, 0.1);
+    border: 1px solid rgba(0, 255, 0, 0.3);
+    border-radius: 4px;
+    margin-top: 6px;
+    overflow: hidden;
+    position: relative;
+  }
+  #signal-fill {
+    height: 100%;
+    background: linear-gradient(to right, #040, #0f0, #0ff);
+    border-radius: 3px;
+    transition: width 0.15s;
+    box-shadow: 0 0 10px rgba(0, 255, 0, 0.5);
+  }
+  #story-panel {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0, 10, 5, 0.95);
+    border: 1px solid rgba(0, 255, 150, 0.3);
+    border-radius: 12px;
+    padding: 20px 28px;
+    max-width: 600px;
+    width: 90%;
+    text-align: center;
+    backdrop-filter: blur(8px);
+    transition: opacity 0.5s, transform 0.5s;
+    z-index: 10;
+  }
+  #story-panel.hidden {
+    opacity: 0;
+    transform: translateX(-50%) translateY(20px);
+    pointer-events: none;
+  }
+  #story-source {
+    color: #0a6;
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+  #story-text {
+    color: #cfc;
+    font-size: 14px;
+    line-height: 1.7;
+    font-style: italic;
+  }
+  #story-hint {
+    color: #065;
+    font-size: 10px;
+    margin-top: 10px;
+    letter-spacing: 1px;
+  }
+  #instructions {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    background: rgba(0, 10, 5, 0.8);
+    border: 1px solid rgba(0, 255, 150, 0.15);
+    border-radius: 8px;
+    padding: 12px 16px;
+    font-size: 10px;
+    color: #065;
+    line-height: 1.8;
+    backdrop-filter: blur(4px);
+    z-index: 5;
+  }
+  #scanline {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 2px,
+      rgba(0, 255, 100, 0.015) 2px,
+      rgba(0, 255, 100, 0.015) 4px
+    );
+    pointer-events: none;
+    z-index: 100;
+  }
+  #vignette {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,0.7) 100%);
+    pointer-events: none;
+    z-index: 99;
+  }
+  .glow-text {
+    animation: glow 2s ease-in-out infinite;
+  }
+  @keyframes glow {
+    0%, 100% { text-shadow: 0 0 10px currentColor; }
+    50% { text-shadow: 0 0 25px currentColor, 0 0 40px currentColor; }
+  }
+  @keyframes fadeInUp {
+    from { opacity: 0; transform: translateX(-50%) translateY(20px); }
+    to { opacity: 1; transform: translateX(-50%) translateY(0); }
+  }
+  #story-panel.visible {
+    animation: fadeInUp 0.6s ease-out forwards;
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="scanline"></div>
+<div id="vignette"></div>
+
+<div id="hud">
+  <div>
+    <div class="hud-block" style="margin-bottom: 8px;">
+      <div class="hud-label">◈ Signal Drift</div>
+      <div class="hud-value" id="coord-display">SECTOR α-00</div>
+    </div>
+    <div class="hud-block">
+      <div class="hud-label">Signals Found</div>
+      <div class="hud-value" id="score">0 / 9</div>
+    </div>
+  </div>
+  <div style="text-align: right;">
+    <div class="hud-block">
+      <div class="hud-label">◉ Frequency</div>
+      <div class="hud-value" id="freq-display">87.5 MHz</div>
+      <div id="signal-meter">
+        <div id="signal-fill" style="width: 0%;"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="story-panel" class="hidden">
+  <div id="story-source">TRANSMISSION // <span id="source-name">UNKNOWN</span></div>
+  <div id="story-text"></div>
+  <div id="story-hint">[ scroll to tune • SPACE to save signal ]</div>
+</div>
+
+<div id="instructions">
+  SCROLL — tune frequency<br>
+  SPACE — save signal<br>
+  MOVE — look around<br>
+  Find all 9 transmissions
+</div>
+
+<script>
+// ============ CANVAS SETUP ============
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let W, H;
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// ============ AUDIO ENGINE ============
+let audioCtx = null;
+function initAudio() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+function playTone(freq, duration = 0.15, type = 'sine', vol = 0.03) {
+  if (!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+  osc.frequency.exponentialRampToValueAtTime(freq * 0.5, audioCtx.currentTime + duration);
+  gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + duration);
+}
+function playScanNoise() {
+  if (!audioCtx) return;
+  const bufferSize = audioCtx.sampleRate * 0.05;
+  const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < bufferSize; i++) {
+    data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.3));
+  }
+  const source = audioCtx.createBufferSource();
+  const gain = audioCtx.createGain();
+  source.buffer = buffer;
+  gain.gain.setValueAtTime(0.008, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.05);
+  source.connect(gain);
+  gain.connect(audioCtx.destination);
+  source.start();
+}
+function playSignalLock() {
+  playTone(440, 0.1, 'square', 0.02);
+  setTimeout(() => playTone(880, 0.2, 'sine', 0.03), 100);
+  setTimeout(() => playTone(1320, 0.3, 'sine', 0.02), 200);
+}
+function playBurst() {
+  for (let i = 0; i < 8; i++) {
+    setTimeout(() => playTone(200 + Math.random() * 800, 0.1, 'sine', 0.015), i * 30);
+  }
+}
+
+// ============ STORY DATA ============
+const SIGNALS = [
+  {
+    freq: 92.3,
+    source: "STATION ECHO-7",
+    location: "Orbit of Tau Ceti e",
+    year: "2187",
+    text: "We were supposed to be the first wave. The colony ships left twelve years ago. We stayed behind to keep the relay running. Sometimes, when the ion storm clears, I swear I can hear their beacons. Not the automated ones — the hand-cranked ones from the old days. As if they're saying: we made it. We're here. Come find us."
+  },
+  {
+    freq: 104.7,
+    source: "DR. YUKI TANAKA",
+    location: "Lunar Array Alpha",
+    year: "2093",
+    text: "The signal isn't from the stars. I've triangulated it seventeen times now. It's coming from underground. Not natural — manufactured. Whatever built those tunnels under the Sea of Tranquility, they left something behind. Something that's been broadcasting on a mathematical prime sequence for three billion years. It started yesterday. Or maybe it never stopped and we only just learned to listen."
+  },
+  {
+    freq: 118.9,
+    source: "LAST TRANSMISSION // HMS RELIANT",
+    location: "Kuiper Belt Outpost",
+    year: "2341",
+    text: "If anyone receives this: the thing we found in the ice isn't dormant. It's dreaming. We can see the REM patterns in its neural scan. Whatever it dreams about becomes real in a three-kilometer radius. Yesterday it dreamed of a forest. Today the entire deck is covered in trees that weren't there yesterday. The carbon dating says they're forty thousand years old. We're going to try to communicate. Wish us luck. Don't come looking if you don't hear from us again."
+  },
+  {
+    freq: 76.4,
+    source: "CIPHER FRAGMENT Δ",
+    location: "Deep Space Probe Voyager-12",
+    year: "3042",
+    text: "— .-. . -. -.-. / ..-. .-.. .- --. / -.-. --- -. --..-- / .. / -. .- -- .-.. .-.. --- / .-- .- ... / .-.. .. --. .... - / --- ..- .-.. -.-- / -... . .-.. .-.. . -. -.. / .- / .-- .- ... / - .... .- -. -.. --- --..-- / - .... . / .-. .-- .- - .. -.-. .-.. / - .. -- .- --. . -. --- / - --- / .-.. . -. --..-- / --- ..- .-.. -.-- / -... . .-.. .-.. . -. -.. / .- / --- ..-. / -.-- --- ..- .-.. -.-- / .-.. .. --. .... -"
+  },
+  {
+    freq: 131.2,
+    source: "COMMANDER ELENA VOSS",
+    location: "Station Theta, Lagrange-5",
+    year: "2104",
+    text: "I've been alone on this station for eleven months. The supply ship is three weeks overdue. Last week I started hearing singing through the comms array — not radio, not interference. Someone singing in a language I don't recognize. I checked the recordings against every known dialect in the database. Nothing matched. Then I noticed the waveform pattern. It's not random. It's encoding coordinates. I don't think the singing is coming from space. I think it's coming from the station. From somewhere inside the walls."
+  },
+  {
+    freq: 88.1,
+    source: "ARCHIVE NODE 7Ω",
+    location: "Beneath the Pacific Ocean",
+    year: "Unknown",
+    text: "This is not a distress signal. This is an invitation. The civilization that built the monoliths at the bottom of this ocean is not extinct. They are merely — elsewhere. They left because this planet became uncomfortable. They will return when the signal at 88.1 MHz has been broadcast for one thousand continuous years. We have been broadcasting it for 997. Do not stop the signal. Do not answer it. Just let it run. We are not ready to meet our landlords."
+  },
+  {
+    freq: 145.6,
+    source: "AUTOMATED BEACON // PROXIMA STATION",
+    location: "Proxima Centauri b Orbit",
+    year: "2199",
+    text: "Automated message. Station abandoned due to solar flare event. Life support failing. If you have come to investigate: the greenhouse is still functioning. The tomatoes are the only things that kept the previous crew alive during the blackout. They wrote a journal on the greenhouse wall. Entry 47 says: 'The plants are the only things that don't know we're alone.' I haven't found a way to delete this automated message. If you're reading it, that means the solar panels are working again. Come inside. The tomatoes are still growing."
+  },
+  {
+    freq: 99.9,
+    source: "PULSE // ANOMALY Ω-9",
+    location: "Between Galaxies",
+    year: "∞",
+    text: "We are not from anywhere you have maps for. We have been traveling between the voids for as long as your species has been using tools. We saw your first radio transmissions. We watched you split the atom. We have been waiting for you to develop deep-space receivers because we wanted to say one thing, before the void between us becomes too wide: you are not alone, and you are not late. The universe is a conversation. You have been listening. Now we are speaking back."
+  },
+  {
+    freq: 112.5,
+    source: "GHOST SIGNAL // ORBITAL CEMETERY",
+    location: "Earth Orbit, Low",
+    year: "2089",
+    text: "This is a memorial broadcast. Every astronaut who died in orbit between 1961 and 2089 has their voice encoded in this signal. Not recordings — we extracted the resonance patterns from their final communications and wove them together. If you tune your receiver to 112.5 MHz and hold very still, you can hear them. Not speaking. Not exactly. More like a choir of echoes, each one a fragment of a last transmission, layered until it becomes something new. Something that sounds like forgiveness."
+  }
+];
+
+// ============ GAME STATE ============
+let mouseX = W / 2, mouseY = H / 2;
+let currentFreq = 87.5;
+let targetFreq = 87.5;
+let foundSignals = new Set();
+let activeSignal = null;
+let storyTimeout = null;
+let cameraX = 0, cameraY = 0;
+let targetCamX = 0, targetCamY = 0;
+let scanningBeep = 0;
+
+// ============ STAR FIELD ============
+const stars = [];
+for (let i = 0; i < 400; i++) {
+  stars.push({
+    x: Math.random() * 4000 - 2000,
+    y: Math.random() * 4000 - 2000,
+    z: Math.random() * 3 + 0.5,
+    size: Math.random() * 1.5 + 0.3,
+    twinkle: Math.random() * Math.PI * 2,
+    twinkleSpeed: Math.random() * 0.02 + 0.005,
+    hue: Math.random() < 0.1 ? Math.random() * 60 + 180 : 0,
+    sat: Math.random() < 0.1 ? '60%' : '0%',
+    light: Math.random() < 0.1 ? '70%' : '90%'
+  });
+}
+
+// ============ NEBULA CLOUDS ============
+const nebulae = [];
+for (let i = 0; i < 6; i++) {
+  nebulae.push({
+    x: Math.random() * 3000 - 1500,
+    y: Math.random() * 3000 - 1500,
+    radius: Math.random() * 300 + 150,
+    hue: Math.random() * 360,
+    alpha: Math.random() * 0.03 + 0.01,
+    drift: Math.random() * 0.1 - 0.05
+  });
+}
+
+// ============ SIGNAL BEACONS ============
+const beacons = SIGNALS.map((s, i) => ({
+  ...s,
+  id: i,
+  x: (Math.random() - 0.5) * 3000,
+  y: (Math.random() - 0.5) * 3000,
+  pulsePhase: Math.random() * Math.PI * 2,
+  discovered: false
+}));
+
+// ============ PARTICLES ============
+const particles = [];
+for (let i = 0; i < 80; i++) {
+  particles.push({
+    x: Math.random() * W,
+    y: Math.random() * H,
+    vx: (Math.random() - 0.5) * 0.3,
+    vy: (Math.random() - 0.5) * 0.3,
+    size: Math.random() * 1.5 + 0.5,
+    alpha: Math.random() * 0.5 + 0.1,
+    life: Math.random()
+  });
+}
+
+// ============ SIGNAL RIPPLES ============
+const ripples = [];
+
+// ============ UPDATE ============
+function update() {
+  // Smooth frequency
+  currentFreq += (targetFreq - currentFreq) * 0.08;
+
+  // Camera follows mouse with parallax
+  targetCamX = (mouseX / W - 0.5) * 200;
+  targetCamY = (mouseY / H - 0.5) * 200;
+  cameraX += (targetCamX - cameraX) * 0.02;
+  cameraY += (targetCamY - cameraY) * 0.02;
+
+  // Update stars
+  stars.forEach(s => {
+    s.twinkle += s.twinkleSpeed;
+  });
+
+  // Update nebulae
+  nebulae.forEach(n => {
+    n.hue += n.drift;
+  });
+
+  // Update particles
+  particles.forEach(p => {
+    p.x += p.vx;
+    p.y += p.vy;
+    p.life -= 0.001;
+    if (p.life <= 0 || p.x < 0 || p.x > W || p.y < 0 || p.y > H) {
+      p.x = Math.random() * W;
+      p.y = Math.random() * H;
+      p.life = 1;
+    }
+  });
+
+  // Update ripples
+  for (let i = ripples.length - 1; i >= 0; i--) {
+    ripples[i].radius += ripples[i].speed;
+    ripples[i].alpha -= 0.005;
+    if (ripples[i].alpha <= 0) ripples.splice(i, 1);
+  }
+
+  // Check signal proximity
+  let bestSignal = null;
+  let bestStrength = 0;
+  beacons.forEach(b => {
+    const dx = (b.x - cameraX * 3) / W;
+    const dy = (b.y - cameraY * 3) / H;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    const freqMatch = 1 - Math.abs(b.freq - currentFreq) / 100;
+    const strength = Math.max(0, freqMatch) * Math.max(0, 1 - dist * 2);
+    if (strength > bestStrength && freqMatch > 0.3) {
+      bestStrength = strength;
+      bestSignal = b;
+    }
+    b.pulsePhase += 0.02;
+  });
+
+  if (bestSignal && bestStrength > 0.15) {
+    activeSignal = bestSignal;
+    scanningBeep = Math.min(1, bestStrength * 2);
+  } else {
+    activeSignal = null;
+    scanningBeep *= 0.9;
+  }
+
+  // Update HUD
+  document.getElementById('freq-display').textContent = currentFreq.toFixed(1) + ' MHz';
+  document.getElementById('signal-fill').style.width = (bestStrength * 100) + '%';
+  document.getElementById('score').textContent = `${foundSignals.size} / ${SIGNALS.length}`;
+
+  const sectorX = Math.floor((cameraX + 1500) / 300);
+  const sectorY = Math.floor((cameraY + 1500) / 300);
+  const greek = 'αβγδεζηθ';
+  document.getElementById('coord-display').textContent =
+    `SECTOR ${greek[sectorX % 8]}-${String(sectorY % 100).padStart(2, '0')}`;
+}
+
+// ============ RENDER ============
+function render() {
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, W, H);
+
+  // Nebulae
+  nebulae.forEach(n => {
+    const gradient = ctx.createRadialGradient(
+      n.x - cameraX * 0.3, n.y - cameraY * 0.3, 0,
+      n.x - cameraX * 0.3, n.y - cameraY * 0.3, n.radius
+    );
+    gradient.addColorStop(0, `hsla(${n.hue}, 60%, 20%, ${n.alpha})`);
+    gradient.addColorStop(0.5, `hsla(${n.hue + 30}, 50%, 10%, ${n.alpha * 0.5})`);
+    gradient.addColorStop(1, 'transparent');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, W, H);
+  });
+
+  // Stars
+  stars.forEach(s => {
+    const px = s.x - cameraX * s.z * 0.3;
+    const py = s.y - cameraY * s.z * 0.3;
+    if (px < -10 || px > W + 10 || py < -10 || py > H + 10) return;
+    const twinkleAlpha = 0.5 + 0.5 * Math.sin(s.twinkle);
+    if (s.hue > 0) {
+      ctx.fillStyle = `hsla(${s.hue}, ${s.sat}, ${s.light}, ${twinkleAlpha * 0.8})`;
+    } else {
+      ctx.fillStyle = `rgba(200, 220, 255, ${twinkleAlpha * 0.7})`;
+    }
+    ctx.beginPath();
+    ctx.arc(px, py, s.size * twinkleAlpha, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Beacons
+  beacons.forEach(b => {
+    const bx = b.x - cameraX * 0.5;
+    const by = b.y - cameraY * 0.5;
+    if (bx < -50 || bx > W + 50 || by < -50 || by > H + 50) return;
+
+    const dx = (b.x - cameraX * 3) / W;
+    const dy = (b.y - cameraY * 3) / H;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    const freqMatch = 1 - Math.abs(b.freq - currentFreq) / 100;
+    const strength = Math.max(0, freqMatch) * Math.max(0, 1 - dist * 2);
+
+    if (strength < 0.05) return;
+
+    const alpha = strength * 0.8;
+    const pulse = Math.sin(b.pulsePhase) * 0.3 + 0.7;
+
+    // Outer glow
+    const glow = ctx.createRadialGradient(bx, by, 0, bx, by, 30 * pulse);
+    glow.addColorStop(0, `rgba(0, 255, 200, ${alpha * pulse})`);
+    glow.addColorStop(0.5, `rgba(0, 255, 100, ${alpha * 0.3})`);
+    glow.addColorStop(1, 'transparent');
+    ctx.fillStyle = glow;
+    ctx.fillRect(bx - 50, by - 50, 100, 100);
+
+    // Core dot
+    ctx.fillStyle = `rgba(200, 255, 230, ${alpha})`;
+    ctx.beginPath();
+    ctx.arc(bx, by, 2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Frequency label when close
+    if (strength > 0.4) {
+      ctx.fillStyle = `rgba(0, 255, 200, ${alpha * 0.7})`;
+      ctx.font = '9px Courier New';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${b.freq.toFixed(1)} MHz`, bx, by - 12);
+    }
+  });
+
+  // Ripples
+  ripples.forEach(r => {
+    ctx.strokeStyle = `rgba(0, 255, 150, ${r.alpha * 0.3})`;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
+    ctx.stroke();
+  });
+
+  // Particles
+  particles.forEach(p => {
+    ctx.fillStyle = `rgba(100, 255, 200, ${p.alpha * p.life})`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Signal strength arc on found signals
+  if (activeSignal && foundSignals.has(activeSignal.id)) {
+    const bx = activeSignal.x - cameraX * 0.5;
+    const by = activeSignal.y - cameraY * 0.5;
+    const arcAlpha = 0.2 + 0.1 * Math.sin(Date.now() * 0.003);
+    ctx.strokeStyle = `rgba(0, 255, 200, ${arcAlpha})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(bx, by, 40 + Math.sin(Date.now() * 0.002) * 5, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Scanning overlay
+  if (scanningBeep > 0.01) {
+    ctx.fillStyle = `rgba(0, 255, 100, ${scanningBeep * 0.02})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+// ============ GAME LOOP ============
+let lastScanSound = 0;
+function loop() {
+  update();
+  render();
+
+  // Scanning sound
+  const now = Date.now();
+  if (scanningBeep > 0.1 && now - lastScanSound > 200) {
+    playScanNoise();
+    lastScanSound = now;
+  }
+
+  requestAnimationFrame(loop);
+}
+
+// ============ INPUT ============
+document.addEventListener('mousemove', e => {
+  mouseX = e.clientX;
+  mouseY = e.clientY;
+});
+
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  initAudio();
+  targetFreq = Math.max(87.5, Math.min(149.9, targetFreq + (e.deltaY > 0 ? -0.5 : 0.5)));
+}, { passive: false });
+
+document.addEventListener('keydown', e => {
+  initAudio();
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (activeSignal && !foundSignals.has(activeSignal.id)) {
+      saveSignal(activeSignal);
+    } else if (foundSignals.has(activeSignal?.id)) {
+      showSignal(activeSignal);
+    }
+  }
+  if (e.code === 'ArrowUp') targetFreq = Math.min(149.9, targetFreq + 1);
+  if (e.code === 'ArrowDown') targetFreq = Math.max(87.5, targetFreq - 1);
+});
+
+canvas.addEventListener('click', e => {
+  initAudio();
+  ripples.push({
+    x: e.clientX,
+    y: e.clientY,
+    radius: 0,
+    speed: 2,
+    alpha: 0.6
+  });
+  playTone(600 + Math.random() * 400, 0.2, 'sine', 0.02);
+});
+
+// ============ SIGNAL LOGIC ============
+function saveSignal(signal) {
+  foundSignals.add(signal.id);
+  playSignalLock();
+  setTimeout(() => playBurst(), 300);
+  showSignal(signal);
+}
+
+function showSignal(signal) {
+  const panel = document.getElementById('story-panel');
+  document.getElementById('source-name').textContent = signal.source;
+  document.getElementById('story-text').textContent = `"${signal.text}"`;
+  panel.classList.remove('hidden');
+  panel.classList.add('visible');
+
+  if (storyTimeout) clearTimeout(storyTimeout);
+  storyTimeout = setTimeout(() => {
+    panel.classList.add('hidden');
+    panel.classList.remove('visible');
+  }, 12000);
+}
+
+// ============ START ============
+loop();
+</script>
+</body>
+</html>
