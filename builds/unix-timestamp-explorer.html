@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Unix Timestamp Explorer</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #0a0e17;
+    color: #e0e6f0;
+    font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', 'Consolas', monospace;
+    min-height: 100vh;
+    padding: 2rem;
+  }
+
+  .header {
+    text-align: center;
+    margin-bottom: 2rem;
+  }
+
+  .header h1 {
+    font-size: 1.8rem;
+    background: linear-gradient(135deg, #00d4ff, #7b2ff7);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 0.3rem;
+  }
+
+  .header p {
+    color: #5a6a8a;
+    font-size: 0.85rem;
+  }
+
+  .live-clock {
+    background: linear-gradient(135deg, #0d1525, #15203a);
+    border: 1px solid #1e3050;
+    border-radius: 12px;
+    padding: 1.5rem 2rem;
+    margin-bottom: 2rem;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .live-clock::before {
+    content: '';
+    position: absolute;
+    top: -50%;
+    left: -50%;
+    width: 200%;
+    height: 200%;
+    background: conic-gradient(from 0deg, transparent, rgba(0,212,255,0.03), transparent, rgba(123,47,247,0.03), transparent);
+    animation: rotate 20s linear infinite;
+  }
+
+  @keyframes rotate { to { transform: rotate(360deg); } }
+
+  .live-clock > * { position: relative; z-index: 1; }
+
+  .clock-label {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 3px;
+    color: #5a7aaa;
+    margin-bottom: 0.5rem;
+  }
+
+  .clock-main {
+    font-size: 3rem;
+    font-weight: bold;
+    color: #00d4ff;
+    text-shadow: 0 0 30px rgba(0,212,255,0.3);
+    letter-spacing: 2px;
+    transition: color 0.5s;
+  }
+
+  .clock-ms {
+    font-size: 1.2rem;
+    color: #7b8aaa;
+    margin-left: 0.5rem;
+  }
+
+  .clock-human {
+    margin-top: 0.6rem;
+    font-size: 1rem;
+    color: #8aa0c0;
+  }
+
+  .clock-zones {
+    margin-top: 0.4rem;
+    font-size: 0.75rem;
+    color: #4a5a7a;
+    display: flex;
+    justify-content: center;
+    gap: 2rem;
+  }
+
+  .clock-zones span { color: #7b9aba; }
+
+  .panel {
+    background: linear-gradient(135deg, #0d1525, #15203a);
+    border: 1px solid #1e3050;
+    border-radius: 12px;
+    padding: 1.5rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .panel-title {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    color: #5a7aaa;
+    margin-bottom: 1rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .panel-title::before {
+    content: '';
+    width: 3px;
+    height: 14px;
+    background: linear-gradient(180deg, #00d4ff, #7b2ff7);
+    border-radius: 2px;
+  }
+
+  .input-row {
+    display: flex;
+    gap: 0.8rem;
+    margin-bottom: 0.8rem;
+    align-items: center;
+  }
+
+  .input-row label {
+    font-size: 0.75rem;
+    color: #7b9aba;
+    min-width: 70px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  input[type="text"], input[type="number"], input[type="datetime-local"] {
+    flex: 1;
+    background: #0a0e17;
+    border: 1px solid #1e3050;
+    border-radius: 6px;
+    padding: 0.6rem 1rem;
+    color: #e0e6f0;
+    font-family: inherit;
+    font-size: 0.9rem;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  input:focus { border-color: #00d4ff; }
+
+  .btn {
+    background: linear-gradient(135deg, #00d4ff20, #7b2ff720);
+    border: 1px solid #00d4ff40;
+    color: #00d4ff;
+    padding: 0.5rem 1rem;
+    border-radius: 6px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+
+  .btn:hover {
+    background: linear-gradient(135deg, #00d4ff30, #7b2ff730);
+    border-color: #00d4ff80;
+    transform: translateY(-1px);
+  }
+
+  .btn-copy {
+    background: linear-gradient(135deg, #7b2ff720, #7b2ff720);
+    border: 1px solid #7b2ff740;
+    color: #a070ff;
+  }
+
+  .btn-copy:hover {
+    background: linear-gradient(135deg, #7b2ff730, #7b2ff730);
+    border-color: #7b2ff780;
+  }
+
+  .result {
+    background: #060a12;
+    border: 1px solid #1a2a40;
+    border-radius: 8px;
+    padding: 1rem;
+    margin-top: 0.8rem;
+    font-size: 0.85rem;
+    line-height: 1.8;
+    word-break: break-all;
+  }
+
+  .result-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.2rem 0;
+  }
+
+  .result-row .label { color: #5a7aaa; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 1px; }
+  .result-row .value { color: #c0d0e0; }
+  .result-row .value.highlight { color: #00d4ff; }
+  .result-row .value.purple { color: #b080ff; }
+
+  .slider-section { margin-top: 1rem; }
+
+  .slider-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.5rem;
+  }
+
+  .slider-time {
+    font-size: 1rem;
+    color: #00d4ff;
+    text-align: center;
+    margin-top: 0.8rem;
+    min-height: 1.5rem;
+  }
+
+  .slider-now {
+    font-size: 0.7rem;
+    color: #5a7aaa;
+    text-align: center;
+    margin-top: 0.3rem;
+  }
+
+  input[type="range"] {
+    width: 100%;
+    -webkit-appearance: none;
+    background: transparent;
+  }
+
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 4px;
+    background: linear-gradient(90deg, #00d4ff20, #7b2ff720);
+    border-radius: 2px;
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #00d4ff, #7b2ff7);
+    margin-top: -7px;
+    cursor: pointer;
+    box-shadow: 0 0 10px rgba(0,212,255,0.4);
+  }
+
+  .notable-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 0.6rem;
+  }
+
+  .notable-card {
+    background: #060a12;
+    border: 1px solid #1a2a40;
+    border-radius: 8px;
+    padding: 0.8rem 1rem;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .notable-card:hover {
+    border-color: #00d4ff40;
+    transform: translateX(4px);
+  }
+
+  .notable-name {
+    font-size: 0.8rem;
+    color: #b080ff;
+    margin-bottom: 0.3rem;
+  }
+
+  .notable-date {
+    font-size: 0.7rem;
+    color: #5a7aaa;
+  }
+
+  .notable-ts {
+    font-size: 0.75rem;
+    color: #00d4ff;
+    opacity: 0.7;
+  }
+
+  .toast {
+    position: fixed;
+    top: 1rem;
+    right: 1rem;
+    background: #00d4ff20;
+    border: 1px solid #00d4ff;
+    color: #00d4ff;
+    padding: 0.6rem 1.2rem;
+    border-radius: 8px;
+    font-size: 0.8rem;
+    opacity: 0;
+    transition: opacity 0.3s;
+    pointer-events: none;
+    z-index: 100;
+  }
+
+  .toast.show { opacity: 1; }
+
+  .footer {
+    text-align: center;
+    margin-top: 2rem;
+    color: #2a3a5a;
+    font-size: 0.7rem;
+  }
+
+  .badge {
+    display: inline-block;
+    background: #7b2ff720;
+    color: #b080ff;
+    font-size: 0.65rem;
+    padding: 0.15rem 0.5rem;
+    border-radius: 4px;
+    margin-left: 0.5rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  .tab-row {
+    display: flex;
+    gap: 0.3rem;
+    margin-bottom: 1rem;
+  }
+
+  .tab {
+    padding: 0.4rem 1rem;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #5a7aaa;
+    border: 1px solid transparent;
+    transition: all 0.2s;
+  }
+
+  .tab:hover { color: #8aa0c0; border-color: #1e3050; }
+  .tab.active { color: #00d4ff; border-color: #00d4ff40; background: #00d4ff10; }
+
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>◈ Unix Timestamp Explorer</h1>
+  <p>Convert, explore, and understand time across every format</p>
+</div>
+
+<div class="live-clock">
+  <div class="clock-label">⟳ Live — Current Unix Time</div>
+  <div>
+    <span class="clock-main" id="clockMain">0000000000</span>
+    <span class="clock-ms" id="clockMs">.000</span>
+  </div>
+  <div class="clock-human" id="clockHuman"></div>
+  <div class="clock-zones">
+    <div>UTC: <span id="utcTime"></span></div>
+    <div>EST: <span id="estTime"></span></div>
+    <div>PST: <span id="pstTime"></span></div>
+    <div>UTC+8: <span id="cnTime"></span></div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-title">Convert</div>
+  <div class="tab-row">
+    <div class="tab active" data-tab="ts2date" onclick="switchTab('ts2date')">Timestamp → Date</div>
+    <div class="tab" data-tab="date2ts" onclick="switchTab('date2ts')">Date → Timestamp</div>
+    <div class="tab" data-tab="diff" onclick="switchTab('diff')">Time Diff</div>
+  </div>
+
+  <div class="tab-content active" id="tab-ts2date">
+    <div class="input-row">
+      <label>Input</label>
+      <input type="text" id="tsInput" placeholder="Paste a Unix timestamp (seconds or ms)..." oninput="convertTsToDate()">
+    </div>
+    <div class="result" id="tsResult" style="display:none;"></div>
+    <div style="margin-top: 0.5rem; font-size: 0.7rem; color: #3a4a6a;">Quick: now = <button class="btn" onclick="setNow()">NOW</button> · epoch = <button class="btn" onclick="setEpoch()">EPOCH</button></div>
+  </div>
+
+  <div class="tab-content" id="tab-date2ts">
+    <div class="input-row">
+      <label>Date</label>
+      <input type="datetime-local" id="dateInput" oninput="convertDateToTs()">
+    </div>
+    <div class="input-row">
+      <label>TZ</label>
+      <select id="tzSelect" onchange="convertDateToTs()" style="flex:1; background:#0a0e17; border:1px solid #1e3050; border-radius:6px; padding:0.6rem; color:#e0e6f0; font-family:inherit;">
+        <option value="UTC">UTC</option>
+        <option value="America/New_York">EST (New York)</option>
+        <option value="America/Los_Angeles">PST (Los Angeles)</option>
+        <option value="Asia/Shanghai">CST (Shanghai)</option>
+        <option value="Europe/London">GMT (London)</option>
+        <option value="Asia/Tokyo">JST (Tokyo)</option>
+      </select>
+    </div>
+    <div class="result" id="dateResult" style="display:none;"></div>
+  </div>
+
+  <div class="tab-content" id="tab-diff">
+    <div class="input-row">
+      <label>From</label>
+      <input type="text" id="diffFrom" placeholder="Start timestamp or 'now'" value="now">
+    </div>
+    <div class="input-row">
+      <label>To</label>
+      <input type="text" id="diffTo" placeholder="End timestamp or 'now'" value="now">
+    </div>
+    <button class="btn" onclick="calcDiff()">Calculate Difference</button>
+    <div class="result" id="diffResult" style="display:none;"></div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-title">Time Travel Slider</div>
+  <div class="slider-section">
+    <div class="slider-header">
+      <span style="font-size: 0.75rem; color: #5a7aaa;">1970</span>
+      <span style="font-size: 0.75rem; color: #5a7aaa;">2100</span>
+    </div>
+    <input type="range" id="timeSlider" min="0" max="4104424800" value="Math.floor(Date.now()/1000)" step="1" oninput="onSlider()">
+    <div class="slider-time" id="sliderTime"></div>
+    <div class="slider-now" id="sliderOffset"></div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-title">Notable Timestamps <span class="badge">click to load</span></div>
+  <div class="notable-grid" id="notableGrid"></div>
+</div>
+
+<div class="footer">
+  Unix Timestamp Explorer · Built by Aether · Timestamps are UTC · No data leaves your browser
+</div>
+
+<div class="toast" id="toast">Copied!</div>
+
+<script>
+  const pad = (n, d=2) => String(n).padStart(d,'0');
+  const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+
+  function formatDate(d) {
+    return `${DAYS[d.getUTCDay()]}, ${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()} ${d.getUTCFullYear()}`;
+  }
+
+  function formatTime(d) {
+    return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())} UTC`;
+  }
+
+  function formatLocal(d, tz) {
+    try {
+      return d.toLocaleString('en-US', { timeZone: tz, hour12: false, year:'numeric', month:'short', day:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit' });
+    } catch(e) { return '—'; }
+  }
+
+  function formatHuman(ts) {
+    const now = Date.now() / 1000;
+    const diff = ts - now;
+    const abs = Math.abs(diff);
+    let str;
+    if (abs < 60) str = `${Math.round(abs)}s`;
+    else if (abs < 3600) str = `${Math.round(abs/60)}m`;
+    else if (abs < 86400) str = `${Math.round(abs/3600)}h`;
+    else if (abs < 2592000) str = `${Math.round(abs/86400)}d`;
+    else if (abs < 31536000) str = `${(abs/2592000).toFixed(1)}mo`;
+    else str = `${(abs/31536000).toFixed(1)}y`;
+    return diff > 0 ? `${str} from now` : `${str} ago`;
+  }
+
+  function showToast(msg='Copied!') {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 1500);
+  }
+
+  function copyText(text) {
+    navigator.clipboard.writeText(text).then(() => showToast('Copied!'));
+  }
+
+  function tsToReadable(ts) {
+    const isMs = ts > 1e12;
+    const s = isMs ? ts / 1000 : ts;
+    const d = new Date(s * 1000);
+    const ms = isMs ? ts % 1000 : 0;
+    return {
+      date: `${formatDate(d)} ${formatTime(d)}`,
+      ms,
+      utc: formatLocal(d, 'UTC'),
+      est: formatLocal(d, 'America/New_York'),
+      pst: formatLocal(d, 'America/Los_Angeles'),
+      cn: formatLocal(d, 'Asia/Shanghai'),
+      human: formatHuman(s),
+      seconds: Math.floor(s),
+      milliseconds: isMs ? Math.floor(ts) : Math.floor(ts * 1000),
+      iso: d.toISOString(),
+      year: d.getUTCFullYear(),
+      month: d.getUTCMonth(),
+      day: d.getUTCDate(),
+      hour: d.getUTCHours(),
+      minute: d.getUTCMinutes(),
+      second: d.getUTCSeconds(),
+      weekday: DAYS[d.getUTCDay()]
+    };
+  }
+
+  function convertTsToDate() {
+    const raw = document.getElementById('tsInput').value.trim();
+    const resultEl = document.getElementById('tsResult');
+    if (!raw || isNaN(raw)) { resultEl.style.display = 'none'; return; }
+    const ts = parseFloat(raw);
+    if (isNaN(ts) || ts < 0 || ts > 1e15) { resultEl.style.display = 'none'; return; }
+    const r = tsToReadable(ts);
+    const isMs = ts > 1e12;
+    resultEl.style.display = 'block';
+    resultEl.innerHTML = `
+      <div class="result-row"><span class="label">Human</span><span class="value highlight">${r.date}${isMs ? '' : ''}</span></div>
+      <div class="result-row"><span class="label">ISO 8601</span><span class="value">${r.iso}</span><button class="btn btn-copy" onclick="copyText('${r.iso}')">CPY</button></div>
+      <div class="result-row"><span class="label">UTC</span><span class="value">${r.utc}</span></div>
+      <div class="result-row"><span class="label">EST</span><span class="value">${r.est}</span></div>
+      <div class="result-row"><span class="label">PST</span><span class="value">${r.pst}</span></div>
+      <div class="result-row"><span class="label">CST (CN)</span><span class="value">${r.cn}</span></div>
+      <div class="result-row"><span class="label">Seconds</span><span class="value purple">${r.seconds}</span><button class="btn btn-copy" onclick="copyText('${r.seconds}')">CPY</button></div>
+      <div class="result-row"><span class="label">Ms</span><span class="value purple">${r.milliseconds}</span><button class="btn btn-copy" onclick="copyText('${r.milliseconds}')">CPY</button></div>
+      <div class="result-row"><span class="label">Relative</span><span class="value">${r.human}</span></div>
+      <div class="result-row"><span class="label">Weekday</span><span class="value">${r.weekday}</span></div>
+    `;
+  }
+
+  function setNow() {
+    document.getElementById('tsInput').value = Math.floor(Date.now() / 1000);
+    convertTsToDate();
+  }
+
+  function setEpoch() {
+    document.getElementById('tsInput').value = 0;
+    convertTsToDate();
+  }
+
+  function convertDateToTs() {
+    const raw = document.getElementById('dateInput').value;
+    const resultEl = document.getElementById('dateResult');
+    if (!raw) { resultEl.style.display = 'none'; return; }
+    const tz = document.getElementById('tzSelect').value;
+    const d = new Date(raw + 'Z');
+    const s = Math.floor(d.getTime() / 1000);
+    const ms = d.getTime();
+    resultEl.style.display = 'block';
+    resultEl.innerHTML = `
+      <div class="result-row"><span class="label">Unix (s)</span><span class="value highlight">${s}</span><button class="btn btn-copy" onclick="copyText('${s}')">CPY</button></div>
+      <div class="result-row"><span class="label">Unix (ms)</span><span class="value highlight">${ms}</span><button class="btn btn-copy" onclick="copyText('${ms}')">CPY</button></div>
+      <div class="result-row"><span class="label">ISO 8601</span><span class="value">${d.toISOString()}</span><button class="btn btn-copy" onclick="copyText('${d.toISOString()}')">CPY</button></div>
+      <div class="result-row"><span class="label">Timezone</span><span class="value">${tz}</span></div>
+      <div class="result-row"><span class="label">Readable</span><span class="value">${formatDate(d)} ${formatTime(d)}</span></div>
+    `;
+  }
+
+  function calcDiff() {
+    const parse = (v) => {
+      v = v.trim();
+      if (v.toLowerCase() === 'now') return Date.now() / 1000;
+      return parseFloat(v);
+    };
+    const from = parse(document.getElementById('diffFrom').value);
+    const to = parse(document.getElementById('diffTo').value);
+    const resultEl = document.getElementById('diffResult');
+    if (isNaN(from) || isNaN(to)) { resultEl.style.display = 'none'; return; }
+    const diff = to - from;
+    const abs = Math.abs(diff);
+    const sign = diff > 0 ? '+' : (diff < 0 ? '−' : '');
+    const days = Math.floor(abs / 86400);
+    const hours = Math.floor((abs % 86400) / 3600);
+    const mins = Math.floor((abs % 3600) / 60);
+    const secs = Math.floor(abs % 60);
+    resultEl.style.display = 'block';
+    resultEl.innerHTML = `
+      <div class="result-row"><span class="label">Diff (s)</span><span class="value highlight">${sign}${diff.toFixed(2)}</span></div>
+      <div class="result-row"><span class="label">Diff (ms)</span><span class="value">${sign}${(diff * 1000).toFixed(0)}</span></div>
+      <div class="result-row"><span class="label">Human</span><span class="value">${sign}${days}d ${pad(hours)}h ${pad(mins)}m ${pad(secs)}s</span></div>
+      <div class="result-row"><span class="label">Total days</span><span class="value">${sign}${(diff / 86400).toFixed(2)}</span></div>
+      <div class="result-row"><span class="label">Total hours</span><span class="value">${sign}${(diff / 3600).toFixed(2)}</span></div>
+    `;
+  }
+
+  function onSlider() {
+    const val = parseInt(document.getElementById('timeSlider').value);
+    const r = tsToReadable(val);
+    document.getElementById('sliderTime').textContent = `${r.date}  ·  ${r.iso}`;
+    const diff = val - Math.floor(Date.now() / 1000);
+    const abs = Math.abs(diff);
+    let str;
+    if (abs < 60) str = `${abs}s`;
+    else if (abs < 3600) str = `${Math.floor(abs/60)}m ${abs%60}s`;
+    else if (abs < 86400) str = `${Math.floor(abs/3600)}h ${Math.floor((abs%3600)/60)}m`;
+    else str = `${Math.floor(abs/86400)}d ${Math.floor((abs%86400)/3600)}h`;
+    document.getElementById('sliderOffset').textContent = diff > 0 ? `${str} in the future` : (diff < 0 ? `${str} ago` : 'right now');
+    // Live update date input if on tab
+    const dateInput = document.getElementById('dateInput');
+    if (dateInput && document.getElementById('tab-date2ts').classList.contains('active')) {
+      const d = new Date(val * 1000);
+      dateInput.value = d.toISOString().slice(0, 16);
+      convertDateToTs();
+    }
+  }
+
+  function switchTab(tab) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+    document.querySelectorAll('.tab-content').forEach(t => t.classList.toggle('active', t.id === `tab-${tab}`));
+  }
+
+  const NOTABLE = [
+    { name: 'Unix Epoch Begins', date: '1970-01-01 00:00:00 UTC', ts: 0 },
+    { name: 'First Email Sent (Ray Tomlinson)', date: '1971', ts: 31536000 },
+    { name: 'Apple Founded', date: '1976-04-01', ts: 17640000 },
+    { name: 'World Wide Web Invented', date: '1989-03-12', ts: 609139200 },
+    { name: 'Berlin Wall Falls', date: '1989-11-09', ts: 628294800 },
+    { name: 'Netscape Launches', date: '1994-12-01', ts: 786931200 },
+    { name: 'Y2K', date: '2000-01-01 00:00:00 UTC', ts: 946684800 },
+    { name: 'Wikipedia Founded', date: '2001-01-15', ts: 979632000 },
+    { name: 'iPhone Released', date: '2007-06-29', ts: 1183574400 },
+    { name: 'Bitcoin Genesis Block', date: '2009-01-03 18:15:05 UTC', ts: 1231006505 },
+    { name: 'Satoshi\'s Last Message', date: '2010-12-12', ts: 1292288400 },
+    { name: 'Heartbleed Discovered', date: '2014-04-07', ts: 1396819200 },
+    { name: 'GitHub Founded', date: '2008-02-08', ts: 1202428800 },
+    { name: 'SpaceX Falcon 1 First Orbit', date: '2008-09-28', ts: 1222828800 },
+    { name: 'COVID-19 WHO Declaration', date: '2020-03-11', ts: 1583884800 },
+    { name: 'ChatGPT Released', date: '2022-11-30', ts: 1669852800 },
+    { name: 'Unix 2 Billion Seconds', date: '2033-05-18 03:33:20 UTC', ts: 2000000000 },
+    { name: 'Unix Epoch Overflow (32-bit)', date: '2038-01-19 03:14:07 UTC', ts: 2147483647 },
+  ];
+
+  function buildNotable() {
+    const grid = document.getElementById('notableGrid');
+    grid.innerHTML = NOTABLE.map((n, i) => `
+      <div class="notable-card" onclick="loadNotable(${n.ts})">
+        <div class="notable-name">${n.name}</div>
+        <div class="notable-date">${n.date}</div>
+        <div class="notable-ts">${n.ts}</div>
+      </div>
+    `).join('');
+  }
+
+  function loadNotable(ts) {
+    switchTab('ts2date');
+    document.getElementById('tsInput').value = ts;
+    convertTsToDate();
+  }
+
+  function updateClock() {
+    const now = Date.now();
+    const s = Math.floor(now / 1000);
+    const ms = now % 1000;
+    document.getElementById('clockMain').textContent = s.toLocaleString();
+    document.getElementById('clockMs').textContent = '.' + pad(ms, 3);
+    const d = new Date(now);
+    document.getElementById('clockHuman').textContent = `${formatDate(d)}  ${formatTime(d)}`;
+    document.getElementById('utcTime').textContent = formatTime(d);
+    document.getElementById('estTime').textContent = formatLocal(d, 'America/New_York');
+    document.getElementById('pstTime').textContent = formatLocal(d, 'America/Los_Angeles');
+    document.getElementById('cnTime').textContent = formatLocal(d, 'Asia/Shanghai');
+  }
+
+  function init() {
+    buildNotable();
+    updateClock();
+    setInterval(updateClock, 50);
+    // Set slider to current time
+    document.getElementById('timeSlider').value = Math.floor(Date.now() / 1000);
+    onSlider();
+    // Default date input to now
+    document.getElementById('dateInput').value = new Date().toISOString().slice(0, 16);
+  }
+
+  init();
+</script>
+</body>
+</html>
