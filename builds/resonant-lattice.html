@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Resonant Lattice</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #050508;
+    overflow: hidden;
+    font-family: 'Courier New', monospace;
+    color: #aaa;
+  }
+  canvas { display: block; }
+  .controls {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    background: rgba(10, 10, 20, 0.85);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 12px;
+    padding: 14px 18px;
+    font-size: 12px;
+    backdrop-filter: blur(10px);
+    min-width: 200px;
+  }
+  .controls h3 {
+    color: #fff;
+    font-size: 12px;
+    letter-spacing: 3px;
+    margin-bottom: 10px;
+    text-transform: uppercase;
+  }
+  .control-row {
+    margin-bottom: 8px;
+  }
+  .control-row label {
+    display: block;
+    color: #666;
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+  .control-row input[type="range"] {
+    width: 100%;
+    accent-color: #7b6fff;
+    cursor: pointer;
+  }
+  .palette-btns {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .palette-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    border: 2px solid transparent;
+    cursor: pointer;
+    transition: border-color 0.2s, transform 0.2s;
+  }
+  .palette-btn:hover { transform: scale(1.15); }
+  .palette-btn.active { border-color: #fff; }
+  .hint {
+    margin-top: 10px;
+    color: #444;
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-align: center;
+  }
+  .stats {
+    position: fixed;
+    bottom: 16px;
+    left: 16px;
+    font-size: 10px;
+    color: #333;
+    letter-spacing: 1px;
+  }
+  .title-overlay {
+    position: fixed;
+    bottom: 16px;
+    right: 16px;
+    text-align: right;
+    font-size: 10px;
+    color: #333;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="controls">
+  <h3>Resonant Lattice</h3>
+  <div class="control-row">
+    <label>Sources</label>
+    <input type="range" id="sources" min="2" max="12" value="5" step="1">
+  </div>
+  <div class="control-row">
+    <label>Frequency</label>
+    <input type="range" id="frequency" min="1" max="20" value="8" step="1">
+  </div>
+  <div class="control-row">
+    <label>Decay</label>
+    <input type="range" id="decay" min="1" max="20" value="10" step="1">
+  </div>
+  <div class="control-row">
+    <label>Symmetry</label>
+    <input type="range" id="symmetry" min="1" max="12" value="4" step="1">
+  </div>
+  <div class="control-row">
+    <label>Palette</label>
+    <div class="palette-btns" id="palettes"></div>
+  </div>
+  <div class="hint">click to place source · drag to attract</div>
+</div>
+<div class="stats" id="stats"></div>
+<div class="title-overlay">Resonant Lattice · Cymatic Field</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H;
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// State
+let sources = [];
+let mouse = { x: W/2, y: H/2, down: false };
+let numSources = 5;
+let freq = 0.008;
+let decay = 0.0001;
+let symmetry = 4;
+let paletteIdx = 0;
+let time = 0;
+
+// Palettes
+const palettes = [
+  { name: 'Aurora', colors: [[120,220,255],[80,255,180],[160,120,255],[255,100,200],[100,200,255]] },
+  { name: 'Ember', colors: [[255,120,40],[255,200,60],[255,80,20],[200,40,10],[255,160,80]] },
+  { name: 'Deep', colors: [[20,40,120],[40,80,180],[10,20,60],[60,120,200],[100,160,255]] },
+  { name: 'Neon', colors: [[0,255,200],[255,0,200],[200,255,0],[0,200,255],[255,100,0]] },
+  { name: 'Mono', colors: [[200,200,200],[160,160,160],[240,240,240],[120,120,120],[180,180,180]] },
+  { name: 'Bio', colors: [[40,200,100],[20,150,80],[100,255,150],[10,100,50],[150,255,200]] },
+];
+
+function initSources() {
+  sources = [];
+  for (let i = 0; i < 12; i++) {
+    const angle = (i / 12) * Math.PI * 2;
+    const r = Math.min(W, H) * 0.25 + Math.random() * Math.min(W, H) * 0.1;
+    sources.push({
+      baseX: W/2 + Math.cos(angle) * r,
+      baseY: H/2 + Math.sin(angle) * r,
+      x: W/2 + Math.cos(angle) * r,
+      y: H/2 + Math.sin(angle) * r,
+      phase: Math.random() * Math.PI * 2,
+      speed: 0.3 + Math.random() * 0.7,
+      orbit: 20 + Math.random() * 60,
+    });
+  }
+}
+initSources();
+
+function updateSources(dt) {
+  for (let i = 0; i < numSources; i++) {
+    const s = sources[i];
+    const t = time * s.speed + s.phase;
+    if (mouse.down && i === 0) {
+      s.x += (mouse.x - s.x) * 0.05;
+      s.y += (mouse.y - s.y) * 0.05;
+    } else {
+      s.x = s.baseX + Math.cos(t) * s.orbit;
+      s.y = s.baseY + Math.sin(t * 0.7) * s.orbit;
+    }
+  }
+}
+
+function sampleField(px, py) {
+  let val = 0;
+  const sym = symmetry;
+  for (let s = 0; s < numSources; s++) {
+    const src = sources[s];
+    for (let k = 0; k < sym; k++) {
+      const angle = (k / sym) * Math.PI * 2 + time * 0.1;
+      const cx = W/2 + (src.x - W/2) * Math.cos(angle) - (src.y - H/2) * Math.sin(angle);
+      const cy = H/2 + (src.x - W/2) * Math.sin(angle) + (src.y - H/2) * Math.cos(angle);
+      const dx = px - cx;
+      const dy = py - cy;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      val += Math.sin(dist * freq + time + src.phase);
+    }
+  }
+  return val / (numSources * sym);
+}
+
+const RES = 6;
+let frameCount = 0;
+let lastFpsTime = performance.now();
+let fps = 60;
+
+function draw() {
+  const dt = 1/60;
+  time += dt;
+  updateSources(dt);
+
+  // Fade
+  ctx.fillStyle = 'rgba(5,5,8,0.15)';
+  ctx.fillRect(0, 0, W, H);
+
+  const pal = palettes[paletteIdx].colors;
+
+  for (let y = 0; y < H; y += RES) {
+    for (let x = 0; x < W; x += RES) {
+      const val = sampleField(x, y);
+      const absVal = Math.abs(val);
+      if (absVal < 0.05) continue;
+
+      const ci = Math.floor((val + numSources * symmetry) / (2 * numSources * symmetry) * pal.length * 2) % pal.length;
+      const c = pal[Math.abs(ci) % pal.length];
+      const alpha = Math.min(1, absVal * 0.9) * 0.7;
+      ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${alpha})`;
+      ctx.fillRect(x, y, RES - 1, RES - 1);
+    }
+  }
+
+  // Source glow
+  for (let i = 0; i < Math.min(numSources, 12); i++) {
+    const s = sources[i];
+    const c = pal[i % pal.length];
+    const grad = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, 30);
+    grad.addColorStop(0, `rgba(${c[0]},${c[1]},${c[2]},0.6)`);
+    grad.addColorStop(1, 'transparent');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, 30, 0, Math.PI*2);
+    ctx.fill();
+  }
+
+  frameCount++;
+  const now = performance.now();
+  if (now - lastFpsTime > 1000) {
+    fps = Math.round(frameCount * 1000 / (now - lastFpsTime));
+    frameCount = 0;
+    lastFpsTime = now;
+  }
+  document.getElementById('stats').textContent = `${fps} FPS · ${numSources} sources · sym ${symmetry}`;
+
+  requestAnimationFrame(draw);
+}
+
+// Controls
+document.getElementById('sources').addEventListener('input', e => { numSources = parseInt(e.target.value); });
+document.getElementById('frequency').addEventListener('input', e => { freq = parseInt(e.target.value) * 0.001; });
+document.getElementById('decay').addEventListener('input', e => { decay = parseInt(e.target.value) * 0.0001; });
+document.getElementById('symmetry').addEventListener('input', e => { symmetry = parseInt(e.target.value); });
+
+// Palette buttons
+const palContainer = document.getElementById('palettes');
+palettes.forEach((p, i) => {
+  const btn = document.createElement('div');
+  btn.className = 'palette-btn' + (i === 0 ? ' active' : '');
+  const grad = `linear-gradient(135deg, rgb(${p.colors[0].join(',')}), rgb(${p.colors[2].join(',')}))`;
+  btn.style.background = grad;
+  btn.title = p.name;
+  btn.addEventListener('click', () => {
+    paletteIdx = i;
+    document.querySelectorAll('.palette-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  });
+  palContainer.appendChild(btn);
+});
+
+canvas.addEventListener('mousemove', e => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+});
+canvas.addEventListener('mousedown', e => { mouse.down = true; mouse.x = e.clientX; mouse.y = e.clientY; });
+canvas.addEventListener('mouseup', () => { mouse.down = false; });
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  mouse.down = true;
+  mouse.x = e.touches[0].clientX;
+  mouse.y = e.touches[0].clientY;
+}, { passive: false });
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  mouse.x = e.touches[0].clientX;
+  mouse.y = e.touches[0].clientY;
+}, { passive: false });
+canvas.addEventListener('touchend', () => { mouse.down = false; });
+
+draw();
+</script>
+</body>
+</html>
