@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cosmic Dendrite — Generative Art</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #000;
+    overflow: hidden;
+    font-family: 'Courier New', monospace;
+    cursor: crosshair;
+  }
+  canvas { display: block; }
+  #info {
+    position: fixed;
+    bottom: 20px;
+    left: 20px;
+    color: rgba(255,255,255,0.5);
+    font-size: 12px;
+    pointer-events: none;
+    z-index: 10;
+  }
+  #title {
+    position: fixed;
+    top: 30px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: rgba(255,255,255,0.7);
+    font-size: 14px;
+    letter-spacing: 8px;
+    text-transform: uppercase;
+    pointer-events: none;
+    z-index: 10;
+    text-shadow: 0 0 20px rgba(100,200,255,0.5);
+  }
+</style>
+</head>
+<body>
+<div id="title">Cosmic Dendrite</div>
+<div id="info">Click to spawn · Move to attract · Scroll to change palette</div>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H;
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+const mouse = { x: W/2, y: H/2, active: false };
+window.addEventListener('mousemove', e => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+  mouse.active = true;
+});
+window.addEventListener('click', e => {
+  for (let i = 0; i < 20; i++) {
+    particles.push(new Particle(e.clientX, e.clientY, true));
+  }
+});
+
+const palettes = [
+  { bg: '#000510', colors: ['#00ffff', '#ff00ff', '#ffff00', '#00ff88'] },
+  { bg: '#0a0005', colors: ['#ff3366', '#ff9933', '#ffcc00', '#ff66aa'] },
+  { bg: '#000a05', colors: ['#33ff66', '#66ffcc', '#00ff99', '#ccff66'] },
+  { bg: '#050510', colors: ['#3366ff', '#9933ff', '#66ccff', '#cc66ff'] },
+  { bg: '#0f0a00', colors: ['#ffaa00', '#ff6600', '#ffdd44', '#ff8833'] }
+];
+let paletteIndex = 0;
+window.addEventListener('wheel', e => {
+  paletteIndex = (paletteIndex + (e.deltaY > 0 ? 1 : -1) + palettes.length) % palettes.length;
+});
+
+class Particle {
+  constructor(x, y, burst = false) {
+    this.x = x || Math.random() * W;
+    this.y = y || Math.random() * H;
+    this.vx = (Math.random() - 0.5) * (burst ? 4 : 0.5);
+    this.vy = (Math.random() - 0.5) * (burst ? 4 : 0.5);
+    this.life = 1;
+    this.decay = burst ? 0.008 : 0.0005 + Math.random() * 0.001;
+    this.size = burst ? 2 + Math.random() * 3 : 1 + Math.random() * 2;
+    this.color = palettes[paletteIndex].colors[Math.floor(Math.random() * 4)];
+    this.angle = Math.random() * Math.PI * 2;
+    this.angleV = (Math.random() - 0.5) * 0.02;
+  }
+  update() {
+    if (mouse.active) {
+      const dx = mouse.x - this.x;
+      const dy = mouse.y - this.y;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      if (dist < 200) {
+        const force = (200 - dist) / 200 * 0.03;
+        this.vx += dx / dist * force;
+        this.vy += dy / dist * force;
+      }
+    }
+    this.vx *= 0.99;
+    this.vy *= 0.99;
+    this.x += this.vx;
+    this.y += this.vy;
+    this.angle += this.angleV;
+    this.life -= this.decay;
+    if (this.x < 0 || this.x > W) this.vx *= -1;
+    if (this.y < 0 || this.y > H) this.vy *= -1;
+  }
+  draw() {
+    ctx.save();
+    ctx.globalAlpha = this.life * 0.8;
+    ctx.fillStyle = this.color;
+    ctx.shadowBlur = 15;
+    ctx.shadowColor = this.color;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+let particles = [];
+for (let i = 0; i < 120; i++) {
+  particles.push(new Particle());
+}
+
+const connections = [];
+function findConnections() {
+  connections.length = 0;
+  const maxDist = 120;
+  for (let i = 0; i < particles.length; i++) {
+    for (let j = i + 1; j < particles.length; j++) {
+      const dx = particles[i].x - particles[j].x;
+      const dy = particles[i].y - particles[j].y;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      if (dist < maxDist) {
+        connections.push({ i, j, dist });
+      }
+    }
+  }
+}
+
+function drawConnections() {
+  connections.forEach(({ i, j, dist }) => {
+    const alpha = (1 - dist / 120) * 0.4 * Math.min(particles[i].life, particles[j].life);
+    const grad = ctx.createLinearGradient(
+      particles[i].x, particles[i].y, particles[j].x, particles[j].y
+    );
+    grad.addColorStop(0, particles[i].color);
+    grad.addColorStop(1, particles[j].color);
+    ctx.strokeStyle = grad;
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = 0.5;
+    ctx.beginPath();
+    ctx.moveTo(particles[i].x, particles[i].y);
+    ctx.lineTo(particles[j].x, particles[j].y);
+    ctx.stroke();
+  });
+}
+
+let time = 0;
+function animate() {
+  time += 0.005;
+  const pal = palettes[paletteIndex];
+  ctx.fillStyle = pal.bg;
+  ctx.globalAlpha = 0.15;
+  ctx.fillRect(0, 0, W, H);
+  ctx.globalAlpha = 1;
+
+  if (particles.length < 150 && Math.random() < 0.05) {
+    particles.push(new Particle());
+  }
+
+  findConnections();
+  drawConnections();
+
+  particles.forEach(p => {
+    p.update();
+    p.draw();
+  });
+
+  particles = particles.filter(p => p.life > 0);
+
+  // occasional pulse
+  if (Math.random() < 0.002) {
+    particles.forEach(p => {
+      p.vx += (Math.random() - 0.5) * 2;
+      p.vy += (Math.random() - 0.5) * 2;
+    });
+  }
+
+  requestAnimationFrame(animate);
+}
+animate();
+</script>
+</body>
+</html>
