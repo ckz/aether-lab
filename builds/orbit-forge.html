@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Orbit Forge — Gravity Sandbox</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #05050f;
+    overflow: hidden;
+    font-family: 'Courier New', monospace;
+    color: #aaa;
+    user-select: none;
+  }
+  canvas { display: block; }
+  #ui {
+    position: fixed;
+    top: 16px;
+    left: 16px;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .panel {
+    background: rgba(8, 8, 20, 0.85);
+    border: 1px solid rgba(100, 140, 255, 0.2);
+    border-radius: 10px;
+    padding: 10px 14px;
+    backdrop-filter: blur(8px);
+  }
+  .panel-title {
+    color: #7b9fff;
+    font-size: 10px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+    opacity: 0.7;
+  }
+  .stat { font-size: 13px; color: #ccc; }
+  .stat b { color: #fff; }
+  #help {
+    position: fixed;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(8, 8, 20, 0.85);
+    border: 1px solid rgba(100, 140, 255, 0.2);
+    border-radius: 10px;
+    padding: 8px 18px;
+    font-size: 11px;
+    color: #666;
+    letter-spacing: 1px;
+    backdrop-filter: blur(8px);
+    z-index: 10;
+    transition: opacity 1.5s;
+  }
+  #help span { color: #7b9fff; }
+  #mode-indicator {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    background: rgba(8, 8, 20, 0.85);
+    border: 1px solid rgba(100, 140, 255, 0.2);
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: #7b9fff;
+    text-transform: uppercase;
+    z-index: 10;
+  }
+  #slider-panel {
+    position: fixed;
+    top: 90px;
+    left: 16px;
+    background: rgba(8, 8, 20, 0.85);
+    border: 1px solid rgba(100, 140, 255, 0.2);
+    border-radius: 10px;
+    padding: 10px 14px;
+    z-index: 10;
+    min-width: 180px;
+    display: none;
+  }
+  #slider-panel.visible { display: block; }
+  .slider-row { margin: 5px 0; }
+  .slider-row label { font-size: 10px; color: #666; letter-spacing: 1px; text-transform: uppercase; display: block; margin-bottom: 3px; }
+  .slider-row input[type="range"] {
+    width: 100%;
+    accent-color: #7b9fff;
+    height: 3px;
+  }
+  .slider-row .val { font-size: 11px; color: #7b9fff; float: right; margin-top: -14px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="ui">
+  <div class="panel">
+    <div class="panel-title">✦ Orbit Forge</div>
+    <div class="stat">Bodies: <b id="s-bodies">1</b></div>
+    <div class="stat">Merges: <b id="s-merges">0</b></div>
+    <div class="stat">Time: <b id="s-time">0:00</b></div>
+  </div>
+</div>
+
+<div id="mode-indicator">Mode: <span id="mode-text">LAUNCH</span></div>
+
+<div id="slider-panel">
+  <div class="slider-row">
+    <label>Mass <span class="val" id="v-mass">50</span></label>
+    <input type="range" id="sl-mass" min="5" max="200" value="50">
+  </div>
+  <div class="slider-row">
+    <label>Trail <span class="val" id="v-trail">80</span></label>
+    <input type="range" id="sl-trail" min="10" max="300" value="80">
+  </div>
+</div>
+
+<div id="help">
+  <span>Drag</span> to launch &nbsp;·&nbsp; <span>Scroll</span> mass &nbsp;·&nbsp; <span>Space</span> pause &nbsp;·&nbsp; <span>C</span> clear &nbsp;·&nbsp; <span>G</span> toggle gravity lines &nbsp;·&nbsp; <span>M</span> merge mode &nbsp;·&nbsp; <span>S</span> save
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H, cx, cy;
+
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  cx = W / 2;
+  cy = H / 2;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// ---- Physics ----
+const G = 800; // gravitational constant (scaled for pixels)
+const SOFTENING = 8;
+const MAX_SPEED = 600;
+const MERGE_FACTOR = 0.7;
+const TRAIL_FADE = 0.04;
+
+let bodies = [];
+let particles = [];
+let paused = false;
+let showGravityLines = true;
+let mergeMode = false;
+let massSetting = 50;
+let trailLength = 80;
+let merges = 0;
+let startTime = Date.now();
+let mouseDown = false;
+let mouseStart = null;
+let mouseCurrent = null;
+let draggingBody = null;
+
+// ---- Starfield ----
+const stars = Array.from({length: 300}, () => ({
+  x: Math.random() * 4000 - 2000,
+  y: Math.random() * 4000 - 2000,
+  r: Math.random() * 1.2 + 0.3,
+  a: Math.random() * 0.6 + 0.2,
+  tw: Math.random() * Math.PI * 2,
+  ts: Math.random() * 0.02 + 0.005
+}));
+
+// ---- Color Palettes ----
+const palettes = [
+  { name: 'Solar',   colors: ['#ff6b35','#ff9f1c','#ffcf48','#ffe66d','#fff3b0'], sun: '#ffaa33' },
+  { name: 'Nebula',  colors: ['#c471f5','#8b5cf6','#6366f1','#3b82f6','#60a5fa'], sun: '#a78bfa' },
+  { name: 'Ocean',   colors: ['#00d2ff','#0ea5e9','#06b6d4','#2dd4bf','#34d399'], sun: '#22d3ee' },
+  { name: 'Emerald', colors: ['#4ade80','#22c55e','#10b981','#a3e635','#bef264'], sun: '#4ade80' },
+  { name: 'Rose',    colors: ['#fb7185','#f43f5e','#e11d48','#fda4af','#fecdd3'], sun: '#fb7185' },
+  { name: 'Ice',     colors: ['#e0f2fe','#bae6fd','#7dd3fc','#38bdf8','#a5f3fc'], sun: '#7dd3fc' },
+];
+let paletteIdx = 0;
+
+function palette() { return palettes[paletteIdx]; }
+
+function hexToRgb(hex) {
+  const r = parseInt(hex.slice(1,3),16);
+  const g = parseInt(hex.slice(3,5),16);
+  const b = parseInt(hex.slice(5,7),16);
+  return {r,g,b};
+}
+
+function bodyColor(body) {
+  const pal = palette().colors;
+  const idx = Math.min(Math.floor(body.mass / 20), pal.length - 1);
+  return pal[Math.max(idx, 0)];
+}
+
+function bodyRadius(body) {
+  return Math.max(3, Math.pow(body.mass, 0.38) * 1.3);
+}
+
+// ---- Body class ----
+class Body {
+  constructor(x, y, vx, vy, mass, color) {
+    this.x = x; this.y = y;
+    this.vx = vx; this.vy = vy;
+    this.mass = mass;
+    this.color = color || bodyColor({mass});
+    this.trail = [];
+    this.mergeFlash = 0;
+    this.age = 0;
+    this.id = Body.nextId++;
+  }
+}
+
+Body.nextId = 1;
+
+// ---- Sun ----
+function createSun() {
+  const sun = new Body(cx, cy, 0, 0, 3000);
+  sun.color = palette().sun;
+  sun.isSun = true;
+  return sun;
+}
+
+// ---- Physics step ----
+function physics(dt) {
+  const substeps = 3;
+  const subDt = dt / substeps;
+
+  for (let step = 0; step < substeps; step++) {
+    // Gravity acceleration
+    for (let i = 0; i < bodies.length; i++) {
+      const a = bodies[i];
+      if (a.isSun) continue;
+      for (let j = 0; j < bodies.length; j++) {
+        if (i === j) continue;
+        const b = bodies[j];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist2 = dx*dx + dy*dy + SOFTENING*SOFTENING;
+        const dist = Math.sqrt(dist2);
+        const acc = G * b.mass / dist2;
+        a.vx += acc * dx / dist * subDt;
+        a.vy += acc * dy / dist * subDt;
+      }
+    }
+
+    // Integrate
+    for (let i = 0; i < bodies.length; i++) {
+      const b = bodies[i];
+      if (b.isSun) continue;
+      b.x += b.vx * subDt;
+      b.y += b.vy * subDt;
+      b.age += subDt;
+
+      // Speed limit
+      const spd = Math.sqrt(b.vx*b.vx + b.vy*b.vy);
+      if (spd > MAX_SPEED) {
+        b.vx *= MAX_SPEED / spd;
+        b.vy *= MAX_SPEED / spd;
+      }
+
+      // Trail
+      b.trail.push({x: b.x, y: b.y});
+      if (b.trail.length > trailLength) b.trail.shift();
+    }
+  }
+
+  // Merge detection
+  if (mergeMode) {
+    for (let i = bodies.length - 1; i >= 0; i--) {
+      for (let j = i - 1; j >= 0; j--) {
+        const a = bodies[i], b = bodies[j];
+        if (a.isSun && b.isSun) continue;
+        const dx = a.x - b.x, dy = a.y - b.y;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        const minDist = bodyRadius(a) + bodyRadius(b);
+        if (dist < minDist * 0.7) {
+          // Merge: heavier body absorbs lighter
+          const [big, small] = a.mass >= b.mass ? [a, b] : [b, a];
+          const totalMass = big.mass + small.mass;
+          big.vx = (big.vx * big.mass + small.vx * small.mass) / totalMass * MERGE_FACTOR;
+          big.vy = (big.vy * big.mass + small.vy * small.mass) / totalMass * MERGE_FACTOR;
+          big.mass = totalMass;
+          big.mergeFlash = 1;
+          big.color = palette().colors[Math.min(Math.floor(totalMass/30), palette().colors.length-1)];
+
+          // Spawn particles
+          const mx = (big.x * big.mass + small.x * small.mass) / totalMass;
+          const my = (big.y * big.mass + small.y * small.mass) / totalMass;
+          spawnMergeParticles(mx, my, small.color, small.mass);
+
+          bodies.splice(bodies.indexOf(small), 1);
+          merges++;
+          break;
+        }
+      }
+    }
+  }
+
+  // Remove bodies that fly too far
+  for (let i = bodies.length - 1; i >= 0; i--) {
+    const b = bodies[i];
+    if (b.isSun) continue;
+    if (Math.abs(b.x - cx) > W * 3 || Math.abs(b.y - cy) > H * 3) {
+      bodies.splice(i, 1);
+    }
+  }
+}
+
+function spawnMergeParticles(x, y, color, mass) {
+  const count = Math.min(Math.floor(mass * 1.5), 40);
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = Math.random() * 150 + 50;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 1,
+      decay: Math.random() * 1.5 + 1,
+      color: color,
+      r: Math.random() * 2.5 + 0.8
+    });
+  }
+}
+
+function updateParticles(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vx *= 0.97;
+    p.vy *= 0.97;
+    p.life -= p.decay * dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+}
+
+// ---- Rendering ----
+function drawStars(t) {
+  for (const s of stars) {
+    const twinkle = Math.sin(t * s.ts + s.tw) * 0.3 + 0.7;
+    const a = s.a * twinkle;
+    ctx.fillStyle = `rgba(200,210,255,${a})`;
+    ctx.beginPath();
+    ctx.arc(s.x - cx * 0.3 + cx, s.y - cy * 0.3 + cy, s.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawBody(body, t) {
+  const r = bodyRadius(body);
+
+  // Trail
+  if (body.trail.length > 1) {
+    ctx.beginPath();
+    ctx.moveTo(body.trail[0].x, body.trail[0].y);
+    for (let i = 1; i < body.trail.length; i++) {
+      ctx.lineTo(body.trail[i].x, body.trail[i].y);
+    }
+    const rgb = hexToRgb(body.color);
+    ctx.strokeStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},0.25)`;
+    ctx.lineWidth = r * 0.4;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+  }
+
+  // Glow
+  const glowR = r * 3;
+  const glow = ctx.createRadialGradient(body.x, body.y, r * 0.5, body.x, body.y, glowR);
+  const rgb = hexToRgb(body.color);
+  glow.addColorStop(0, `rgba(${rgb.r},${rgb.g},${rgb.b},0.35)`);
+  glow.addColorStop(0.5, `rgba(${rgb.r},${rgb.g},${rgb.b},0.08)`);
+  glow.addColorStop(1, 'transparent');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(body.x, body.y, glowR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Body
+  const bodyGrad = ctx.createRadialGradient(body.x - r*0.3, body.y - r*0.3, 0, body.x, body.y, r);
+  bodyGrad.addColorStop(0, '#fff');
+  bodyGrad.addColorStop(0.3, body.color);
+  bodyGrad.addColorStop(1, `rgba(${rgb.r},${rgb.g},${rgb.b},0.4)`);
+  ctx.fillStyle = bodyGrad;
+  ctx.beginPath();
+  ctx.arc(body.x, body.y, r, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Merge flash
+  if (body.mergeFlash > 0) {
+    ctx.strokeStyle = `rgba(255,255,255,${body.mergeFlash * 0.8})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(body.x, body.y, r + 15 * body.mergeFlash, 0, Math.PI * 2);
+    ctx.stroke();
+    body.mergeFlash *= 0.9;
+    if (body.mergeFlash < 0.01) body.mergeFlash = 0;
+  }
+
+  // Sun corona
+  if (body.isSun) {
+    const coronaR = r * 2.5 + Math.sin(t * 2) * 8;
+    const corona = ctx.createRadialGradient(body.x, body.y, r, body.x, body.y, coronaR);
+    const sRgb = hexToRgb(body.color);
+    corona.addColorStop(0, `rgba(${sRgb.r},${sRgb.g},${sRgb.b},0.4)`);
+    corona.addColorStop(0.6, `rgba(${sRgb.r},${sRgb.g},${sRgb.b},0.08)`);
+    corona.addColorStop(1, 'transparent');
+    ctx.fillStyle = corona;
+    ctx.beginPath();
+    ctx.arc(body.x, body.y, coronaR, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawSunGravityField(t) {
+  if (!showGravityLines || bodies.length < 2) return;
+  const sun = bodies[0];
+  if (!sun || !sun.isSun) return;
+  const maxR = 280;
+  const rings = 8;
+  for (let ring = 1; ring <= rings; ring++) {
+    const r = (ring / rings) * maxR;
+    const segments = 60;
+    ctx.beginPath();
+    for (let i = 0; i <= segments; i++) {
+      const angle = (i / segments) * Math.PI * 2;
+      const wobble = Math.sin(angle * 3 + t * 1.5 + ring) * (4 + ring * 2);
+      const px = sun.x + Math.cos(angle) * (r + wobble);
+      const py = sun.y + Math.sin(angle) * (r + wobble);
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    const alpha = 0.06 + (ring / rings) * 0.04;
+    ctx.strokeStyle = `rgba(100,140,255,${alpha})`;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+}
+
+function drawLaunchLine() {
+  if (!mouseDown || !mouseStart || !mouseCurrent) return;
+  const dx = mouseStart.x - mouseCurrent.x;
+  const dy = mouseStart.y - mouseCurrent.y;
+  const len = Math.sqrt(dx*dx + dy*dy);
+  const power = Math.min(len / 200, 1);
+
+  // Arrow line
+  ctx.beginPath();
+  ctx.moveTo(mouseStart.x, mouseStart.y);
+  ctx.lineTo(mouseStart.x - dx * 0.6, mouseStart.y - dy * 0.6);
+  const hue = (1 - power) * 120;
+  ctx.strokeStyle = `hsla(${hue},80%,65%,0.9)`;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 4]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Power circle
+  ctx.beginPath();
+  ctx.arc(mouseStart.x, mouseStart.y, 12, 0, Math.PI * 2 * power);
+  ctx.strokeStyle = `hsla(${hue},80%,65%,0.8)`;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Ghost body
+  const rgb = hexToRgb(bodyColor({mass: massSetting}));
+  ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},0.4)`;
+  ctx.beginPath();
+  ctx.arc(mouseStart.x, mouseStart.y, bodyRadius({mass: massSetting}), 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawParticles() {
+  for (const p of particles) {
+    ctx.fillStyle = p.color.replace(')', `,${p.life})`).replace('rgb', 'rgba');
+    // Convert hex to rgba
+    const rgb = hexToRgb(p.color);
+    ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},${p.life})`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r * p.life, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+// ---- Main Loop ----
+let lastTime = performance.now();
+
+function loop(now) {
+  requestAnimationFrame(loop);
+  const rawDt = (now - lastTime) / 1000;
+  const dt = Math.min(rawDt, 0.05);
+  lastTime = now;
+
+  if (!paused) {
+    physics(dt);
+    updateParticles(dt);
+  }
+
+  // Background with fade
+  ctx.fillStyle = 'rgba(5,5,15,0.18)';
+  ctx.fillRect(0, 0, W, H);
+
+  // Clear occasionally for crisp background
+  if (Math.random() < 0.005) {
+    ctx.fillStyle = 'rgba(5,5,15,0.6)';
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  drawStars(now / 1000);
+  drawSunGravityField(now / 1000);
+
+  for (const body of bodies) drawBody(body, now / 1000);
+  drawParticles();
+  drawLaunchLine();
+
+  // Update UI
+  document.getElementById('s-bodies').textContent = bodies.length;
+  document.getElementById('s-merges').textContent = merges;
+  const elapsed = Math.floor((Date.now() - startTime) / 1000);
+  const mins = Math.floor(elapsed / 60);
+  const secs = elapsed % 60;
+  document.getElementById('s-time').textContent = `${mins}:${secs.toString().padStart(2,'0')}`;
+}
+
+// ---- Input ----
+canvas.addEventListener('mousedown', (e) => {
+  if (e.button !== 0) return;
+  mouseDown = true;
+  mouseStart = { x: e.clientX, y: e.clientY };
+  mouseCurrent = { ...mouseStart };
+});
+
+canvas.addEventListener('mousemove', (e) => {
+  mouseCurrent = { x: e.clientX, y: e.clientY };
+});
+
+canvas.addEventListener('mouseup', (e) => {
+  if (!mouseDown) return;
+  mouseDown = false;
+
+  const dx = mouseStart.x - e.clientX;
+  const dy = mouseStart.y - e.clientY;
+  const vx = dx * 3;
+  const vy = dy * 3;
+
+  // Check if near sun (don't launch there)
+  const sun = bodies[0];
+  const distToSun = sun ? Math.sqrt((mouseStart.x - sun.x)**2 + (mouseStart.y - sun.y)**2) : Infinity;
+  if (distToSun < bodyRadius(sun || {mass: 100}) + 20) {
+    mouseStart = null;
+    return;
+  }
+
+  const body = new Body(mouseStart.x, mouseStart.y, vx, vy, massSetting);
+  bodies.push(body);
+  mouseStart = null;
+});
+
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  massSetting = Math.max(5, Math.min(200, massSetting - Math.sign(e.deltaY) * 5));
+  document.getElementById('sl-mass').value = massSetting;
+  document.getElementById('v-mass').textContent = massSetting;
+}, { passive: false });
+
+// Touch support
+canvas.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  const t = e.touches[0];
+  mouseDown = true;
+  mouseStart = { x: t.clientX, y: t.clientY };
+  mouseCurrent = { ...mouseStart };
+}, { passive: false });
+
+canvas.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  const t = e.touches[0];
+  mouseCurrent = { x: t.clientX, y: t.clientY };
+}, { passive: false });
+
+canvas.addEventListener('touchend', (e) => {
+  if (!mouseDown) return;
+  mouseDown = false;
+  const dx = mouseStart.x - mouseCurrent.x;
+  const dy = mouseStart.y - mouseCurrent.y;
+  const vx = dx * 3;
+  const vy = dy * 3;
+  const body = new Body(mouseStart.x, mouseStart.y, vx, vy, massSetting);
+  bodies.push(body);
+  mouseStart = null;
+});
+
+// Keyboard
+document.addEventListener('keydown', (e) => {
+  switch(e.key.toLowerCase()) {
+    case ' ':
+      e.preventDefault();
+      paused = !paused;
+      document.getElementById('mode-text').textContent = paused ? 'PAUSED' : 'LAUNCH';
+      break;
+    case 'c':
+      bodies = [createSun()];
+      particles = [];
+      merges = 0;
+      startTime = Date.now();
+      Body.nextId = 1;
+      break;
+    case 'g':
+      showGravityLines = !showGravityLines;
+      break;
+    case 'm':
+      mergeMode = !mergeMode;
+      document.getElementById('mode-text').textContent = mergeMode ? 'MERGE ON' : (paused ? 'PAUSED' : 'LAUNCH');
+      break;
+    case 's':
+      saveImage();
+      break;
+    case '1': paletteIdx = 0; updateColors(); break;
+    case '2': paletteIdx = 1; updateColors(); break;
+    case '3': paletteIdx = 2; updateColors(); break;
+    case '4': paletteIdx = 3; updateColors(); break;
+    case '5': paletteIdx = 4; updateColors(); break;
+    case '6': paletteIdx = 5; updateColors(); break;
+  }
+});
+
+function updateColors() {
+  const pal = palette();
+  if (bodies[0] && bodies[0].isSun) bodies[0].color = pal.sun;
+  for (const b of bodies) {
+    if (!b.isSun) b.color = bodyColor(b);
+  }
+}
+
+function saveImage() {
+  const link = document.createElement('a');
+  link.download = `orbit-forge-${Date.now()}.png`;
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+}
+
+// Sliders
+document.getElementById('sl-mass').addEventListener('input', (e) => {
+  massSetting = parseInt(e.target.value);
+  document.getElementById('v-mass').textContent = massSetting;
+});
+document.getElementById('sl-trail').addEventListener('input', (e) => {
+  trailLength = parseInt(e.target.value);
+  document.getElementById('v-trail').textContent = trailLength;
+});
+
+// Fade help text
+setTimeout(() => {
+  const help = document.getElementById('help');
+  help.style.transition = 'opacity 3s';
+  help.style.opacity = '0';
+  setTimeout(() => help.remove(), 3000);
+}, 12000);
+
+// ---- Init ----
+bodies.push(createSun());
+
+// Seed a few orbits to make it interesting immediately
+function seedOrbit(dist, angle, speed, mass) {
+  const x = cx + Math.cos(angle) * dist;
+  const y = cy + Math.sin(angle) * dist;
+  // Orbital velocity perpendicular to radius
+  const vx = -Math.sin(angle) * speed;
+  const vy = Math.cos(angle) * speed;
+  bodies.push(new Body(x, y, vx, vy, mass));
+}
+
+seedOrbit(120, 0.3, 110, 30);
+seedOrbit(200, 1.8, 90, 20);
+seedOrbit(280, 3.5, 75, 40);
+seedOrbit(360, 5.0, 65, 15);
+seedOrbit(160, 2.5, 105, 25);
+seedOrbit(240, 4.2, 85, 35);
+
+// Start
+ctx.fillStyle = '#05050f';
+ctx.fillRect(0, 0, W, H);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
