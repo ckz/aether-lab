@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cymatic Loom — Generative Art</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #05050a; }
+  canvas { display: block; cursor: crosshair; }
+  #ui {
+    position: fixed;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 10px;
+    z-index: 10;
+    background: rgba(5, 5, 15, 0.75);
+    backdrop-filter: blur(12px);
+    padding: 10px 16px;
+    border-radius: 999px;
+    border: 1px solid rgba(255,255,255,0.08);
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .btn {
+    background: rgba(255,255,255,0.05);
+    color: #ccc;
+    border: 1px solid rgba(255,255,255,0.1);
+    padding: 6px 14px;
+    border-radius: 999px;
+    font: 11px/1.3 'Courier New', monospace;
+    cursor: pointer;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    transition: all 0.2s;
+  }
+  .btn:hover { background: rgba(255,255,255,0.15); color: #fff; border-color: rgba(255,255,255,0.3); }
+  .btn.active { background: rgba(120, 100, 255, 0.3); border-color: rgba(120,100,255,0.6); color: #fff; }
+  #info {
+    position: fixed;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: rgba(255,255,255,0.35);
+    font: 11px/1.4 'Courier New', monospace;
+    letter-spacing: 1px;
+    text-align: center;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui">
+  <button class="btn active" data-palette="0">Spectrum</button>
+  <button class="btn" data-palette="1">Deep Ocean</button>
+  <button class="btn" data-palette="2">Fire</button>
+  <button class="btn" data-palette="3">Monochrome</button>
+  <button class="btn" data-palette="4">Aurora</button>
+  <button class="btn" data-palette="5">Nebula</button>
+  <button class="btn" id="resetBtn">Reset</button>
+</div>
+<div id="info">click &amp; drag to weave · move mouse to guide · right-click to pulse</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H, DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+function resize() {
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W * DPR;
+  canvas.height = H * DPR;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+resize();
+window.addEventListener('resize', () => { resize(); init(); });
+
+// --- Palettes ---
+const PALETTES = [
+  { name: 'Spectrum', colors: [[120,80,255],[0,200,255],[255,80,180],[255,200,60],[80,255,160]] },
+  { name: 'Deep Ocean', colors: [[0,40,80],[0,100,160],[0,180,200],[40,220,220],[120,255,255]] },
+  { name: 'Fire', colors: [[120,20,0],[200,60,0],[255,120,0],[255,200,40],[255,240,180]] },
+  { name: 'Monochrome', colors: [[20,20,30],[60,60,80],[120,120,140],[180,180,200],[240,240,255]] },
+  { name: 'Aurora', colors: [[40,255,140],[80,200,255],[140,100,255],[255,100,200],[255,180,80]] },
+  { name: 'Nebula', colors: [[60,20,100],[120,40,180],[200,60,160],[255,120,100],[255,200,140]] }
+];
+
+let paletteIdx = 0;
+
+// --- State ---
+let mouse = { x: W/2, y: H/2, active: false };
+let sources = [];
+let history = [];
+let frame = 0;
+let fadeAlpha = 0.012;
+
+// --- Cymatic field ---
+function field(x, y, t) {
+  let v = 0;
+  for (const s of sources) {
+    const dx = x - s.x, dy = y - s.y;
+    const dist = Math.sqrt(dx*dx + dy*dy) + 0.01;
+    const freq = s.freq || 0.025;
+    const speed = s.speed || 1;
+    v += Math.sin(dist * freq - t * speed) * s.amp / (1 + dist * 0.004);
+  }
+  // Subtle global wave
+  v += Math.sin(x * 0.008 + t * 0.3) * Math.cos(y * 0.006 + t * 0.2) * 0.4;
+  return v;
+}
+
+function init() {
+  sources = [];
+  // Place 3-5 stationary sources
+  const n = 3 + Math.floor(Math.random() * 3);
+  for (let i = 0; i < n; i++) {
+    sources.push({
+      x: W * 0.15 + Math.random() * W * 0.7,
+      y: H * 0.15 + Math.random() * H * 0.7,
+      freq: 0.015 + Math.random() * 0.035,
+      speed: 0.5 + Math.random() * 1.2,
+      amp: 0.7 + Math.random() * 1.3,
+      phase: Math.random() * Math.PI * 2
+    });
+  }
+  history = [];
+  frame = 0;
+  ctx.fillStyle = '#05050a';
+  ctx.fillRect(0, 0, W, H);
+}
+
+// --- Color mapping ---
+function getColor(v, x, y) {
+  const p = PALETTES[paletteIdx].colors;
+  const t = (v + 2) / 4; // normalize roughly
+  const tt = Math.max(0, Math.min(1, t));
+  const idx = tt * (p.length - 1);
+  const i = Math.floor(idx);
+  const f = idx - i;
+  const c0 = p[Math.min(i, p.length-1)];
+  const c1 = p[Math.min(i+1, p.length-1)];
+  const r = c0[0] + (c1[0] - c0[0]) * f;
+  const g = c0[1] + (c1[1] - c0[1]) * f;
+  const b = c0[2] + (c1[2] - c0[2]) * f;
+  // Add slight glow based on amplitude
+  const intensity = 0.5 + 0.5 * Math.sin(v * 2);
+  return `rgba(${r|0},${g|0},${b|0},${0.06 + intensity * 0.08})`;
+}
+
+// --- Interaction ---
+canvas.addEventListener('mousemove', e => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+  mouse.active = true;
+});
+canvas.addEventListener('mouseleave', () => { mouse.active = false; });
+canvas.addEventListener('mousedown', e => {
+  if (e.button === 0) { // left click: add transient source
+    sources.push({
+      x: e.clientX, y: e.clientY,
+      freq: 0.02 + Math.random() * 0.04,
+      speed: 0.8 + Math.random(),
+      amp: 1.2,
+      phase: Math.random() * Math.PI * 2,
+      life: 300 + Math.random() * 200
+    });
+  }
+});
+canvas.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  // Pulse: add a burst
+  for (let i = 0; i < 5; i++) {
+    sources.push({
+      x: e.clientX + (Math.random()-0.5) * 120,
+      y: e.clientY + (Math.random()-0.5) * 120,
+      freq: 0.03 + Math.random() * 0.05,
+      speed: 1.5 + Math.random(),
+      amp: 1.5,
+      phase: Math.random() * Math.PI * 2,
+      life: 200 + Math.random() * 150
+    });
+  }
+});
+
+// Touch support
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  const t = e.touches[0];
+  mouse.x = t.clientX;
+  mouse.y = t.clientY;
+  mouse.active = true;
+}, { passive: false });
+canvas.addEventListener('touchstart', e => {
+  const t = e.touches[0];
+  sources.push({
+    x: t.clientX, y: t.clientY,
+    freq: 0.02 + Math.random() * 0.04,
+    speed: 0.8 + Math.random(),
+    amp: 1.2,
+    phase: Math.random() * Math.PI * 2,
+    life: 300 + Math.random() * 200
+  });
+});
+
+// --- UI ---
+document.querySelectorAll('.btn[data-palette]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    paletteIdx = parseInt(btn.dataset.palette);
+    document.querySelectorAll('.btn[data-palette]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  });
+});
+document.getElementById('resetBtn').addEventListener('click', init);
+
+// --- Main loop ---
+const STEP = 6; // pixel step for performance
+const TMAX = 16; // particles per frame
+
+function drawFrame() {
+  frame++;
+  const t = frame * 0.015;
+
+  // Fade effect
+  ctx.fillStyle = `rgba(5, 5, 10, ${fadeAlpha})`;
+  ctx.fillRect(0, 0, W, H);
+
+  // Draw cymatic fabric
+  ctx.globalCompositeOperation = 'lighter';
+  for (let y = 0; y < H; y += STEP) {
+    for (let x = 0; x < W; x += STEP) {
+      const v = field(x, y, t);
+      if (Math.abs(v) < 0.3) continue;
+      ctx.fillStyle = getColor(v, x, y);
+      ctx.fillRect(x, y, STEP, STEP);
+    }
+  }
+
+  // Draw source nodes
+  for (const s of sources) {
+    if (s.life !== undefined) s.life--;
+    const pulse = 0.7 + 0.3 * Math.sin(t * 3 + s.phase);
+    const radius = 2 + pulse * 3;
+    const p = PALETTES[paletteIdx].colors[0];
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(${p[0]},${p[1]},${p[2]},0.6)`;
+    ctx.fill();
+  }
+
+  // Remove dead sources (keep at least 3)
+  if (sources.length > 5) {
+    sources = sources.filter(s => s.life === undefined || s.life > 0);
+  }
+
+  // Mouse influence
+  if (mouse.active) {
+    const p = PALETTES[paletteIdx].colors[2];
+    const grd = ctx.createRadialGradient(mouse.x, mouse.y, 0, mouse.x, mouse.y, 120);
+    grd.addColorStop(0, `rgba(${p[0]},${p[1]},${p[2]},0.08)`);
+    grd.addColorStop(1, 'transparent');
+    ctx.fillStyle = grd;
+    ctx.fillRect(mouse.x - 120, mouse.y - 120, 240, 240);
+  }
+
+  ctx.globalCompositeOperation = 'source-over';
+  requestAnimationFrame(drawFrame);
+}
+
+init();
+drawFrame();
+</script>
+</body>
+</html>
