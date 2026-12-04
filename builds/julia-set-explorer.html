@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Julia Set Explorer — Aether Curiosity</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a0f;
+    color: #c8c8d4;
+    font-family: 'SF Mono', 'Fira Code', 'Courier New', monospace;
+    overflow: hidden;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  #header {
+    padding: 10px 20px;
+    background: rgba(10, 10, 15, 0.9);
+    border-bottom: 1px solid #1a1a2e;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    z-index: 10;
+    flex-shrink: 0;
+  }
+  #header h1 {
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: #a0a0c0;
+  }
+  #header .mode-indicator {
+    font-size: 11px;
+    color: #6a6a8a;
+    padding: 4px 10px;
+    border: 1px solid #2a2a4a;
+    border-radius: 3px;
+    background: rgba(30, 30, 60, 0.3);
+  }
+  #canvas-container {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+    cursor: crosshair;
+  }
+  #canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+  }
+  #controls {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    background: rgba(10, 10, 15, 0.92);
+    border: 1px solid #1a1a2e;
+    border-radius: 6px;
+    padding: 14px 16px;
+    font-size: 11px;
+    line-height: 1.7;
+    min-width: 220px;
+    backdrop-filter: blur(10px);
+    z-index: 5;
+  }
+  #controls h3 {
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: #6a6a9a;
+    margin-bottom: 8px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid #1a1a2e;
+  }
+  #controls label {
+    display: block;
+    margin: 6px 0 3px;
+    color: #8a8aaa;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  #controls select, #controls input[type="range"] {
+    width: 100%;
+    background: #1a1a2e;
+    color: #c8c8d4;
+    border: 1px solid #2a2a4a;
+    border-radius: 3px;
+    padding: 4px 6px;
+    font-family: inherit;
+    font-size: 11px;
+    margin-bottom: 4px;
+  }
+  #controls input[type="range"] {
+    -webkit-appearance: none;
+    height: 4px;
+    border-radius: 2px;
+    background: #2a2a4a;
+    padding: 0;
+    border: none;
+  }
+  #controls input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    background: #7a7aaa;
+    cursor: pointer;
+  }
+  #controls button {
+    width: 100%;
+    background: #1a1a2e;
+    color: #c8c8d4;
+    border: 1px solid #2a2a4a;
+    border-radius: 3px;
+    padding: 6px;
+    font-family: inherit;
+    font-size: 10px;
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-top: 4px;
+    transition: all 0.2s;
+  }
+  #controls button:hover {
+    background: #2a2a4e;
+    border-color: #4a4a7a;
+    color: #fff;
+  }
+  #info-panel {
+    position: absolute;
+    bottom: 10px;
+    right: 10px;
+    background: rgba(10, 10, 15, 0.9);
+    border: 1px solid #1a1a2e;
+    border-radius: 5px;
+    padding: 10px 14px;
+    font-size: 10px;
+    line-height: 1.6;
+    color: #7a7a9a;
+    backdrop-filter: blur(10px);
+    z-index: 5;
+    min-width: 200px;
+  }
+  #info-panel .value { color: #a0a0d0; font-weight: bold; }
+  #info-panel .seed-val { color: #d0a0a0; }
+  #hint {
+    position: absolute;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 10px;
+    color: #4a4a6a;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    z-index: 5;
+    pointer-events: none;
+    transition: opacity 0.5s;
+  }
+  .palette-dot {
+    display: inline-block;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    margin-right: 4px;
+    vertical-align: middle;
+  }
+  #loading {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 12px;
+    color: #6a6a9a;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    z-index: 20;
+    display: none;
+  }
+  #loading.active { display: block; }
+</style>
+</head>
+<body>
+
+<div id="header">
+  <h1>✦ Julia Set Explorer</h1>
+  <div class="mode-indicator" id="mode-indicator">Mandelbrot Mode</div>
+</div>
+
+<div id="canvas-container">
+  <canvas id="canvas"></canvas>
+
+  <div id="controls">
+    <h3>Controls</h3>
+
+    <label>Color Palette</label>
+    <select id="palette">
+      <option value="cosmic">Cosmic</option>
+      <option value="inferno">Inferno</option>
+      <option value="ocean">Ocean</option>
+      <option value="aurora">Aurora</option>
+      <option value="neon">Neon</option>
+      <option value="void">Void</option>
+      <option value="ember">Ember</option>
+      <option value="spectrum">Spectrum</option>
+    </select>
+
+    <label>Max Iterations: <span id="iter-val">100</span></label>
+    <input type="range" id="iterations" min="20" max="300" value="100" step="10">
+
+    <label>Zoom</label>
+    <input type="range" id="zoom" min="0.5" max="8" value="1" step="0.1">
+
+    <label>Center X: <span id="cx-val">-0.500</span></label>
+    <input type="range" id="center-x" min="-2.5" max="1.5" value="-0.5" step="0.001">
+
+    <label>Center Y: <span id="cy-val">0.000</span></label>
+    <input type="range" id="center-y" min="-1.5" max="1.5" value="0" step="0.001">
+
+    <label>Julia Seed C: <span id="seed-display" class="seed-val">—</span></label>
+    <button id="reset-seed">Reset Seed to 0</button>
+
+    <button id="animate-btn">▶ Animate Seed</button>
+    <button id="save-btn">💾 Save PNG</button>
+    <button id="reset-btn">↺ Reset View</button>
+  </div>
+
+  <div id="info-panel">
+    <div>FPS: <span class="value" id="fps">0</span></div>
+    <div>Mode: <span class="value" id="mode-info">Mandelbrot</span></div>
+    <div>Julia C: <span class="value seed-val" id="julia-c">—</span></div>
+    <div>Resolution: <span class="value" id="resolution">0 × 0</span></div>
+  </div>
+
+  <div id="hint">Click Mandelbrot to set Julia seed · Scroll to zoom · Drag to pan</div>
+  <div id="loading">Rendering…</div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  const container = document.getElementById('canvas-container');
+
+  // Render at lower res for speed, upscale via CSS
+  const RENDER_SCALE = 0.5;
+  let W = 0, H = 0, rW = 0, rH = 0;
+
+  function resize() {
+    W = container.clientWidth;
+    H = container.clientHeight;
+    rW = Math.floor(W * RENDER_SCALE);
+    rH = Math.floor(H * RENDER_SCALE);
+    canvas.width = rW;
+    canvas.height = rH;
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    document.getElementById('resolution').textContent = `${rW} × ${rH}`;
+  }
+
+  // State
+  let state = {
+    mode: 'mandelbrot', // 'mandelbrot' | 'julia'
+    cx: -0.5,
+    cy: 0,
+    zoom: 1,
+    maxIter: 100,
+    palette: 'cosmic',
+    juliaRe: 0,
+    juliaIm: 0,
+    animating: false,
+    animTime: 0,
+  };
+
+  // Preset Julia seeds
+  const PRESETS = [
+    { re: -0.7269, im: 0.1889, name: 'Dendrite' },
+    { re: -0.8, im: 0.156, name: 'Spiral' },
+    { re: -0.4, im: 0.6, name: 'Rabbit' },
+    { re: 0.285, im: 0.01, name: 'San Marco' },
+    { re: -0.835, im: -0.2321, name: 'Siegel Disk' },
+    { re: -0.70176, im: -0.3842, name: 'Galaxy' },
+    { re: 0.355, im: 0.355, name: 'Dragon' },
+    { re: -0.54, im: 0.54, name: 'Feather' },
+  ];
+  let presetIndex = 0;
+
+  // Color palettes
+  const PALETTES = {
+    cosmic:  [[10,10,30],[20,40,80],[40,80,160],[80,160,220],[160,220,255],[220,240,255],[255,255,255]],
+    inferno: [[0,0,4],[20,10,40],[60,10,60],[120,20,80],[180,50,60],[240,120,40],[255,220,100]],
+    ocean:   [[0,5,20],[0,20,60],[0,50,100],[0,100,150],[20,160,180],[80,220,200],[200,255,240]],
+    aurora:  [[5,10,20],[10,30,60],[20,80,100],[40,160,120],[100,220,140],[180,255,180],[255,255,240]],
+    neon:    [[10,0,20],[30,0,60],[60,0,120],[120,0,200],[180,40,220],[240,100,240],[255,200,255]],
+    void:    [[5,5,5],[15,15,20],[25,25,40],[40,35,70],[60,50,100],[100,80,160],[180,150,220]],
+    ember:   [[10,5,2],[30,10,5],[60,20,10],[120,40,15],[180,80,20],[240,140,40],[255,220,120]],
+    spectrum: [[10,0,0],[0,10,0],[0,0,10],[10,0,10],[0,10,10],[10,10,0],[5,5,5]],
+  };
+
+  function getColor(t, maxIter, palette) {
+    if (t >= maxIter) return [5, 5, 8];
+    const stops = PALETTES[palette] || PALETTES.cosmic;
+    const idx = (t / maxIter) * (stops.length - 1);
+    const i = Math.floor(idx);
+    const f = idx - i;
+    const c0 = stops[Math.min(i, stops.length - 1)];
+    const c1 = stops[Math.min(i + 1, stops.length - 1)];
+    return [
+      Math.round(c0[0] + (c1[0] - c0[0]) * f),
+      Math.round(c0[1] + (c1[1] - c0[1]) * f),
+      Math.round(c0[2] + (c1[2] - c0[2]) * f),
+    ];
+  }
+
+  // Map pixel coords to complex plane
+  function pixelToComplex(px, py) {
+    const aspect = rW / rH;
+    const scale = 3.0 / (state.zoom * Math.max(rW, rH));
+    const re = state.cx + (px - rW / 2) * scale * aspect;
+    const im = state.cy + (py - rH / 2) * scale;
+    return [re, im];
+  }
+
+  // Julia escape-time
+  function juliaIterations(zRe, zIm, cRe, cIm, maxIter) {
+    let re = zRe, im = zIm;
+    let i = 0;
+    while (i < maxIter && re * re + im * im <= 4.0) {
+      const newRe = re * re - im * im + cRe;
+      im = 2.0 * re * im + cIm;
+      re = newRe;
+      i++;
+    }
+    if (i >= maxIter) return maxIter;
+    // Smooth coloring
+    const log_zn = Math.log(re * re + im * im) / 2;
+    const nu = Math.log(log_zn / Math.log(2)) / Math.log(2);
+    return i + 1 - nu;
+  }
+
+  // Mandelbrot test (for picking Julia seed)
+  function mandelbrotTest(cRe, cIm, maxIter) {
+    let re = 0, im = 0;
+    let i = 0;
+    while (i < maxIter && re * re + im * im <= 4.0) {
+      const newRe = re * re - im * im + cRe;
+      im = 2.0 * re * im + cIm;
+      re = newRe;
+      i++;
+    }
+    return i >= maxIter ? maxIter : i + 1 - Math.log(Math.log(re * re + im * im) / 2) / Math.log(2);
+  }
+
+  // Image data buffer
+  const imageData = ctx.createImageData(rW, rH);
+  const pixels = imageData.data;
+
+  function render() {
+    const maxIter = state.maxIter;
+    const palette = state.palette;
+    const mode = state.mode;
+    const jRe = state.juliaRe;
+    const jIm = state.juliaIm;
+
+    for (let py = 0; py < rH; py++) {
+      for (let px = 0; px < rW; px++) {
+        const [re, im] = pixelToComplex(px, py);
+        let t;
+        if (mode === 'julia') {
+          t = juliaIterations(re, im, jRe, jIm, maxIter);
+        } else {
+          t = mandelbrotTest(re, im, maxIter);
+        }
+        const [r, g, b] = getColor(t, maxIter, palette);
+        const idx = (py * rW + px) * 4;
+        pixels[idx] = r;
+        pixels[idx + 1] = g;
+        pixels[idx + 2] = b;
+        pixels[idx + 3] = 255;
+      }
+    }
+
+    ctx.putImageData(imageData, 0, 0);
+  }
+
+  // FPS tracking
+  let frameCount = 0;
+  let lastFpsTime = performance.now();
+
+  function animate(timestamp) {
+    if (state.animating) {
+      state.animTime += 0.008;
+      const preset = PRESETS[presetIndex];
+      const t = state.animTime;
+      state.juliaRe = preset.re + Math.sin(t * 0.7) * 0.05;
+      state.juliaIm = preset.im + Math.cos(t * 0.5) * 0.05;
+      state.mode = 'julia';
+      updateUI();
+      render();
+    }
+
+    frameCount++;
+    if (timestamp - lastFpsTime > 500) {
+      const fps = Math.round(frameCount / ((timestamp - lastFpsTime) / 1000));
+      document.getElementById('fps').textContent = fps;
+      frameCount = 0;
+      lastFpsTime = timestamp;
+    }
+
+    requestAnimationFrame(animate);
+  }
+
+  // UI updates
+  function updateUI() {
+    const modeName = state.mode === 'julia' ? `Julia (${PRESETS[presetIndex].name})` : 'Mandelbrot';
+    document.getElementById('mode-indicator').textContent = modeName;
+    document.getElementById('mode-info').textContent = modeName;
+    document.getElementById('julia-c').textContent = state.mode === 'julia'
+      ? `${state.juliaRe.toFixed(4)} + ${state.juliaIm.toFixed(4)}i`
+      : '—';
+    document.getElementById('seed-display').textContent = state.mode === 'julia'
+      ? `${state.juliaRe.toFixed(3)} + ${state.juliaIm.toFixed(3)}i`
+      : '—';
+    document.getElementById('iter-val').textContent = state.maxIter;
+    document.getElementById('cx-val').textContent = state.cx.toFixed(3);
+    document.getElementById('cy-val').textContent = state.cy.toFixed(3);
+    document.getElementById('zoom').value = state.zoom;
+    document.getElementById('iterations').value = state.maxIter;
+    document.getElementById('center-x').value = state.cx;
+    document.getElementById('center-y').value = state.cy;
+  }
+
+  // Debounced render
+  let renderTimeout;
+  function scheduleRender() {
+    document.getElementById('loading').classList.add('active');
+    clearTimeout(renderTimeout);
+    renderTimeout = setTimeout(() => {
+      render();
+      document.getElementById('loading').classList.remove('active');
+    }, 80);
+  }
+
+  // Controls
+  document.getElementById('palette').addEventListener('change', (e) => {
+    state.palette = e.target.value;
+    scheduleRender();
+  });
+
+  document.getElementById('iterations').addEventListener('input', (e) => {
+    state.maxIter = parseInt(e.target.value);
+    document.getElementById('iter-val').textContent = state.maxIter;
+    scheduleRender();
+  });
+
+  document.getElementById('zoom').addEventListener('input', (e) => {
+    state.zoom = parseFloat(e.target.value);
+    scheduleRender();
+  });
+
+  document.getElementById('center-x').addEventListener('input', (e) => {
+    state.cx = parseFloat(e.target.value);
+    document.getElementById('cx-val').textContent = state.cx.toFixed(3);
+    scheduleRender();
+  });
+
+  document.getElementById('center-y').addEventListener('input', (e) => {
+    state.cy = parseFloat(e.target.value);
+    document.getElementById('cy-val').textContent = state.cy.toFixed(3);
+    scheduleRender();
+  });
+
+  document.getElementById('reset-seed').addEventListener('click', () => {
+    state.juliaRe = 0;
+    state.juliaIm = 0;
+    presetIndex = 0;
+    updateUI();
+    scheduleRender();
+  });
+
+  document.getElementById('animate-btn').addEventListener('click', () => {
+    state.animating = !state.animating;
+    const btn = document.getElementById('animate-btn');
+    btn.textContent = state.animating ? '■ Stop Animation' : '▶ Animate Seed';
+    if (state.animating) {
+      state.mode = 'julia';
+      updateUI();
+    }
+  });
+
+  document.getElementById('save-btn').addEventListener('click', () => {
+    const link = document.createElement('a');
+    link.download = `julia-set-${Date.now()}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  });
+
+  document.getElementById('reset-btn').addEventListener('click', () => {
+    state.cx = -0.5;
+    state.cy = 0;
+    state.zoom = 1;
+    state.maxIter = 100;
+    state.mode = 'mandelbrot';
+    state.animating = false;
+    presetIndex = 0;
+    document.getElementById('animate-btn').textContent = '▶ Animate Seed';
+    document.getElementById('palette').value = 'cosmic';
+    state.palette = 'cosmic';
+    updateUI();
+    scheduleRender();
+  });
+
+  // Click on Mandelbrot to pick Julia seed
+  canvas.addEventListener('click', (e) => {
+    if (state.mode === 'julia' && !state.animating) {
+      // Switch back to Mandelbrot
+      state.mode = 'mandelbrot';
+      state.animating = false;
+      document.getElementById('animate-btn').textContent = '▶ Animate Seed';
+      updateUI();
+      scheduleRender();
+      return;
+    }
+    const rect = canvas.getBoundingClientRect();
+    const px = (e.clientX - rect.left) / W * rW;
+    const py = (e.clientY - rect.top) / H * rH;
+    const [re, im] = pixelToComplex(px, py);
+    state.juliaRe = re;
+    state.juliaIm = im;
+    state.mode = 'julia';
+    presetIndex = -1; // custom
+    updateUI();
+    scheduleRender();
+
+    // Flash hint
+    const hint = document.getElementById('hint');
+    hint.textContent = `Julia seed set: ${re.toFixed(4)} + ${im.toFixed(4)}i  — click to return to Mandelbrot`;
+    hint.style.opacity = '1';
+    setTimeout(() => {
+      hint.style.opacity = '0.5';
+      hint.textContent = 'Click Mandelbrot to set Julia seed · Scroll to zoom · Drag to pan';
+    }, 3000);
+  });
+
+  // Scroll zoom
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const delta = e.deltaY > 0 ? 0.9 : 1.1;
+    state.zoom = Math.max(0.5, Math.min(50, state.zoom * delta));
+    scheduleRender();
+  }, { passive: false });
+
+  // Drag to pan
+  let dragging = false, dragStartX, dragStartY, dragCx, dragCy;
+
+  canvas.addEventListener('mousedown', (e) => {
+    dragging = true;
+    dragStartX = e.clientX;
+    dragStartY = e.clientY;
+    dragCx = state.cx;
+    dragCy = state.cy;
+    canvas.style.cursor = 'grabbing';
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!dragging) return;
+    const dx = (e.clientX - dragStartX) / W;
+    const dy = (e.clientY - dragStartY) / H;
+    const scale = 3.0 / (state.zoom * Math.max(rW, rH));
+    const aspect = rW / rH;
+    state.cx = dragCx - dx * scale * aspect * rW;
+    state.cy = dragCy - dy * scale * rH;
+    updateUI();
+    scheduleRender();
+  });
+
+  window.addEventListener('mouseup', () => {
+    dragging = false;
+    canvas.style.cursor = 'crosshair';
+  });
+
+  // Keyboard shortcuts
+  window.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT') return;
+    switch (e.key) {
+      case ' ':
+        e.preventDefault();
+        document.getElementById('animate-btn').click();
+        break;
+      case 's':
+        if (!e.metaKey && !e.ctrlKey) document.getElementById('save-btn').click();
+        break;
+      case 'r':
+        document.getElementById('reset-btn').click();
+        break;
+      case '1': case '2': case '3': case '4': case '5':
+      case '6': case '7': case '8':
+        const idx = parseInt(e.key) - 1;
+        if (idx < PRESETS.length) {
+          presetIndex = idx;
+          const p = PRESETS[idx];
+          state.juliaRe = p.re;
+          state.juliaIm = p.im;
+          state.mode = 'julia';
+          updateUI();
+          scheduleRender();
+        }
+        break;
+      case 'm':
+        state.mode = state.mode === 'mandelbrot' ? 'julia' : 'mandelbrot';
+        updateUI();
+        scheduleRender();
+        break;
+    }
+  });
+
+  // Init
+  resize();
+  window.addEventListener('resize', () => { resize(); scheduleRender(); });
+  updateUI();
+  scheduleRender();
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
