@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flow Field — Generative Art</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #0a0a0f; overflow: hidden; font-family: 'Courier New', monospace; }
+  canvas { display: block; }
+  #ui {
+    position: fixed; top: 16px; left: 16px; color: #aaa;
+    font-size: 12px; pointer-events: none; z-index: 10;
+    text-shadow: 0 0 4px rgba(0,0,0,0.8);
+  }
+  #ui h1 { font-size: 14px; color: #fff; margin-bottom: 4px; letter-spacing: 2px; }
+  #ui p { opacity: 0.6; }
+  #controls {
+    position: fixed; bottom: 16px; left: 16px; z-index: 10;
+    display: flex; gap: 8px; flex-wrap: wrap;
+  }
+  #controls button {
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
+    color: #ccc; padding: 6px 14px; border-radius: 20px; cursor: pointer;
+    font-size: 11px; font-family: 'Courier New', monospace; letter-spacing: 1px;
+    transition: all 0.3s;
+  }
+  #controls button:hover { background: rgba(255,255,255,0.14); color: #fff; }
+</style>
+</head>
+<body>
+<div id="ui">
+  <h1>◈ FLOW FIELD</h1>
+  <p>move mouse to disturb the field</p>
+  <p>click to burst · scroll to change palette</p>
+</div>
+<div id="controls">
+  <button onclick="resetField()">RESET</button>
+  <button onclick="toggleTrails()">TRAILS</button>
+  <button onclick="changeMode()">MODE</button>
+  <button onclick="saveFrame()">SAVE</button>
+</div>
+<canvas id="c"></canvas>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H, particles, mouse, trails = true, mode = 0, paletteIdx = 0;
+const PARTICLE_COUNT = 2000;
+
+const palettes = [
+  { name: 'Aurora', colors: ['#00ffc8','#00a8ff','#7b2fff','#ff2d95','#ffea00'] },
+  { name: 'Ember', colors: ['#ff4500','#ff8c00','#ffd700','#ff6347','#fff44f'] },
+  { name: 'Ocean', colors: ['#006994','#009dc4','#00d4ff','#48cae4','#90e0ef'] },
+  { name: 'Neon', colors: ['#ff00ff','#00ffff','#ff0080','#80ff00','#ffff00'] },
+  { name: 'Frost', colors: ['#e0f7fa','#80deea','#4dd0e1','#00bcd4','#0097a7'] },
+  { name: 'Void', colors: ['#8b5cf6','#6366f1','#3b82f6','#06b6d4','#10b981'] },
+];
+
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+mouse = { x: W/2, y: H/2, active: false, vx: 0, vy: 0, px: W/2, py: H/2 };
+
+canvas.addEventListener('mousemove', e => {
+  mouse.px = mouse.x; mouse.py = mouse.y;
+  mouse.x = e.clientX; mouse.y = e.clientY;
+  mouse.vx = mouse.x - mouse.px; mouse.vy = mouse.y - mouse.py;
+  mouse.active = true;
+});
+canvas.addEventListener('mouseleave', () => mouse.active = false);
+canvas.addEventListener('click', e => {
+  for (let i = 0; i < 80; i++) {
+    const p = particles[Math.floor(Math.random() * particles.length)];
+    p.x = e.clientX; p.y = e.clientY;
+    p.vx = (Math.random() - 0.5) * 8;
+    p.vy = (Math.random() - 0.5) * 8;
+    p.life = 1;
+  }
+});
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  paletteIdx = (paletteIdx + (e.deltaY > 0 ? 1 : -1) + palettes.length) % palettes.length;
+}, { passive: false });
+
+class Particle {
+  constructor() { this.reset(); }
+  reset() {
+    this.x = Math.random() * W;
+    this.y = Math.random() * H;
+    this.vx = 0; this.vy = 0;
+    this.life = Math.random() * 0.5 + 0.5;
+    this.decay = Math.random() * 0.003 + 0.001;
+    this.color = palettes[paletteIdx].colors[Math.floor(Math.random() * 5)];
+    this.size = Math.random() * 1.5 + 0.3;
+  }
+  update() {
+    const scale = 0.004;
+    let angle;
+    if (mode === 0) {
+      angle = (Math.cos(this.x * scale) + Math.sin(this.y * scale)) * Math.PI * 2;
+    } else if (mode === 1) {
+      angle = Math.atan2(Math.sin(this.y * scale * 2), Math.cos(this.x * scale * 2)) * 2;
+    } else {
+      const n = Math.sin(this.x * 0.01 + performance.now() * 0.0003) * Math.cos(this.y * 0.01);
+      angle = n * Math.PI * 4;
+    }
+
+    this.vx += Math.cos(angle) * 0.15;
+    this.vy += Math.sin(angle) * 0.15;
+
+    if (mouse.active) {
+      const dx = this.x - mouse.x, dy = this.y - mouse.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < 150) {
+        const force = (150 - dist) / 150;
+        this.vx += (dx / dist) * force * 1.5 + mouse.vx * 0.3;
+        this.vy += (dy / dist) * force * 1.5 + mouse.vy * 0.3;
+      }
+    }
+
+    this.vx *= 0.96; this.vy *= 0.96;
+    this.x += this.vx; this.y += this.vy;
+    this.life -= this.decay;
+
+    if (this.life <= 0 || this.x < -20 || this.x > W+20 || this.y < -20 || this.y > H+20) {
+      this.reset();
+      this.life = 0;
+      for (let i = 0; i < 30; i++) {
+        this.x += Math.random() * 4 - 2;
+        this.y += Math.random() * 4 - 2;
+      }
+    }
+  }
+  draw() {
+    const speed = Math.sqrt(this.vx*this.vx + this.vy*this.vy);
+    const alpha = this.life * Math.min(speed * 0.5, 1) * 0.8;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+    ctx.fillStyle = this.color + Math.floor(alpha * 255).toString(16).padStart(2,'0');
+    ctx.fill();
+  }
+}
+
+function init() {
+  particles = Array.from({ length: PARTICLE_COUNT }, () => new Particle());
+}
+
+function resetField() { init(); ctx.fillStyle = '#0a0a0f'; ctx.fillRect(0,0,W,H); }
+function toggleTrails() { trails = !trails; }
+function changeMode() { mode = (mode + 1) % 3; }
+function saveFrame() {
+  const link = document.createElement('a');
+  link.download = `flowfield-${Date.now()}.png`;
+  link.href = canvas.toDataURL();
+  link.click();
+}
+
+function animate() {
+  if (trails) {
+    ctx.fillStyle = 'rgba(10, 10, 15, 0.04)';
+  } else {
+    ctx.fillStyle = 'rgba(10, 10, 15, 0.15)';
+  }
+  ctx.fillRect(0, 0, W, H);
+
+  particles.forEach(p => { p.update(); p.draw(); });
+
+  // palette indicator
+  ctx.fillStyle = palettes[paletteIdx].colors[0];
+  ctx.beginPath(); ctx.arc(W - 20, 20, 6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#666'; ctx.font = '10px Courier New';
+  ctx.fillText(palettes[paletteIdx].name, W - 120, 24);
+
+  requestAnimationFrame(animate);
+}
+
+init();
+animate();
+</script>
+</body>
+</html>
