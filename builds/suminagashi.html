@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Suminagashi — Floating Ink</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a0a;
+    font-family: 'Courier New', monospace;
+    color: #aaa;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+    cursor: crosshair;
+  }
+  .ui {
+    position: fixed;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    z-index: 10;
+    background: rgba(10, 10, 10, 0.85);
+    padding: 10px 20px;
+    border-radius: 40px;
+    border: 1px solid rgba(255,255,255,0.08);
+    backdrop-filter: blur(10px);
+  }
+  .btn {
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.12);
+    color: #ccc;
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-family: 'Courier New', monospace;
+    font-size: 12px;
+    cursor: pointer;
+    letter-spacing: 1px;
+    transition: all 0.2s;
+  }
+  .btn:hover { background: rgba(255,255,255,0.14); color: #fff; border-color: rgba(255,255,255,0.3); }
+  .btn.active { background: rgba(120, 100, 255, 0.25); border-color: rgba(120, 100, 255, 0.5); color: #fff; }
+  .palette-dot {
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.2);
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .palette-dot:hover, .palette-dot.active { border-color: rgba(255,255,255,0.7); transform: scale(1.2); }
+  .label {
+    color: #555;
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+  .hint {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: #444;
+    font-size: 11px;
+    letter-spacing: 1px;
+    text-align: center;
+    z-index: 10;
+    pointer-events: none;
+    transition: opacity 2s;
+  }
+</style>
+</head>
+<body>
+  <div class="ui">
+    <span class="label">Suminagashi</span>
+    <button class="btn" onclick="clearCanvas()">Clear</button>
+    <button class="btn" id="autoBtn" onclick="toggleAuto()">Auto: ON</button>
+    <button class="btn" onclick="savePNG()">Save</button>
+    <span class="label">Palette</span>
+    <div id="paletteDots"></div>
+  </div>
+  <div class="hint" id="hint">click & drag to drop ink · scroll to resize · space to clear</div>
+  <canvas id="c"></canvas>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H, dpr;
+
+function resize() {
+  dpr = window.devicePixelRatio || 1;
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+resize();
+window.addEventListener('resize', resize);
+
+// Palettes inspired by suminagashi, minerals, botanical inks
+const palettes = [
+  { name: 'Ink', colors: ['#1a1a2e','#16213e','#0f3460','#533483','#e94560'], bg: '#f5f0e8' },
+  { name: 'Indigo', colors: ['#1a1a2e','#1e3a5f','#2d5f8a','#4a90d9','#7ec8e3'], bg: '#f8f6f0' },
+  { name: 'Verdigris', colors: ['#0d1f1c','#1a3c34','#2d6b4a','#5a9e6f','#c4d4a0'], bg: '#f2f0e6' },
+  { name: 'Burgundy', colors: ['#1a0a0a','#3d1111','#6b1c1c','#a83232','#d4846a'], bg: '#f5ede6' },
+  { name: 'Saffron', colors: ['#1a1408','#3d2a0a','#8b5e14','#d49b2a','#f0d078'], bg: '#faf6ee' },
+  { name: 'Aurora', colors: ['#0a0a1a','#1a0a3d','#4a0a6b','#8a2be2','#00ffd5'], bg: '#0a0a14' },
+];
+let paletteIdx = 0;
+
+// Build palette dots
+const dotsEl = document.getElementById('paletteDots');
+palettes.forEach((p, i) => {
+  const d = document.createElement('div');
+  d.className = 'palette-dot' + (i === 0 ? ' active' : '');
+  d.style.background = `linear-gradient(135deg, ${p.colors[0]}, ${p.colors[2]}, ${p.colors[4]})`;
+  d.onclick = () => { paletteIdx = i; document.querySelectorAll('.palette-dot').forEach((dd, j) => dd.classList.toggle('active', j === i)); fillBackground(); };
+  dotsEl.appendChild(d);
+});
+
+// Ink drops — each is a radial gradient blob that spreads as concentric ripples
+const drops = [];
+let mouseX = -1000, mouseY = -1000;
+let mouseDown = false;
+let brushSize = 30;
+let autoMode = true;
+let autoTimer = 0;
+
+function fillBackground() {
+  const p = palettes[paletteIdx];
+  ctx.fillStyle = p.bg;
+  ctx.fillRect(0, 0, W, H);
+  // Subtle paper texture noise
+  const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  for (let i = 0; i < imgData.data.length; i += 4) {
+    const n = (Math.random() - 0.5) * 12;
+    imgData.data[i] += n;
+    imgData.data[i+1] += n;
+    imgData.data[i+2] += n;
+  }
+  ctx.putImageData(imgData, 0, 0);
+}
+fillBackground();
+
+class InkDrop {
+  constructor(x, y, r, colors) {
+    this.x = x; this.y = y;
+    this.r = r;
+    this.maxR = r * (2.5 + Math.random() * 3);
+    this.speed = 0.3 + Math.random() * 0.6;
+    this.colors = colors.slice();
+    this.rings = [];
+    this.life = 1;
+    this.maxLife = 400 + Math.random() * 400;
+    this.age = 0;
+    // Spawn initial rings
+    const ringCount = 3 + Math.floor(Math.random() * 4);
+    for (let i = 0; i < ringCount; i++) {
+      this.rings.push({
+        r: (i / ringCount) * r * 0.6,
+        width: 1 + Math.random() * 2.5,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        alpha: 0.15 + Math.random() * 0.35,
+        drift: (Math.random() - 0.5) * 0.4,
+      });
+    }
+    // Secondary satellite drops
+    if (Math.random() < 0.5) {
+      const sx = x + (Math.random() - 0.5) * r * 2;
+      const sy = y + (Math.random() - 0.5) * r * 2;
+      this.rings.push({
+        r: 2 + Math.random() * 5,
+        x: sx - x, y: sy - y,
+        width: 1 + Math.random() * 1.5,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        alpha: 0.2 + Math.random() * 0.3,
+        drift: (Math.random() - 0.5) * 0.3,
+        satellite: true,
+      });
+    }
+  }
+  update() {
+    this.age++;
+    this.life = Math.max(0, 1 - this.age / this.maxLife);
+    // Expand main body
+    if (this.r < this.maxR) this.r += this.speed;
+    // Expand rings outward
+    for (const ring of this.rings) {
+      ring.r += ring.drift + 0.15;
+      ring.alpha *= 0.9995;
+    }
+  }
+  draw(ctx) {
+    const p = palettes[paletteIdx];
+    const fadeAlpha = this.life;
+
+    // Main ink body — soft radial gradient
+    const grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.r);
+    const baseColor = this.colors[Math.floor(Math.random() * this.colors.length)];
+    grad.addColorStop(0, this.hexAlpha(this.colors[1] || this.colors[0], 0.55 * fadeAlpha));
+    grad.addColorStop(0.5, this.hexAlpha(this.colors[2] || this.colors[0], 0.3 * fadeAlpha));
+    grad.addColorStop(1, this.hexAlpha(this.colors[0], 0));
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Ripple rings
+    for (const ring of this.rings) {
+      const rx = ring.satellite ? this.x + ring.x : this.x;
+      const ry = ring.satellite ? this.y + ring.y : this.y;
+      ctx.strokeStyle = this.hexAlpha(ring.color, ring.alpha * fadeAlpha);
+      ctx.lineWidth = ring.width * fadeAlpha;
+      ctx.beginPath();
+      ctx.arc(rx, ry, ring.r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Central highlight — tiny white dot where ink is thickest
+    if (fadeAlpha > 0.3) {
+      ctx.fillStyle = `rgba(255,255,255,${0.08 * fadeAlpha})`;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.r * 0.15, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  dead() { return this.life <= 0; }
+  hexAlpha(hex, a) {
+    const r = parseInt(hex.slice(1,3), 16);
+    const g = parseInt(hex.slice(3,5), 16);
+    const b = parseInt(hex.slice(5,7), 16);
+    return `rgba(${r},${g},${b},${a})`;
+  }
+}
+
+// Floating particles — like motes in water
+const particles = [];
+class Mote {
+  constructor() {
+    this.reset();
+  }
+  reset() {
+    this.x = Math.random() * W;
+    this.y = Math.random() * H;
+    this.vx = (Math.random() - 0.5) * 0.3;
+    this.vy = (Math.random() - 0.5) * 0.3;
+    this.r = 0.5 + Math.random() * 1.5;
+    this.alpha = 0.05 + Math.random() * 0.2;
+    this.color = palettes[paletteIdx].colors[Math.floor(Math.random() * palettes[paletteIdx].colors.length)];
+  }
+  update() {
+    this.x += this.vx;
+    this.y += this.vy;
+    if (this.x < 0 || this.x > W) this.vx *= -1;
+    if (this.y < 0 || this.y > H) this.vy *= -1;
+  }
+  draw(ctx) {
+    ctx.fillStyle = this.hexAlpha(this.color, this.alpha);
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  hexAlpha(hex, a) {
+    const r = parseInt(hex.slice(1,3), 16);
+    const g = parseInt(hex.slice(3,5), 16);
+    const b = parseInt(hex.slice(5,7), 16);
+    return `rgba(${r},${g},${b},${a})`;
+  }
+}
+for (let i = 0; i < 60; i++) particles.push(new Mote());
+
+function addDrop(x, y, r) {
+  if (drops.length > 50) drops.shift();
+  drops.push(new InkDrop(x, y, r, palettes[paletteIdx].colors));
+}
+
+// Interaction
+canvas.addEventListener('mousedown', e => { mouseDown = true; addDrop(e.clientX, e.clientY, brushSize); });
+canvas.addEventListener('mouseup', () => mouseDown = false);
+canvas.addEventListener('mouseleave', () => mouseDown = false);
+canvas.addEventListener('mousemove', e => {
+  mouseX = e.clientX; mouseY = e.clientY;
+  if (mouseDown) {
+    if (Math.random() < 0.3) addDrop(mouseX + (Math.random()-0.5)*20, mouseY + (Math.random()-0.5)*20, brushSize * (0.5 + Math.random() * 0.8));
+  }
+});
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  const t = e.touches[0];
+  addDrop(t.clientX, t.clientY, brushSize);
+}, { passive: false });
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  const t = e.touches[0];
+  if (Math.random() < 0.3) addDrop(t.clientX + (Math.random()-0.5)*20, t.clientY + (Math.random()-0.5)*20, brushSize * 0.7);
+}, { passive: false });
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  brushSize = Math.max(5, Math.min(120, brushSize - Math.sign(e.deltaY) * 8));
+}, { passive: false });
+
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space') { e.preventDefault(); clearCanvas(); }
+  if (e.key >= '1' && e.key <= '6') {
+    paletteIdx = parseInt(e.key) - 1;
+    document.querySelectorAll('.palette-dot').forEach((d, i) => d.classList.toggle('active', i === paletteIdx));
+  }
+});
+
+function clearCanvas() { fillBackground(); drops.length = 0; particles.forEach(p => p.reset()); }
+function toggleAuto() {
+  autoMode = !autoMode;
+  document.getElementById('autoBtn').textContent = 'Auto: ' + (autoMode ? 'ON' : 'OFF');
+  document.getElementById('autoBtn').classList.toggle('active', autoMode);
+}
+function savePNG() {
+  const link = document.createElement('a');
+  link.download = 'suminagashi-' + Date.now() + '.png';
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+}
+
+// Fade hint
+setTimeout(() => { document.getElementById('hint').style.opacity = '0'; }, 6000);
+
+// Initial seed drops for beauty on load
+setTimeout(() => {
+  for (let i = 0; i < 8; i++) {
+    setTimeout(() => {
+      addDrop(W * 0.2 + Math.random() * W * 0.6, H * 0.2 + Math.random() * H * 0.6, 20 + Math.random() * 50);
+    }, i * 300);
+  }
+}, 100);
+
+function animate() {
+  // Subtle fade for aging effect (like paper absorbing ink)
+  ctx.fillStyle = palettes[paletteIdx].bg + '08';
+  ctx.fillRect(0, 0, W, H);
+
+  // Auto mode — periodically spawn distant drops
+  if (autoMode) {
+    autoTimer++;
+    if (autoTimer > 120) {
+      autoTimer = 0;
+      addDrop(W * 0.1 + Math.random() * W * 0.8, H * 0.1 + Math.random() * H * 0.8, 15 + Math.random() * 40);
+    }
+  }
+
+  // Update & draw drops
+  for (let i = drops.length - 1; i >= 0; i--) {
+    drops[i].update();
+    drops[i].draw(ctx);
+    if (drops[i].dead()) drops.splice(i, 1);
+  }
+
+  // Update & draw motes
+  for (const p of particles) {
+    p.update();
+    p.draw(ctx);
+  }
+
+  requestAnimationFrame(animate);
+}
+animate();
+</script>
+</body>
+</html>
