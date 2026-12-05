@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Void Pendulum — Aether Lab</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #05050e;
+    font-family: 'Courier New', monospace;
+    color: #aab;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    overflow: hidden;
+    cursor: crosshair;
+    user-select: none;
+  }
+  #c {
+    display: block;
+    position: fixed;
+    top: 0; left: 0;
+    width: 100vw; height: 100vh;
+  }
+  #hud {
+    position: fixed;
+    top: 20px; left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 28px;
+    z-index: 10;
+    background: rgba(5,5,18,0.65);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 40px;
+    padding: 10px 26px;
+    font-size: 12px;
+    letter-spacing: 2px;
+  }
+  .hud-item { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .hud-label { color: #445; font-size: 9px; text-transform: uppercase; }
+  .hud-val { color: #fff; font-size: 18px; font-weight: bold; }
+  #streak-flash {
+    position: fixed;
+    top: 80px; left: 50%;
+    transform: translateX(-50%);
+    font-size: 20px;
+    color: #ffd166;
+    letter-spacing: 4px;
+    opacity: 0;
+    transition: opacity 0.15s;
+    z-index: 10;
+    text-shadow: 0 0 20px #ffd16688;
+    pointer-events: none;
+  }
+  #msg {
+    position: fixed;
+    bottom: 40px; left: 50%;
+    transform: translateX(-50%);
+    font-size: 11px;
+    color: #334;
+    letter-spacing: 2px;
+    z-index: 10;
+    text-align: center;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <div class="hud-item"><span class="hud-label">Score</span><span class="hud-val" id="score">0</span></div>
+  <div class="hud-item"><span class="hud-label">Stars</span><span class="hud-val" id="stars">0</span></div>
+  <div class="hud-item"><span class="hud-label">Streak</span><span class="hud-val" id="streak">0</span></div>
+  <div class="hud-item"><span class="hud-label">Best</span><span class="hud-val" id="best">0</span></div>
+  <div class="hud-item"><span class="hud-label">Pendulum</span><span class="hud-val" id="phase">SWING</span></div>
+</div>
+<div id="streak-flash"></div>
+<div id="msg">[ CLICK ] place star &nbsp;·&nbsp; [ SPACE ] push &nbsp;·&nbsp; [ R ] reset &nbsp;·&nbsp; [ G ] gravity shift &nbsp;·&nbsp; [ H ] hide HUD</div>
+
+<script>
+'use strict';
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H, CX, CY;
+
+function resize() {
+  W = canvas.width = innerWidth;
+  H = canvas.height = innerHeight;
+  CX = W / 2; CY = H / 2;
+}
+resize();
+addEventListener('resize', resize);
+
+// ── Palette ──────────────────────────────────────────────────────────────────
+const P = {
+  bg:      '#05050e',
+  rope:    'rgba(140,200,255,0.22)',
+  bobFill: '#b8e0ff',
+  bobGlow: '#4da6ff',
+  trail:   '#3a7bd5',
+  starHit: '#ffd166',
+  starGlow:'rgba(120,180,255,0.12)',
+  white:   '#ffffff',
+};
+
+// ── State ────────────────────────────────────────────────────────────────────
+const S = {
+  len: 160,
+  ang: Math.PI * 0.42,
+  vel: 0,
+  grav: 0.0018,
+  damp: 0.9992,
+  score: 0, stars: 0, streak: 0, best: 0,
+  trail: [],
+  bgStars: [],
+  particles: [],
+  shockwaves: [],
+  clock: 0,
+  showHUD: true,
+};
+
+let state = 'swing'; // 'swing' | 'collecting'
+let collectTimer = 0;
+
+// ── Background Stars ─────────────────────────────────────────────────────────
+function initStars() {
+  S.bgStars = Array.from({length: 220}, () => ({
+    x: Math.random() * W, y: Math.random() * H,
+    r: Math.random() * 1.4 + 0.2,
+    a: Math.random() * 0.6 + 0.2,
+    sp: Math.random() * 0.025 + 0.005,
+    ph: Math.random() * Math.PI * 2,
+  }));
+}
+
+// ── Bob Position ─────────────────────────────────────────────────────────────
+function bobPos() {
+  return {
+    x: CX + S.len * Math.sin(S.ang),
+    y: CY + S.len * Math.cos(S.ang),
+  };
+}
+
+// ── Particles ────────────────────────────────────────────────────────────────
+function burst(x, y, col, n = 28) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = Math.random() * 5 + 1.5;
+    S.particles.push({
+      x, y, vx: Math.cos(a)*sp, vy: Math.sin(a)*sp,
+      life: 1, dec: Math.random()*0.03+0.02, r: Math.random()*2.5+0.5, col
+    });
+  }
+}
+function shock(x, y, col) {
+  S.shockwaves.push({ x, y, r: 0, maxR: 70, life: 1, col });
+}
+
+// ── Line-Circle Intersection ─────────────────────────────────────────────────
+function nearestOnSeg(px, py, ax, ay, bx, by) {
+  const dx = bx-ax, dy = by-ay;
+  const len2 = dx*dx+dy*dy;
+  if (!len2) return { x: ax, y: ay, t: 0 };
+  const t = Math.max(0, Math.min(1, ((px-ax)*dx+(py-ay)*dy)/len2));
+  return { x: ax+t*dx, y: ay+t*dy, t };
+}
+function dist(ax,ay,bx,by){return Math.hypot(bx-ax,by-ay);}
+
+// ── Update ───────────────────────────────────────────────────────────────────
+function update() {
+  S.clock++;
+  if (state === 'swing') {
+    S.vel += S.grav * Math.sin(S.ang);
+    S.vel *= S.damp;
+    S.ang += S.vel;
+  } else {
+    // collecting mode — pendulum slows to a stop
+    S.vel *= 0.92;
+    S.ang += S.vel * 0.3;
+    collectTimer--;
+    if (collectTimer <= 0) state = 'swing';
+  }
+
+  const bob = bobPos();
+  S.trail.push({ ...bob });
+  if (S.trail.length > 90) S.trail.shift();
+
+  // Check star hits
+  for (const st of userStars) {
+    if (st.hit) continue;
+    const n = nearestOnSeg(st.x, st.y, CX, CY, bob.x, bob.y);
+    if (dist(n.x, n.y, st.x, st.y) < st.r + 10) {
+      st.hit = true; st.hitTime = S.clock;
+      S.stars++; S.streak++;
+      const pts = 10 + S.streak * 5;
+      S.score += pts;
+      if (S.streak > S.best) S.best = S.streak;
+      burst(st.x, st.y, '#ffd166', 35);
+      shock(st.x, st.y, 'rgba(255,209,102,0.6)');
+      flashStreak();
+      pulseCenter();
+    }
+  }
+
+  // Particles
+  S.particles = S.particles.filter(p => {
+    p.x += p.vx; p.y += p.vy;
+    p.vx *= 0.95; p.vy *= 0.95;
+    p.life -= p.dec;
+    return p.life > 0;
+  });
+
+  // Shockwaves
+  S.shockwaves = S.shockwaves.filter(sw => {
+    sw.r += 4; sw.life -= 0.04;
+    return sw.life > 0;
+  });
+
+  // Center pulse
+  if (centerPulse > 0) centerPulse -= 0.04;
+
+  updateHUD();
+}
+
+let centerPulse = 0;
+function pulseCenter() { centerPulse = 1; }
+
+function flashStreak() {
+  const el = document.getElementById('streak-flash');
+  el.textContent = S.streak >= 5 ? `✦ ${S.streak}× STREAK ✦` : '';
+  el.style.opacity = S.streak >= 5 ? '1' : '0';
+}
+
+// ── HUD ──────────────────────────────────────────────────────────────────────
+function updateHUD() {
+  if (!S.showHUD) return;
+  document.getElementById('score').textContent = S.score;
+  document.getElementById('stars').textContent = S.streak >= 5 && S.streak % 5 === 0
+    ? `★ ${S.stars}` : S.stars;
+  document.getElementById('streak').textContent = S.streak;
+  document.getElementById('best').textContent = S.best;
+  document.getElementById('phase').textContent =
+    state === 'swing' ? 'SWING' : '● SETTLE';
+  document.getElementById('stars').style.color =
+    S.streak >= 5 ? '#ffd166' : '#fff';
+}
+
+// ── Draw ─────────────────────────────────────────────────────────────────────
+function draw() {
+  // Fade
+  ctx.fillStyle = 'rgba(5,5,14,0.22)';
+  ctx.fillRect(0, 0, W, H);
+
+  // Background stars
+  for (const s of S.bgStars) {
+    const tw = 0.5 + 0.5 * Math.sin(S.clock * s.sp + s.ph);
+    ctx.globalAlpha = s.a * tw;
+    ctx.fillStyle = '#c8d8ff';
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  const bob = bobPos();
+
+  // Shockwaves
+  for (const sw of S.shockwaves) {
+    ctx.globalAlpha = sw.life * 0.5;
+    ctx.strokeStyle = sw.col;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  // Rope
+  ctx.strokeStyle = P.rope;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(CX, CY);
+  ctx.lineTo(bob.x, bob.y);
+  ctx.stroke();
+
+  // Center glow
+  const cg = 14 + centerPulse * 14;
+  const cgrd = ctx.createRadialGradient(CX,CY,0,CX,CY,cg);
+  cgrd.addColorStop(0,'rgba(120,200,255,0.9)');
+  cgrd.addColorStop(1,'rgba(60,120,255,0)');
+  ctx.fillStyle = cgrd;
+  ctx.beginPath();
+  ctx.arc(CX, CY, cg, 0, Math.PI*2);
+  ctx.fill();
+
+  ctx.fillStyle = '#ddf';
+  ctx.beginPath();
+  ctx.arc(CX, CY, 3.5, 0, Math.PI*2);
+  ctx.fill();
+
+  // Trail
+  for (let i = 0; i < S.trail.length; i++) {
+    const t = S.trail[i];
+    const a = (i / S.trail.length) * 0.75;
+    const sz = (i / S.trail.length) * 2.8;
+    ctx.globalAlpha = a;
+    ctx.fillStyle = P.trail;
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, sz, 0, Math.PI*2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // Stars
+  for (const st of userStars) {
+    if (st.hit) {
+      const age = S.clock - st.hitTime;
+      if (age > 60) continue;
+      const a = Math.max(0, 1 - age/60);
+      const sz = st.r * (1 + age * 0.06);
+      ctx.globalAlpha = a * 0.9;
+      ctx.fillStyle = '#ffd166';
+      ctx.beginPath();
+      ctx.arc(st.x, st.y, sz, 0, Math.PI*2);
+      ctx.fill();
+      // Ring
+      ctx.globalAlpha = a * 0.4;
+      ctx.strokeStyle = '#ffd166';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(st.x, st.y, sz + 10 + age * 0.6, 0, Math.PI*2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      continue;
+    }
+    // Hover
+    const md = dist(mouse.x, mouse.y, st.x, st.y);
+    const hover = md < st.r + 18 ? (1 - md/(st.r+18)) * 0.5 : 0;
+
+    // Glow
+    const sg = ctx.createRadialGradient(st.x,st.y,0,st.x,st.y,st.r*4);
+    sg.addColorStop(0,`rgba(110,180,255,${0.25+hover})`);
+    sg.addColorStop(1,'rgba(60,100,200,0)');
+    ctx.fillStyle = sg;
+    ctx.beginPath();
+    ctx.arc(st.x, st.y, st.r*4, 0, Math.PI*2);
+    ctx.fill();
+
+    // Core
+    ctx.fillStyle = '#e8f4ff';
+    ctx.beginPath();
+    ctx.arc(st.x, st.y, st.r, 0, Math.PI*2);
+    ctx.fill();
+
+    // Cross sparkle
+    if (st.r > 3) {
+      ctx.strokeStyle = `rgba(200,230,255,${0.4+hover})`;
+      ctx.lineWidth = 0.5;
+      ctx.beginPath();
+      ctx.moveTo(st.x-st.r*2.2,st.y); ctx.lineTo(st.x+st.r*2.2,st.y);
+      ctx.moveTo(st.x,st.y-st.r*2.2); ctx.lineTo(st.x,st.y+st.r*2.2);
+      ctx.stroke();
+    }
+  }
+
+  // Bob
+  const bR = 9 + centerPulse * 5;
+  const bg = ctx.createRadialGradient(bob.x-2,bob.y-2,0,bob.x,bob.y,bR*2.5);
+  bg.addColorStop(0,'rgba(200,235,255,0.95)');
+  bg.addColorStop(0.4,'rgba(60,150,255,0.8)');
+  bg.addColorStop(1,'rgba(20,60,200,0)');
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  ctx.arc(bob.x, bob.y, bR*2.5, 0, Math.PI*2);
+  ctx.fill();
+  ctx.fillStyle = '#ddf';
+  ctx.beginPath();
+  ctx.arc(bob.x, bob.y, bR, 0, Math.PI*2);
+  ctx.fill();
+
+  // Particles
+  for (const p of S.particles) {
+    ctx.globalAlpha = p.life;
+    ctx.fillStyle = p.col;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r * p.life, 0, Math.PI*2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ── Loop ─────────────────────────────────────────────────────────────────────
+function loop() { update(); draw(); requestAnimationFrame(loop); }
+
+// ── Input ────────────────────────────────────────────────────────────────────
+const mouse = { x: -9999, y: -9999 };
+let userStars = [];
+
+canvas.addEventListener('mousemove', e => {
+  mouse.x = e.clientX; mouse.y = e.clientY;
+});
+canvas.addEventListener('mouseleave', () => { mouse.x = -9999; mouse.y = -9999; });
+
+canvas.addEventListener('click', e => {
+  if (e.target !== canvas) return;
+  const sx = e.clientX, sy = e.clientY;
+  const bob = bobPos();
+  const d = dist(sx, sy, bob.x, bob.y);
+  if (d < 30) return; // too close to pivot
+  const r = Math.random() * 3 + 3;
+  userStars.push({ x: sx, y: sy, r, hit: false, hitTime: 0 });
+  S.stars = userStars.length;
+  burst(sx, sy, 'rgba(150,200,255,0.9)', 12);
+});
+
+addEventListener('keydown', e => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    const bob = bobPos();
+    burst(bob.x, bob.y, '#4da6ff', 40);
+    S.vel += (Math.random() - 0.5) * 0.18;
+    pulseCenter();
+  }
+  if (e.code === 'KeyR') {
+    S.score = 0; S.streak = 0;
+    userStars = []; S.trail = [];
+    S.ang = Math.PI * 0.42; S.vel = 0.04;
+    state = 'swing';
+  }
+  if (e.code === 'KeyG') {
+    // Gravity shift — pull pendulum toward mouse
+    const bob = bobPos();
+    const dx = mouse.x - CX, dy = mouse.y - CY;
+    const d = Math.hypot(dx, dy) || 1;
+    S.vel += (dy/d) * 0.04;
+    shock(CX, CY, 'rgba(100,200,150,0.5)');
+    burst(CX, CY, 'rgba(100,200,150,0.8)', 20);
+  }
+  if (e.code === 'KeyH') {
+    S.showHUD = !S.showHUD;
+    document.getElementById('hud').style.display = S.showHUD ? 'flex' : 'none';
+    document.getElementById('msg').style.display = S.showHUD ? 'block' : 'none';
+  }
+});
+
+// ── Boot ─────────────────────────────────────────────────────────────────────
+initStars();
+S.ang = Math.PI * 0.42;
+S.vel = 0.04;
+loop();
+</script>
+</body>
+</html>
