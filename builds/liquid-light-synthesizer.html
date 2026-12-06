@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Liquid Light Synthesizer</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #05050a;
+    font-family: 'Courier New', monospace;
+    color: #ccc;
+    overflow: hidden;
+    cursor: crosshair;
+  }
+  canvas { display: block; }
+  .controls {
+    position: fixed;
+    top: 20px; left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 8px;
+    z-index: 10;
+    background: rgba(10,10,20,0.7);
+    backdrop-filter: blur(10px);
+    padding: 10px 16px;
+    border-radius: 40px;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  .controls button {
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.1);
+    color: #ccc;
+    padding: 6px 14px;
+    border-radius: 20px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 11px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    transition: all 0.2s;
+  }
+  .controls button:hover {
+    background: rgba(255,255,255,0.12);
+    color: #fff;
+  }
+  .controls button.active {
+    background: rgba(120, 100, 255, 0.3);
+    border-color: rgba(120, 100, 255, 0.6);
+    color: #fff;
+  }
+  .info {
+    position: fixed;
+    bottom: 16px; left: 50%;
+    transform: translateX(-50%);
+    font-size: 10px;
+    color: rgba(255,255,255,0.25);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    z-index: 10;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+  <div class="controls">
+    <button class="palette-btn active" data-palette="0">Aurora</button>
+    <button class="palette-btn" data-palette="1">Solar</button>
+    <button class="palette-btn" data-palette="2">Abyss</button>
+    <button class="palette-btn" data-palette="3">Ember</button>
+    <button class="palette-btn" data-palette="4">Frost</button>
+  </div>
+  <div class="info">move mouse to sculpt light · click to burst · hold to intensify</div>
+  <canvas id="c"></canvas>
+
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  let W, H, DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+  const palettes = [
+    { name: 'Aurora', colors: ['#00ffc8','#00a8ff','#a855f7','#ec4899','#06b6d4'], bg: '#030812' },
+    { name: 'Solar',  colors: ['#fbbf24','#f97316','#ef4444','#fcd34d','#fb923c'], bg: '#0f0803' },
+    { name: 'Abyss',  colors: ['#3b82f6','#6366f1','#8b5cf6','#06b6d4','#0ea5e9'], bg: '#020510' },
+    { name: 'Ember',  colors: ['#ef4444','#dc2626','#f97316','#fbbf24','#7c2d12'], bg: '#0a0202' },
+    { name: 'Frost',  colors: ['#e0f2fe','#bae6fd','#7dd3fc','#c4b5fd','#ffffff'], bg: '#020508' }
+  ];
+  let palette = palettes[0];
+  let mouse = { x: -9999, y: -9999, down: false, held: 0 };
+  let time = 0;
+
+  function resize() {
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = W * DPR; canvas.height = H * DPR;
+    canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // Noise helper
+  function noise(x, y, z) {
+    const n = Math.sin(x * 1.2 + z) * Math.cos(y * 0.9 + z * 0.7) +
+              Math.sin((x + y) * 0.8 + z * 1.3) * 0.5 +
+              Math.cos(x * 2.1 - y * 1.7 + z * 0.6) * 0.3;
+    return n;
+  }
+
+  class Ribbon {
+    constructor() {
+      this.reset();
+      this.y = Math.random() * H;
+    }
+    reset() {
+      this.x = Math.random() * W;
+      this.y = -20;
+      this.speed = 0.4 + Math.random() * 1.2;
+      this.amplitude = 40 + Math.random() * 120;
+      this.frequency = 0.002 + Math.random() * 0.004;
+      this.phase = Math.random() * Math.PI * 2;
+      this.thickness = 0.5 + Math.random() * 2;
+      this.colorIdx = Math.floor(Math.random() * palette.colors.length);
+      this.alpha = 0.15 + Math.random() * 0.5;
+      this.life = 0;
+      this.maxLife = 400 + Math.random() * 600;
+    }
+    update() {
+      this.life++;
+      if (this.life > this.maxLife || this.y > H + 40) {
+        this.reset();
+      }
+      this.y += this.speed;
+      this.phase += 0.015;
+    }
+    draw(ctx, t) {
+      const segments = 60;
+      const segLen = 8;
+      ctx.beginPath();
+      for (let i = 0; i < segments; i++) {
+        const s = i / segments;
+        const sx = this.x + Math.sin(this.y * this.frequency + this.phase + t * 0.5) * this.amplitude * s;
+        const sy = this.y - (segments - i) * segLen * 0.5;
+        // Mouse influence
+        const dx = sx - mouse.x;
+        const dy = sy - mouse.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        const influence = mouse.down ? 200 : 120;
+        const force = Math.max(0, 1 - dist / influence);
+        const angle = Math.atan2(dy, dx) + Math.sin(t * 2 + i * 0.2) * 0.5;
+        const pushX = sx + Math.cos(angle) * force * 80;
+        const pushY = sy + Math.sin(angle) * force * 60;
+        if (i === 0) ctx.moveTo(pushX, pushY);
+        else ctx.lineTo(pushX, pushY);
+      }
+      const fade = Math.min(1, this.life / 40) * Math.min(1, (this.maxLife - this.life) / 80);
+      ctx.strokeStyle = palette.colors[this.colorIdx];
+      ctx.globalAlpha = this.alpha * fade * (mouse.down ? 1.6 : 1);
+      ctx.lineWidth = this.thickness * (mouse.down ? 1.8 : 1);
+      ctx.lineCap = 'round';
+      ctx.shadowBlur = mouse.down ? 30 : 15;
+      ctx.shadowColor = palette.colors[this.colorIdx];
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  class Particle {
+    constructor(x, y) {
+      this.x = x; this.y = y;
+      this.vx = (Math.random() - 0.5) * 2;
+      this.vy = (Math.random() - 0.5) * 2;
+      this.life = 1;
+      this.decay = 0.005 + Math.random() * 0.02;
+      this.size = 1 + Math.random() * 2.5;
+      this.colorIdx = Math.floor(Math.random() * palette.colors.length);
+    }
+    update() {
+      this.x += this.vx;
+      this.y += this.vy;
+      this.vx *= 0.99;
+      this.vy *= 0.99;
+      this.life -= this.decay;
+    }
+    draw(ctx) {
+      ctx.globalAlpha = this.life * 0.8;
+      ctx.fillStyle = palette.colors[this.colorIdx];
+      ctx.shadowBlur = 10;
+      ctx.shadowColor = palette.colors[this.colorIdx];
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  const ribbons = Array.from({ length: 35 }, () => new Ribbon());
+  let particles = [];
+  let bursts = [];
+
+  canvas.addEventListener('mousemove', e => {
+    mouse.x = e.clientX; mouse.y = e.clientY;
+    if (mouse.down) {
+      for (let i = 0; i < 3; i++) particles.push(new Particle(e.clientX, e.clientY));
+    }
+  });
+  canvas.addEventListener('mousedown', e => {
+    mouse.down = true;
+    // Burst
+    for (let i = 0; i < 40; i++) {
+      const p = new Particle(e.clientX, e.clientY);
+      p.vx = (Math.random() - 0.5) * 8;
+      p.vy = (Math.random() - 0.5) * 8;
+      p.size = 1 + Math.random() * 3;
+      particles.push(p);
+    }
+  });
+  canvas.addEventListener('mouseup', () => { mouse.down = false; });
+  canvas.addEventListener('mouseleave', () => { mouse.down = false; mouse.x = -9999; });
+  // Touch
+  canvas.addEventListener('touchstart', e => {
+    e.preventDefault();
+    const t = e.touches[0];
+    mouse.x = t.clientX; mouse.y = t.clientY;
+    mouse.down = true;
+    for (let i = 0; i < 40; i++) {
+      const p = new Particle(t.clientX, t.clientY);
+      p.vx = (Math.random() - 0.5) * 8;
+      p.vy = (Math.random() - 0.5) * 8;
+      p.size = 1 + Math.random() * 3;
+      particles.push(p);
+    }
+  }, { passive: false });
+  canvas.addEventListener('touchmove', e => {
+    e.preventDefault();
+    const t = e.touches[0];
+    mouse.x = t.clientX; mouse.y = t.clientY;
+    for (let i = 0; i < 3; i++) particles.push(new Particle(t.clientX, t.clientY));
+  }, { passive: false });
+  canvas.addEventListener('touchend', () => { mouse.down = false; });
+
+  // Palette buttons
+  document.querySelectorAll('.palette-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.palette-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      palette = palettes[parseInt(btn.dataset.palette)];
+      document.body.style.background = palette.bg;
+    });
+  });
+
+  // Background fade
+  function drawBackground() {
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 0.08;
+    ctx.fillStyle = palette.bg;
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = 1;
+  }
+
+  // Flow field influence
+  function getFieldInfluence(x, y, t) {
+    const n = noise(x * 0.003, y * 0.003, t * 0.0003);
+    const angle = n * Math.PI * 4;
+    return { angle, strength: Math.abs(n) };
+  }
+
+  function animate() {
+    time++;
+    drawBackground();
+
+    ctx.globalCompositeOperation = 'lighter';
+
+    // Update ribbons
+    ribbons.forEach(r => {
+      r.update();
+      r.draw(ctx, time);
+    });
+
+    // Spawn ambient particles from flow field
+    if (time % 2 === 0) {
+      const px = Math.random() * W;
+      const py = Math.random() * H;
+      const p = new Particle(px, py);
+      const field = getFieldInfluence(px, py, time);
+      p.vx = Math.cos(field.angle) * field.strength * 3;
+      p.vy = Math.sin(field.angle) * field.strength * 3;
+      particles.push(p);
+    }
+
+    // Update particles
+    particles = particles.filter(p => p.life > 0);
+    particles.forEach(p => {
+      p.update();
+      p.draw(ctx);
+    });
+
+    // Mouse glow
+    if (mouse.x > 0 && mouse.y > 0) {
+      const glowSize = mouse.down ? 150 : 80 + Math.sin(time * 0.05) * 20;
+      const grad = ctx.createRadialGradient(mouse.x, mouse.y, 0, mouse.x, mouse.y, glowSize);
+      const col = palette.colors[0];
+      grad.addColorStop(0, col + '40');
+      grad.addColorStop(1, 'transparent');
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = grad;
+      ctx.globalAlpha = 0.4;
+      ctx.beginPath();
+      ctx.arc(mouse.x, mouse.y, glowSize, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
+    // Hold intensification — ripple rings
+    if (mouse.down && time % 8 === 0) {
+      bursts.push({ x: mouse.x, y: mouse.y, r: 0, maxR: 120 + Math.random() * 80, life: 1 });
+    }
+    bursts = bursts.filter(b => b.life > 0);
+    bursts.forEach(b => {
+      b.r += 2.5;
+      b.life -= 0.015;
+      ctx.globalAlpha = b.life * 0.3;
+      ctx.strokeStyle = palette.colors[Math.floor(time / 30) % palette.colors.length];
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+    ctx.globalAlpha = 1;
+
+    // Cap particles
+    if (particles.length > 600) particles.splice(0, particles.length - 600);
+
+    ctx.globalCompositeOperation = 'source-over';
+    requestAnimationFrame(animate);
+  }
+
+  // Initial black fill
+  ctx.fillStyle = palette.bg;
+  ctx.fillRect(0, 0, W, H);
+
+  animate();
+})();
+</script>
+</body>
+</html>
