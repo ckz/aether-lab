@@ -3,400 +3,625 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>✨ Starforge — Click to Create Worlds</title>
+<title>Starforge — Interactive Starfield</title>
 <style>
-* { margin: 0; padding: 0; box-sizing: border-box; }
-html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font-family: 'Segoe UI', system-ui, sans-serif; }
-canvas { display: block; cursor: crosshair; }
-#info {
-  position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
-  color: rgba(255,255,255,0.6); font-size: 13px; pointer-events: none;
-  text-align: center; letter-spacing: 0.5px;
-  background: rgba(0,0,0,0.4); padding: 8px 20px; border-radius: 20px;
-  backdrop-filter: blur(10px);
-}
-#stats {
-  position: fixed; top: 20px; right: 20px; color: rgba(255,255,255,0.5);
-  font-size: 12px; text-align: right; pointer-events: none;
-  background: rgba(0,0,0,0.4); padding: 10px 16px; border-radius: 12px;
-  backdrop-filter: blur(10px);
-}
-#title {
-  position: fixed; top: 20px; left: 20px; color: rgba(255,255,255,0.8);
-  font-size: 18px; font-weight: 300; pointer-events: none;
-  background: rgba(0,0,0,0.4); padding: 10px 16px; border-radius: 12px;
-  backdrop-filter: blur(10px);
-}
-#title span { font-weight: 600; background: linear-gradient(135deg, #ff6b9d, #c084fc, #60a5fa); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
-.controls {
-  position: fixed; bottom: 60px; left: 50%; transform: translateX(-50%);
-  display: flex; gap: 8px; z-index: 10;
-}
-.controls button {
-  background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2);
-  color: rgba(255,255,255,0.8); padding: 6px 16px; border-radius: 20px;
-  cursor: pointer; font-size: 12px; transition: all 0.3s;
-  backdrop-filter: blur(10px);
-}
-.controls button:hover { background: rgba(255,255,255,0.2); border-color: rgba(255,255,255,0.4); }
-.controls button.active { background: rgba(255,255,255,0.25); border-color: rgba(255,255,255,0.5); }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #000;
+    overflow: hidden;
+    font-family: 'Courier New', monospace;
+    cursor: crosshair;
+  }
+  canvas { display: block; }
+  #hud {
+    position: fixed;
+    top: 20px; left: 20px;
+    color: rgba(150,200,255,0.75);
+    font-size: 11px;
+    line-height: 1.9;
+    pointer-events: none;
+    z-index: 10;
+    letter-spacing: 0.5px;
+    text-shadow: 0 0 8px rgba(100,150,255,0.4);
+  }
+  #hud .label { color: rgba(100,150,255,0.45); }
+  #hud .val   { color: rgba(180,220,255,0.9); }
+  #hud .sep   { color: rgba(100,150,255,0.2); margin: 0 6px; }
+  #hint {
+    position: fixed;
+    bottom: 20px; left: 50%; transform: translateX(-50%);
+    color: rgba(120,160,255,0.5);
+    font-size: 10px;
+    letter-spacing: 2px;
+    pointer-events: none;
+    z-index: 10;
+    text-transform: uppercase;
+    transition: opacity 3s;
+  }
+  #sign {
+    position: fixed;
+    bottom: 44px; left: 50%; transform: translateX(-50%);
+    color: rgba(200,220,255,0.18);
+    font-size: 9px;
+    letter-spacing: 4px;
+    pointer-events: none;
+    z-index: 10;
+  }
 </style>
 </head>
 <body>
-<canvas id="canvas"></canvas>
-<div id="title"><span>Starforge</span> — Click to Create Worlds</div>
-<div id="stats"></div>
-<div class="controls">
-  <button id="modeStar" class="active">⭐ Star</button>
-  <button id="modeNebula">🌌 Nebula</button>
-  <button id="modeComet">☄️ Comet</button>
-  <button id="clearAll">🗑️ Clear</button>
+<canvas id="c"></canvas>
+
+<div id="hud">
+  <span class="label">STARS</span> <span class="val" id="hStars">0</span>
+  <span class="sep">|</span>
+  <span class="label">CONSTELLATIONS</span> <span class="val" id="hConst">0</span>
+  <span class="sep">|</span>
+  <span class="label">NEBULAE</span> <span class="val" id="hNeb">0</span>
+  <span class="sep">|</span>
+  <span class="label">SUPERNOVAE</span> <span class="val" id="hSuper">0</span>
+  <span class="sep">|</span>
+  <span class="label">FPS</span> <span class="val" id="hFps">60</span>
 </div>
-<div id="info">Click anywhere to create. Hold & drag for streams. Right-click for supernova.</div>
+<div id="sign">✦ STARFORGE ✦</div>
+<div id="hint">CLICK = SUPERNOVA &nbsp;|&nbsp; HOLD DRAG = DRAW CONSTELLATION &nbsp;|&nbsp; SPACE = FORGE NEW COSMOS</div>
+
 <script>
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-let W, H, DPR = window.devicePixelRatio || 1;
-
-function resize() {
-  W = window.innerWidth; H = window.innerHeight;
-  canvas.width = W * DPR; canvas.height = H * DPR;
-  canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
-  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-}
+// ─── SETUP ────────────────────────────────────────────────────────────────────
+const canvas = document.getElementById('c');
+const ctx    = canvas.getContext('2d');
+let W, H;
+function resize() { W = canvas.width = innerWidth; H = canvas.height = innerHeight; }
 resize();
-window.addEventListener('resize', resize);
+addEventListener('resize', () => { resize(); forgeCosmos(); });
 
-let mode = 'star';
-let bodies = [];
-let particles = [];
-let nebulae = [];
-let stars_bg = [];
+// ─── STATE ────────────────────────────────────────────────────────────────────
+let stars      = [];
+let nebulae    = [];
+let constPairs = [];   // [starIdxA, starIdxB]
+let bursts      = [];   // supernova debris
+let flashers    = [];   // screen flash effects
+let dragging    = false;
+let dragStart   = null;
+let dragEnd     = null;
+let mouse       = { x: W/2, y: H/2 };
+let superCount  = 0;
+let frame       = 0;
+let fps         = 60;
+let lastFpsTime = performance.now();
+let fpsCount    = 0;
 
-// Background stars
-for (let i = 0; i < 200; i++) {
-  stars_bg.push({ x: Math.random() * 4000 - 2000, y: Math.random() * 4000 - 2000, r: Math.random() * 1.2, a: Math.random(), speed: 0.002 + Math.random() * 0.008 });
+// ─── CONFIG ───────────────────────────────────────────────────────────────────
+const CFG = {
+  starCount     : 380,
+  nebulaCount   : 4,
+  connDist      : 110,
+  maxConstPerStar: 4,
+  twinkleSpeed  : 0.02,
+  driftSpeed    : 0.00008,
+  colors: [
+    { name:'white',   rgb:[255,255,255] },
+    { name:'blue',    rgb:[140,180,255] },
+    { name:'warm',    rgb:[255,210,160] },
+    { name:'red',     rgb:[255,140,120] },
+    { name:'violet',  rgb:[190,140,255] },
+    { name:'teal',    rgb:[120,255,220] },
+  ]
+};
+
+// ─── MATH HELPERS ─────────────────────────────────────────────────────────────
+const rand  = (a=1, b=0) => Math.random() * (a - b) + b;
+const lerp  = (a,b,t) => a + (b-a)*t;
+const dist  = (a,b) => Math.hypot(a.x-b.x, a.y-b.y);
+const ease  = t => t < 0.5 ? 2*t*t : -1+(4-2*t)*t;
+const hsl   = (h,s,l) => `hsl(${h},${s}%,${l}%)`;
+
+// ─── NEBULA GENERATION ────────────────────────────────────────────────────────
+function makeNebula() {
+  const cx = rand(W), cy = rand(H);
+  const r  = rand(H*0.35, H*0.15);
+  const hue = rand(360)|0;
+  const blobs = [];
+  const blobCount = (rand(5, 8))|0;
+  for (let i = 0; i < blobCount; i++) {
+    const angle = rand(Math.PI*2);
+    const d = rand(r * 0.7);
+    blobs.push({
+      ox: Math.cos(angle)*d,
+      oy: Math.sin(angle)*d,
+      r: rand(r*0.55, r*0.2),
+      hueOff: rand(-40, 40),
+      alpha: rand(0.03, 0.09),
+    });
+  }
+  return { cx, cy, r, hue, blobs, alpha: rand(0.04, 0.12) };
 }
 
-const palette = [
-  { h: 340, s: 80, l: 65 }, // pink
-  { h: 270, s: 70, l: 70 }, // purple
-  { h: 210, s: 80, l: 70 }, // blue
-  { h: 30, s: 90, l: 65 },  // orange
-  { h: 160, s: 70, l: 60 }, // teal
-  { h: 50, s: 90, l: 70 },  // gold
-  { h: 190, s: 80, l: 70 }, // cyan
-];
+// ─── STAR GENERATION ──────────────────────────────────────────────────────────
+function makeStar(forceBright=false) {
+  const col = CFG.colors[(rand(CFG.colors.length))|0];
+  const brightness = forceBright ? rand(0.9,1) : rand(0.3, 1);
+  const hue = hsl(col.rgb[0], col.rgb[1], col.rgb[2]);
 
-class Body {
-  constructor(x, y, color, mass) {
-    this.x = x; this.y = y;
-    this.vx = (Math.random() - 0.5) * 0.3;
-    this.vy = (Math.random() - 0.5) * 0.3;
-    this.color = color; this.mass = mass || 1;
-    this.r = Math.sqrt(mass || 1) * 3;
-    this.trail = []; this.age = 0;
-    this.glow = 15 + Math.random() * 20;
+  // spectral tint: shift hue slightly
+  const hueShift = rand(-15, 15);
+
+  return {
+    x: rand(W),
+    y: rand(H),
+    r: rand(0.4, 2.2) * (brightness > 0.85 ? rand(1.4,2.4) : 1),
+    baseR: 0,
+    rgb: col.rgb,
+    hue: hueShift,
+    bright: brightness,
+    twinkleOff: rand(Math.PI*2),
+    twinkleSpd: rand(0.8, 2.5),
+    vx: (Math.random()-0.5) * CFG.driftSpeed * 60,
+    vy: (Math.random()-0.5) * CFG.driftSpeed * 60,
+    dx: 0, dy: 0, // displacement from drift
+    phase: 'alive', // alive | dying | dead
+    deathT: 0,
+    birth: 0,
+    pulse: rand(Math.PI*2),
+    pulseSpd: rand(0.01, 0.04),
+  };
+}
+
+// ─── SUPERNOVA ────────────────────────────────────────────────────────────────
+function supernova(sx, sy, count=180) {
+  superCount++;
+  const particles = [];
+  for (let i = 0; i < count; i++) {
+    const ang = rand(Math.PI*2);
+    const speed = rand(0.5, 7);
+    const life = rand(60, 200)|0;
+    const hue = rand(20, 80) + (Math.random() < 0.3 ? rand(260,340) : 0);
+    const rgb = Math.random() < 0.6
+      ? [255, rand(180,255)|0, rand(80,200)|0]
+      : [rand(100,255)|0, rand(100,200)|0, 255];
+    particles.push({
+      x: sx, y: sy,
+      vx: Math.cos(ang)*speed,
+      vy: Math.sin(ang)*speed,
+      life, maxLife: life,
+      r: rand(0.5, 3),
+      rgb,
+      hue,
+    });
   }
-  update() {
-    this.age++;
-    // subtle gravity between bodies
-    for (let b of bodies) {
-      if (b === this) continue;
-      let dx = b.x - this.x, dy = b.y - this.y;
-      let d = Math.sqrt(dx*dx + dy*dy) + 1;
-      let f = 0.02 * b.mass / (d * d);
-      this.vx += dx / d * f;
-      this.vy += dy / d * f;
+  bursts.push({ x: sx, y: sy, particles, t: 0 });
+
+  // flash nearby stars brighter
+  stars.forEach(s => {
+    if (s.phase === 'alive' && Math.hypot(s.x-sx, s.y-sy) < 300) {
+      s.bright = Math.min(1, s.bright + rand(0.3, 0.6));
+      s.r *= 1.3;
     }
-    this.x += this.vx; this.y += this.vy;
-    this.trail.push({ x: this.x, y: this.y });
-    if (this.trail.length > 40) this.trail.shift();
-    // dampen
-    this.vx *= 0.999; this.vy *= 0.999;
+  });
+
+  // screen flash
+  flashers.push({ x: sx, y: sy, r: 0, maxR: 220, alpha: 0.5, t: 0 });
+
+  // occasionally spawn new star at center after supernova settles
+  if (Math.random() < 0.7) {
+    setTimeout(() => {
+      const ns = makeStar(true);
+      ns.x = sx + rand(-20,20);
+      ns.y = sy + rand(-20,20);
+      ns.bright = 1;
+      ns.r = rand(2, 3.5);
+      stars.push(ns);
+    }, 800);
   }
-  draw() {
-    let alpha = Math.min(1, this.age / 30);
-    // trail
-    if (this.trail.length > 1) {
+}
+
+// ─── DRAW NEBULA ──────────────────────────────────────────────────────────────
+function drawNebula(n) {
+  ctx.save();
+  n.blobs.forEach(b => {
+    const grd = ctx.createRadialGradient(
+      n.cx+b.ox, n.cy+b.oy, 0,
+      n.cx+b.ox, n.cy+b.oy, b.r
+    );
+    const hue = (n.hue + b.hueOff + 360) % 360;
+    grd.addColorStop(0, `hsla(${hue},70%,50%,${b.alpha})`);
+    grd.addColorStop(0.5, `hsla(${(hue+30)%360},60%,35%,${b.alpha*0.5})`);
+    grd.addColorStop(1, 'transparent');
+    ctx.fillStyle = grd;
+    ctx.fillRect(n.cx-b.r-b.ox, n.cy-b.r-b.oy, b.r*2, b.r*2);
+  });
+  ctx.restore();
+}
+
+// ─── DRAW STAR ────────────────────────────────────────────────────────────────
+function drawStar(s) {
+  const twinkle = 0.5 + 0.5 * Math.sin(frame * CFG.twinkleSpeed * s.twinkleSpd + s.twinkleOff);
+  const pulse   = 0.85 + 0.15 * Math.sin(frame * s.pulseSpd + s.pulse);
+  const alpha   = s.bright * twinkle * pulse;
+  const x = s.x + s.dx;
+  const y = s.y + s.dy;
+  const [r,g,b] = s.rgb;
+
+  if (alpha < 0.03) return;
+
+  ctx.save();
+
+  // soft glow halo
+  if (s.r > 1.2) {
+    const halo = ctx.createRadialGradient(x, y, 0, x, y, s.r * 14);
+    halo.addColorStop(0, `rgba(${r},${g},${b},${alpha*0.25})`);
+    halo.addColorStop(0.4, `rgba(${r},${g},${b},${alpha*0.06})`);
+    halo.addColorStop(1, 'transparent');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(x, y, s.r*14, 0, Math.PI*2);
+    ctx.fill();
+  }
+
+  // diffraction spikes (only on brighter stars)
+  if (s.r > 1.5) {
+    const spikeAlpha = alpha * 0.5 * Math.min(1, (s.r-1.5)/1);
+    const spikeLen   = s.r * 22;
+    ctx.strokeStyle = `rgba(${r},${g},${b},${spikeAlpha})`;
+    ctx.lineWidth = 0.5;
+    ctx.beginPath();
+    ctx.moveTo(x - spikeLen, y); ctx.lineTo(x + spikeLen, y);
+    ctx.moveTo(x, y - spikeLen); ctx.lineTo(x, y + spikeLen);
+    ctx.stroke();
+    // diagonal spikes
+    const dLen = spikeLen * 0.4;
+    ctx.lineWidth = 0.3;
+    ctx.beginPath();
+    ctx.moveTo(x - dLen, y - dLen); ctx.lineTo(x + dLen, y + dLen);
+    ctx.moveTo(x + dLen, y - dLen); ctx.lineTo(x - dLen, y + dLen);
+    ctx.stroke();
+  }
+
+  // core
+  ctx.fillStyle = `rgba(${r},${g},${b},${alpha})`;
+  ctx.beginPath();
+  ctx.arc(x, y, s.r, 0, Math.PI*2);
+  ctx.fill();
+
+  // white hot center
+  if (s.r > 1.8) {
+    ctx.fillStyle = `rgba(255,255,255,${alpha*0.7})`;
+    ctx.beginPath();
+    ctx.arc(x, y, s.r*0.4, 0, Math.PI*2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+// ─── DRAW CONSTELLATION ───────────────────────────────────────────────────────
+function drawConstellations() {
+  const t = frame * 0.003;
+  ctx.save();
+  const drawn = new Set();
+  constPairs.forEach(([ai, bi]) => {
+    const key = ai < bi ? `${ai}-${bi}` : `${bi}-${ai}`;
+    if (drawn.has(key)) return;
+    drawn.add(key);
+
+    const a = stars[ai], b = stars[bi];
+    if (!a || !b || a.phase !== 'alive' || b.phase !== 'alive') return;
+
+    const alpha = Math.min(a.bright, b.bright) * 0.12 * (0.6 + 0.4*Math.sin(t + ai*0.3));
+    const ax = a.x + a.dx, ay = a.y + a.dy;
+    const bx = b.x + b.dx, by = b.y + b.dy;
+
+    ctx.strokeStyle = `rgba(140,180,255,${alpha})`;
+    ctx.lineWidth = 0.6;
+    ctx.setLineDash([3, 8]);
+    ctx.lineDashOffset = frame * 0.4;
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(bx, by);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  });
+  ctx.restore();
+}
+
+// ─── DRAW BURSTS ──────────────────────────────────────────────────────────────
+function drawBursts() {
+  bursts = bursts.filter(b => b.t < 400);
+  bursts.forEach(burst => {
+    burst.t++;
+    burst.particles = burst.particles.filter(p => p.life > 0);
+    burst.particles.forEach(p => {
+      p.x += p.vx; p.y += p.vy;
+      p.vx *= 0.985; p.vy *= 0.985;
+      p.life--;
+      const lifeRatio = p.life / p.maxLife;
+      const alpha = lifeRatio * 0.9;
+      const [r,g,b] = p.rgb;
+
+      ctx.fillStyle = `rgba(${r},${g},${b},${alpha})`;
       ctx.beginPath();
-      ctx.moveTo(this.trail[0].x, this.trail[0].y);
-      for (let i = 1; i < this.trail.length; i++) {
-        ctx.lineTo(this.trail[i].x, this.trail[i].y);
+      ctx.arc(p.x, p.y, p.r * lifeRatio, 0, Math.PI*2);
+      ctx.fill();
+
+      // secondary glow
+      if (p.r > 1.5) {
+        ctx.fillStyle = `rgba(${r},${g},${b},${alpha*0.2})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r * lifeRatio * 4, 0, Math.PI*2);
+        ctx.fill();
       }
-      ctx.strokeStyle = `hsla(${this.color.h}, ${this.color.s}%, ${this.color.l}%, ${alpha * 0.3})`;
-      ctx.lineWidth = this.r * 0.5;
-      ctx.stroke();
-    }
-    // glow
-    let grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.glow);
-    grad.addColorStop(0, `hsla(${this.color.h}, ${this.color.s}%, ${this.color.l + 20}%, ${alpha * 0.9})`);
-    grad.addColorStop(0.4, `hsla(${this.color.h}, ${this.color.s}%, ${this.color.l}%, ${alpha * 0.4})`);
-    grad.addColorStop(1, `hsla(${this.color.h}, ${this.color.s}%, ${this.color.l}%, 0)`);
-    ctx.fillStyle = grad;
+    });
+  });
+}
+
+// ─── DRAW FLASHES ─────────────────────────────────────────────────────────────
+function drawFlashes() {
+  flashers = flashers.filter(f => f.alpha > 0.005);
+  flashers.forEach(f => {
+    f.t++;
+    f.r += (f.maxR - f.r) * 0.06;
+    f.alpha *= 0.94;
+    const grd = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r);
+    grd.addColorStop(0, `rgba(255,255,255,${f.alpha})`);
+    grd.addColorStop(0.3, `rgba(255,220,150,${f.alpha*0.5})`);
+    grd.addColorStop(0.7, `rgba(255,120,40,${f.alpha*0.1})`);
+    grd.addColorStop(1, 'transparent');
+    ctx.fillStyle = grd;
     ctx.beginPath();
-    ctx.arc(this.x, this.y, this.glow, 0, Math.PI * 2);
+    ctx.arc(f.x, f.y, f.r, 0, Math.PI*2);
     ctx.fill();
-    // core
-    ctx.fillStyle = `hsla(${this.color.h}, 40, 95, ${alpha})`;
+  });
+}
+
+// ─── DRAG LINE ────────────────────────────────────────────────────────────────
+function drawDragLine() {
+  if (!dragging || !dragStart || !dragEnd) return;
+  const t = frame * 0.04;
+  const pulse = 0.4 + 0.6 * Math.sin(t);
+  ctx.strokeStyle = `rgba(140,200,255,${0.5*pulse})`;
+  ctx.lineWidth = 1;
+  ctx.setLineDash([5, 5]);
+  ctx.lineDashOffset = frame * 0.6;
+  ctx.beginPath();
+  ctx.moveTo(dragStart.x, dragStart.y);
+  ctx.lineTo(dragEnd.x, dragEnd.y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // endpoint markers
+  [dragStart, dragEnd].forEach(pt => {
+    ctx.strokeStyle = `rgba(140,200,255,${0.6*pulse})`;
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2);
-    ctx.fill();
-  }
+    ctx.arc(pt.x, pt.y, 8 * pulse, 0, Math.PI*2);
+    ctx.stroke();
+  });
 }
 
-class Particle {
-  constructor(x, y, color) {
-    this.x = x; this.y = y;
-    let angle = Math.random() * Math.PI * 2;
-    let speed = 1 + Math.random() * 4;
-    this.vx = Math.cos(angle) * speed;
-    this.vy = Math.sin(angle) * speed;
-    this.color = color; this.life = 1;
-    this.decay = 0.008 + Math.random() * 0.02;
-    this.r = 0.5 + Math.random() * 2;
-  }
-  update() { this.x += this.vx; this.y += this.vy; this.vx *= 0.98; this.vy *= 0.98; this.life -= this.decay; }
-  draw() {
-    ctx.fillStyle = `hsla(${this.color.h}, ${this.color.s}%, ${this.color.l}%, ${this.life})`;
-    ctx.beginPath();
-    ctx.arc(this.x, this.y, this.r * this.life, 0, Math.PI * 2);
-    ctx.fill();
-  }
-}
-
-class Nebula {
-  constructor(x, y, color) {
-    this.x = x; this.y = y;
-    this.color = color; this.life = 1;
-    this.decay = 0.002;
-    this.particles = [];
-    this.r = 60 + Math.random() * 120;
-    for (let i = 0; i < 150; i++) {
-      let a = Math.random() * Math.PI * 2;
-      let d = Math.random() * this.r;
-      let offsetX = Math.cos(a) * d;
-      let offsetY = Math.sin(a) * d;
-      this.particles.push({ ox: offsetX, oy: offsetY, r: 2 + Math.random() * 6, a: 0.3 + Math.random() * 0.7, drift: Math.random() * 0.3 });
-    }
-  }
-  update() { this.life -= this.decay; }
-  draw() {
-    let c = this.color;
-    for (let p of this.particles) {
-      let px = this.x + p.ox + Math.sin(Date.now() * 0.001 + p.ox) * p.drift * 10;
-      let py = this.y + p.oy + Math.cos(Date.now() * 0.001 + p.oy) * p.drift * 10;
-      let grad = ctx.createRadialGradient(px, py, 0, px, py, p.r);
-      grad.addColorStop(0, `hsla(${c.h + Math.random() * 20 - 10}, ${c.s}%, ${c.l}%, ${p.a * this.life * 0.4})`);
-      grad.addColorStop(1, `hsla(${c.h}, ${c.s}%, ${c.l}%, 0)`);
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(px, py, p.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-}
-
-class Comet {
-  constructor(x, y) {
-    this.x = x; this.y = y;
-    let angle = Math.random() * Math.PI * 2;
-    let speed = 3 + Math.random() * 5;
-    this.vx = Math.cos(angle) * speed;
-    this.vy = Math.sin(angle) * speed;
-    this.trail = []; this.life = 1;
-    this.color = palette[Math.floor(Math.random() * palette.length)];
-  }
-  update() {
-    this.x += this.vx; this.y += this.vy;
-    this.trail.push({ x: this.x, y: this.y });
-    if (this.trail.length > 50) this.trail.shift();
-    this.life -= 0.004;
-    // spawn particles along trail
-    if (Math.random() < 0.5) {
-      particles.push(new Particle(this.x + (Math.random()-0.5)*4, this.y + (Math.random()-0.5)*4, this.color));
-    }
-  }
-  draw() {
-    let c = this.color;
-    for (let i = 0; i < this.trail.length; i++) {
-      let t = this.trail[i];
-      let a = (i / this.trail.length) * this.life * 0.6;
-      let r = (i / this.trail.length) * 3;
-      ctx.fillStyle = `hsla(${c.h}, ${c.s}%, ${c.l}%, ${a})`;
-      ctx.beginPath();
-      ctx.arc(t.x, t.y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    // head
-    let grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, 12);
-    grad.addColorStop(0, `hsla(${c.h}, 40%, 95%, ${this.life})`);
-    grad.addColorStop(0.5, `hsla(${c.h}, ${c.s}%, ${c.l}%, ${this.life * 0.6})`);
-    grad.addColorStop(1, `hsla(${c.h}, ${c.s}%, ${c.l}%, 0)`);
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(this.x, this.y, 12, 0, Math.PI * 2);
-    ctx.fill();
-  }
-}
-
-class Supernova {
-  constructor(x, y) {
-    this.x = x; this.y = y; this.life = 1;
-    this.rings = []; this.flash = 1;
-    for (let i = 0; i < 3; i++) {
-      this.rings.push({ r: 0, maxR: 100 + i * 80, speed: 3 + i * 1.5, width: 3 - i * 0.8 });
-    }
-    // spawn many particles
-    for (let i = 0; i < 200; i++) {
-      let a = Math.random() * Math.PI * 2;
-      let speed = 1 + Math.random() * 8;
-      particles.push(new Particle(x, y, palette[Math.floor(Math.random() * palette.length)]));
-      particles[particles.length-1].vx = Math.cos(a) * speed;
-      particles[particles.length-1].vy = Math.sin(a) * speed;
-      particles[particles.length-1].r = 1 + Math.random() * 3;
-    }
-  }
-  update() {
-    this.life -= 0.008; this.flash = Math.max(0, this.flash - 0.03);
-    for (let ring of this.rings) ring.r += ring.speed;
-  }
-  draw() {
-    for (let ring of this.rings) {
-      ctx.strokeStyle = `hsla(40, 100%, 85%, ${this.life * 0.5})`;
-      ctx.lineWidth = ring.width * this.life;
-      ctx.beginPath();
-      ctx.arc(this.x, this.y, ring.r, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    if (this.flash > 0) {
-      let grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, 200);
-      grad.addColorStop(0, `rgba(255, 255, 240, ${this.flash * 0.8})`);
-      grad.addColorStop(1, 'rgba(255, 200, 100, 0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(this.x, this.y, 200, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-}
-
-let mouseDown = false, mouseX = 0, mouseY = 0, spawnTimer = 0;
-let supernovas = [];
-let camX = 0, camY = 0;
-
-canvas.addEventListener('mousedown', e => {
-  if (e.button === 2) { supernovas.push(new Supernova(e.clientX, e.clientY)); return; }
-  mouseDown = true; mouseX = e.clientX; mouseY = e.clientY;
-  spawn(e.clientX, e.clientY);
-});
-canvas.addEventListener('mousemove', e => {
-  mouseX = e.clientX; mouseY = e.clientY;
-  if (mouseDown) { spawnTimer++; if (spawnTimer % 2 === 0) spawn(e.clientX, e.clientY); }
-});
-canvas.addEventListener('mouseup', () => { mouseDown = false; spawnTimer = 0; });
-canvas.addEventListener('contextmenu', e => e.preventDefault());
-canvas.addEventListener('touchstart', e => {
-  let t = e.touches[0]; mouseDown = true; mouseX = t.clientX; mouseY = t.clientY;
-  spawn(t.clientX, t.clientY);
-});
-canvas.addEventListener('touchmove', e => {
-  let t = e.touches[0]; spawnTimer++;
-  if (spawnTimer % 2 === 0) spawn(t.clientX, t.clientY);
-});
-canvas.addEventListener('touchend', () => { mouseDown = false; spawnTimer = 0; });
-
-document.getElementById('modeStar').onclick = () => setMode('star');
-document.getElementById('modeNebula').onclick = () => setMode('nebula');
-document.getElementById('modeComet').onclick = () => setMode('comet');
-document.getElementById('clearAll').onclick = () => { bodies = []; particles = []; nebulae = []; supernovas = []; };
-
-function setMode(m) {
-  mode = m;
-  document.querySelectorAll('.controls button').forEach(b => b.classList.remove('active'));
-  document.getElementById('mode' + m.charAt(0).toUpperCase() + m.slice(1)).classList.add('active');
-}
-
-function spawn(x, y) {
-  let c = palette[Math.floor(Math.random() * palette.length)];
-  if (mode === 'star') bodies.push(new Body(x, y, c, 1 + Math.random() * 4));
-  else if (mode === 'nebula') nebulae.push(new Nebula(x, y, c));
-  else if (mode === 'comet') {
-    let comet = new Comet(x, y);
-    bodies.push(comet);
-  }
-}
-
-function drawBackground() {
-  // deep space gradient
-  let grad = ctx.createRadialGradient(W/2, H/2, 0, W/2, H/2, W * 0.7);
-  grad.addColorStop(0, '#0a0a1a');
-  grad.addColorStop(0.5, '#050510');
-  grad.addColorStop(1, '#000005');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, W, H);
-  // bg stars
-  for (let s of stars_bg) {
-    let sx = ((s.x - camX * 0.1) % (W + 400) + W + 400) % (W + 400) - 200;
-    let sy = ((s.y - camY * 0.1) % (H + 400) + H + 400) % (H + 400) - 200;
-    s.a += s.speed;
-    let flicker = 0.4 + 0.6 * Math.sin(s.a) ** 2;
-    ctx.fillStyle = `rgba(200, 220, 255, ${flicker * 0.7})`;
-    ctx.beginPath();
-    ctx.arc(sx, sy, s.r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-}
-
-let lastTime = Date.now();
-function loop() {
-  let now = Date.now(), dt = Math.min(32, now - lastTime); lastTime = now;
-
-  // fade for trails
-  ctx.fillStyle = 'rgba(0, 0, 5, 0.15)';
-  ctx.fillRect(0, 0, W, H);
-  if (now % 60 < dt) drawBackground();
-
-  // camera drift
-  if (bodies.length > 0) {
-    let cx = 0, cy = 0;
-    for (let b of bodies) { cx += b.x; cy += b.y; }
-    cx /= bodies.length; cy /= bodies.length;
-    camX += (cx - W/2 - camX) * 0.01;
-    camY += (cy - H/2 - camY) * 0.01;
-  }
+// ─── COSMOS FORGE ─────────────────────────────────────────────────────────────
+function forgeCosmos() {
+  stars = [];
+  nebulae = [];
+  constPairs = [];
+  bursts = [];
+  flashers = [];
+  superCount = 0;
 
   // nebulae
-  for (let i = nebulae.length - 1; i >= 0; i--) {
-    nebulae[i].update(); nebulae[i].draw();
-    if (nebulae[i].life <= 0) nebulae.splice(i, 1);
+  for (let i = 0; i < CFG.nebulaCount; i++) nebulae.push(makeNebula());
+
+  // stars in clusters (gravitationally bound regions)
+  const clusterCount = (rand(4, 7))|0;
+  const clusters = [];
+  for (let i = 0; i < clusterCount; i++) {
+    clusters.push({
+      cx: rand(W), cy: rand(H),
+      spread: rand(80, 250),
+      count: (rand(20, 60))|0,
+    });
+  }
+  // remaining stars random
+  const remaining = CFG.starCount - clusters.reduce((s,c) => s + c.count, 0);
+  for (let i = 0; i < clusters.length; i++) {
+    const c = clusters[i];
+    for (let j = 0; j < c.count; j++) {
+      const s = makeStar();
+      s.x = c.cx + (Math.random()-0.5) * c.spread * 2;
+      s.y = c.cy + (Math.random()-0.5) * c.spread * 2;
+      stars.push(s);
+    }
+  }
+  for (let i = 0; i < Math.max(0, remaining); i++) {
+    stars.push(makeStar());
   }
 
-  // bodies
-  for (let b of bodies) { b.update(); b.draw(); }
+  // build constellation connections
+  buildConstellations();
 
-  // supernovas
-  for (let i = supernovas.length - 1; i >= 0; i--) {
-    supernovas[i].update(); supernovas[i].draw();
-    if (supernovas[i].life <= 0) supernovas.splice(i, 1);
-  }
-
-  // particles
-  for (let i = particles.length - 1; i >= 0; i--) {
-    particles[i].update(); particles[i].draw();
-    if (particles[i].life <= 0) particles.splice(i, 1);
-  }
-
-  // stats
-  document.getElementById('stats').innerHTML = `
-    Stars: ${bodies.length}<br>
-    Particles: ${particles.length}<br>
-    Nebulae: ${nebulae.length}
-  `;
-
-  requestAnimationFrame(loop);
+  updateHUD();
 }
-loop();
+
+function buildConstellations() {
+  constPairs = [];
+  const connCount = (stars.length * 0.4)|0;
+  // nearest-neighbor link strategy
+  for (let attempt = 0; attempt < connCount * 3 && constPairs.length < connCount; attempt++) {
+    const ai = (rand(stars.length))|0;
+    const a  = stars[ai];
+    if (a.phase !== 'alive') continue;
+
+    let bestBi = -1, bestD = Infinity;
+    // check nearby candidates
+    for (let bi = 0; bi < stars.length; bi++) {
+      if (bi === ai) continue;
+      const b = stars[bi];
+      if (b.phase !== 'alive') continue;
+      const d = dist(a, b);
+      if (d < CFG.connDist && d < bestD) {
+        // check connection count for a
+        const aConns = constPairs.filter(([x]) => x === ai || x === bi).length;
+        if (aConns < CFG.maxConstPerStar) {
+          bestD = d; bestBi = bi;
+        }
+      }
+    }
+    if (bestBi >= 0) {
+      constPairs.push([ai, bestBi]);
+    }
+  }
+}
+
+// ─── HUD ──────────────────────────────────────────────────────────────────────
+const $hStars = document.getElementById('hStars');
+const $hConst = document.getElementById('hConst');
+const $hNeb   = document.getElementById('hNeb');
+const $hSuper = document.getElementById('hSuper');
+const $hFps   = document.getElementById('hFps');
+
+function updateHUD() {
+  $hStars.textContent = stars.length;
+  $hConst.textContent = constPairs.length;
+  $hNeb.textContent   = nebulae.length;
+  $hSuper.textContent = superCount;
+}
+
+// ─── MAIN LOOP ────────────────────────────────────────────────────────────────
+function loop(now) {
+  requestAnimationFrame(loop);
+  frame++;
+
+  // FPS
+  fpsCount++;
+  if (now - lastFpsTime >= 1000) {
+    fps = fpsCount;
+    fpsCount = 0;
+    lastFpsTime = now;
+    $hFps.textContent = fps;
+  }
+
+  // ── CLEAR with deep space fade ──
+  ctx.fillStyle = 'rgba(2,3,8,0.22)';
+  ctx.fillRect(0, 0, W, H);
+  // full clear every 300 frames to prevent ghost buildup
+  if (frame % 300 === 0) {
+    ctx.fillStyle = 'rgba(2,3,8,0.6)';
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // ── NEBULAE ──
+  nebulae.forEach(n => {
+    n.cx += Math.sin(frame * 0.0003) * 0.05;
+    n.cy += Math.cos(frame * 0.0004) * 0.05;
+    drawNebula(n);
+  });
+
+  // ── STAR MOVEMENT ──
+  const time = frame * CFG.driftSpeed;
+  stars.forEach(s => {
+    if (s.phase === 'dying') {
+      s.deathT++;
+      s.bright *= 0.94;
+      s.r *= 0.97;
+      if (s.bright < 0.02) s.phase = 'dead';
+      return;
+    }
+    if (s.phase === 'dead') return;
+
+    // gentle orbital drift
+    s.dx = Math.sin(time * 1.1 + s.x * 0.003 + s.twinkleOff) * 12;
+    s.dy = Math.cos(time * 0.9 + s.y * 0.003 + s.twinkleOff) * 12;
+  });
+
+  // ── CONSTELLATIONS ──
+  drawConstellations();
+
+  // ── STARS ──
+  stars.filter(s => s.phase !== 'dead').forEach(drawStar);
+
+  // ── BURSTS ──
+  drawBursts();
+
+  // ── FLASHES ──
+  drawFlashes();
+
+  // ── DRAG LINE ──
+  drawDragLine();
+
+  // ── VIGNETTE ──
+  const vig = ctx.createRadialGradient(W/2, H/2, Math.min(W,H)*0.55, W/2, H/2, Math.max(W,H)*0.75);
+  vig.addColorStop(0, 'transparent');
+  vig.addColorStop(1, 'rgba(0,0,5,0.55)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, W, H);
+}
+
+// ─── EVENT HANDLERS ───────────────────────────────────────────────────────────
+canvas.addEventListener('mousemove', e => {
+  mouse.x = e.clientX; mouse.y = e.clientY;
+  if (dragging) dragEnd = { x: e.clientX, y: e.clientY };
+});
+canvas.addEventListener('mousedown', e => {
+  if (e.button === 0) {
+    dragging = true;
+    dragStart = { x: e.clientX, y: e.clientY };
+    dragEnd   = { x: e.clientX, y: e.clientY };
+  }
+});
+canvas.addEventListener('mouseup', e => {
+  if (e.button === 0) {
+    if (dragStart && dragEnd) {
+      const d = Math.hypot(dragEnd.x - dragStart.x, dragEnd.y - dragStart.y);
+      if (d < 8) {
+        // click → supernova
+        supernova(dragStart.x, dragStart.y);
+      } else {
+        // drag → constellation
+        const ai = nearestStar(dragStart.x, dragStart.y);
+        const bi = nearestStar(dragEnd.x,   dragEnd.y);
+        if (ai >= 0 && bi >= 0 && ai !== bi) {
+          constPairs.push([ai, bi]);
+        }
+      }
+    }
+    dragging = false;
+    dragStart = dragEnd = null;
+  }
+});
+
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+addEventListener('keydown', e => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    forgeCosmos();
+  }
+  if (e.code === 'KeyS') {
+    // save PNG
+    const link = document.createElement('a');
+    link.download = `starforge-${Date.now()}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  }
+});
+
+function nearestStar(x, y) {
+  let best = -1, bestD = 30;
+  stars.forEach((s, i) => {
+    const d = Math.hypot((s.x+s.dx)-x, (s.y+s.dy)-y);
+    if (d < bestD) { bestD = d; best = i; }
+  });
+  return best;
+}
+
+// ─── HINT FADE ────────────────────────────────────────────────────────────────
+setTimeout(() => {
+  document.getElementById('hint').style.opacity = '0';
+}, 8000);
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+forgeCosmos();
+requestAnimationFrame(loop);
 </script>
 </body>
 </html>
