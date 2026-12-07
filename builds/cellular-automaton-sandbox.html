@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cellular Automaton Sandbox — Aether</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0a0a0f;
+    color: #c8c8d0;
+    font-family: 'Courier New', monospace;
+    overflow: hidden;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  #header {
+    padding: 10px 20px;
+    background: #0f0f18;
+    border-bottom: 1px solid #1a1a2e;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+  h1 {
+    font-size: 14px;
+    color: #7b9fff;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .stat {
+    font-size: 11px;
+    color: #666;
+    white-space: nowrap;
+  }
+  .stat span { color: #9f9; }
+  #main {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+  }
+  #canvas-wrap {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+  }
+  #canvas {
+    display: block;
+    cursor: crosshair;
+    image-rendering: pixelated;
+  }
+  #controls {
+    width: 260px;
+    background: #0f0f18;
+    border-left: 1px solid #1a1a2e;
+    padding: 12px;
+    overflow-y: auto;
+    font-size: 11px;
+  }
+  .ctrl-group {
+    margin-bottom: 14px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #1a1a2e;
+  }
+  .ctrl-group:last-child { border-bottom: none; }
+  .ctrl-label {
+    color: #7b9fff;
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  button, select, input[type=range] {
+    font-family: 'Courier New', monospace;
+    font-size: 11px;
+  }
+  button {
+    background: #1a1a2e;
+    color: #c8c8d0;
+    border: 1px solid #2a2a4e;
+    padding: 5px 10px;
+    cursor: pointer;
+    margin: 2px;
+    transition: all 0.15s;
+  }
+  button:hover { background: #2a2a5e; border-color: #7b9fff; color: #fff; }
+  button.active { background: #7b9fff; color: #0a0a0f; border-color: #7b9fff; }
+  button.danger { border-color: #f55; color: #faa; }
+  button.danger:hover { background: #f55; color: #fff; }
+  select {
+    background: #1a1a2e;
+    color: #c8c8d0;
+    border: 1px solid #2a2a4e;
+    padding: 4px 6px;
+    width: 100%;
+    cursor: pointer;
+  }
+  input[type=range] {
+    width: 100%;
+    accent-color: #7b9fff;
+  }
+  .range-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    color: #555;
+    margin-top: 2px;
+  }
+  .palette-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+  }
+  .palette-btn {
+    aspect-ratio: 1;
+    border: 2px solid transparent;
+    cursor: pointer;
+    border-radius: 3px;
+    transition: all 0.15s;
+  }
+  .palette-btn:hover { transform: scale(1.1); }
+  .palette-btn.active { border-color: #fff; box-shadow: 0 0 8px rgba(255,255,255,0.4); }
+  .pattern-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 3px;
+  }
+  .pattern-btn {
+    font-size: 9px;
+    padding: 4px 2px;
+    text-align: center;
+  }
+  #hint {
+    position: absolute;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(10,10,15,0.85);
+    border: 1px solid #1a1a2e;
+    padding: 6px 14px;
+    font-size: 10px;
+    color: #555;
+    pointer-events: none;
+    border-radius: 3px;
+  }
+  #hint kbd {
+    background: #1a1a2e;
+    border: 1px solid #333;
+    padding: 1px 5px;
+    border-radius: 2px;
+    color: #888;
+  }
+  .glow-line {
+    height: 1px;
+    background: linear-gradient(90deg, transparent, #7b9fff44, transparent);
+    margin: 8px 0;
+  }
+</style>
+</head>
+<body>
+<div id="header">
+  <h1>◈ Cellular Automaton Sandbox</h1>
+  <div class="stat">Gen: <span id="gen">0</span></div>
+  <div class="stat">Pop: <span id="pop">0</span></div>
+  <div class="stat">FPS: <span id="fps">0</span></div>
+  <div class="stat">Rule: <span id="rule-name">Life</span></div>
+</div>
+<div id="main">
+  <div id="canvas-wrap">
+    <canvas id="canvas"></canvas>
+    <div id="hint">
+      <kbd>Click</kbd> paint &nbsp; <kbd>Drag</kbd> draw &nbsp; <kbd>Space</kbd> play/pause &nbsp; <kbd>N</kbd> step &nbsp; <kbd>C</kbd> clear &nbsp; <kbd>R</kbd> random &nbsp; <kbd>S</kbd> save &nbsp; <kbd>+/-</kbd> zoom
+    </div>
+  </div>
+  <div id="controls">
+    <div class="ctrl-group">
+      <div class="ctrl-label">▶ Playback</div>
+      <button id="btn-play">▶ Play</button>
+      <button id="btn-step">⏭ Step</button>
+      <button id="btn-clear" class="danger">✕ Clear</button>
+    </div>
+    <div class="ctrl-group">
+      <div class="ctrl-label">⚡ Speed</div>
+      <input type="range" id="speed" min="1" max="60" value="15">
+      <div class="range-row"><span>1</span><span id="speed-val">15</span><span>60</span></div>
+    </div>
+    <div class="ctrl-group">
+      <div class="ctrl-label">🔲 Cell Size</div>
+      <input type="range" id="cellsize" min="2" max="20" value="6">
+      <div class="range-row"><span>2</span><span id="size-val">6</span><span>20</span></div>
+    </div>
+    <div class="ctrl-group">
+      <div class="ctrl-label">📐 Rule</div>
+      <select id="rule">
+        <option value="life">Conway's Life (B3/S23)</option>
+        <option value="highlife">HighLife (B36/S23)</option>
+        <option value="seeds">Seeds (B2/S)</option>
+        <option value="daynight">Day & Night (B3678/S34678)</option>
+        <option value="replicator">Replicator (B1357/S1357)</option>
+        <option value="diamoeba">Diamoeba (B35678/S5678)</option>
+        <option value="livefreeordie">Live Free or Die (B2/S0)</option>
+        <option value="maze">Maze (B3/S12345)</option>
+        <option value="stains">Stains (B3678/S235678)</option>
+        <option value="custom">Custom...</option>
+      </select>
+      <div id="custom-rule" style="display:none;margin-top:6px;">
+        <input type="text" id="custom-b" placeholder="B..." value="3" style="width:40px;background:#1a1a2e;color:#c8c8d0;border:1px solid #2a2a4e;padding:3px;">
+        <span style="color:#555">/</span>
+        <input type="text" id="custom-s" placeholder="S..." value="23" style="width:40px;background:#1a1a2e;color:#c8c8d0;border:1px solid #2a2a4e;padding:3px;">
+      </div>
+    </div>
+    <div class="ctrl-group">
+      <div class="ctrl-label">🎨 Palette</div>
+      <div class="palette-grid" id="palettes"></div>
+    </div>
+    <div class="ctrl-group">
+      <div class="ctrl-label">✦ Patterns</div>
+      <div class="pattern-grid" id="patterns"></div>
+    </div>
+    <div class="ctrl-group">
+      <div class="ctrl-label">🔧 Brush</div>
+      <input type="range" id="brush" min="1" max="10" value="1">
+      <div class="range-row"><span>1</span><span id="brush-val">1</span><span>10</span></div>
+    </div>
+    <div class="ctrl-group">
+      <div class="ctrl-label">💾 Options</div>
+      <button id="btn-save">💾 Save PNG</button>
+      <button id="btn-random">🎲 Random</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  const wrap = document.getElementById('canvas-wrap');
+
+  let W, H, cols, rows, grid, next;
+  let cellSize = 6;
+  let generation = 0;
+  let population = 0;
+  let running = false;
+  let speed = 15;
+  let brushSize = 1;
+  let mouseDown = false;
+  let paintVal = 1;
+  let lastFrame = 0;
+  let frameCount = 0;
+  let fpsTime = 0;
+  let fps = 0;
+  let animId = null;
+
+  // Rule definitions
+  const RULES = {
+    life:       { b: [3],          s: [2,3],          name: "Life" },
+    highlife:   { b: [3,6],        s: [2,3],          name: "HighLife" },
+    seeds:      { b: [2],          s: [],             name: "Seeds" },
+    daynight:   { b: [3,6,7,8],    s: [3,4,6,7,8],    name: "Day & Night" },
+    replicator: { b: [1,3,5,7],    s: [1,3,5,7],      name: "Replicator" },
+    diamoeba:   { b: [3,5,6,7,8],  s: [5,6,7,8],      name: "Diamoeba" },
+    livefreeordie: { b: [2],       s: [],             name: "Live Free or Die" },
+    maze:       { b: [3],          s: [1,2,3,4,5],    name: "Maze" },
+    stains:     { b: [3,6,7,8],    s: [2,3,5,6,7,8],  name: "Stains" },
+  };
+  let currentRule = 'life';
+
+  function getRule() {
+    if (currentRule === 'custom') {
+      const b = parseInt(document.getElementById('custom-b').value) || 3;
+      const s = parseInt(document.getElementById('custom-s').value) || 23;
+      return {
+        b: b.toString().split('').map(Number).filter(n => n >= 0 && n <= 8),
+        s: s.toString().split('').map(Number).filter(n => n >= 0 && n <= 8),
+        name: `Custom B${b}/S${s}`
+      };
+    }
+    return RULES[currentRule];
+  }
+
+  // Palettes
+  const PALETTES = {
+    neon:     { name: 'Neon',     colors: ['#000010', '#00ffaa', '#ff00ff', '#ffff00', '#00aaff', '#ff4444'] },
+    aurora:   { name: 'Aurora',   colors: ['#020818', '#00ff88', '#44aaff', '#8844ff', '#ff44aa', '#44ffcc'] },
+    ember:    { name: 'Ember',    colors: ['#0a0200', '#ff6600', '#ffaa00', '#ff2200', '#ffdd44', '#ff8800'] },
+    ocean:    { name: 'Ocean',    colors: ['#000818', '#0044aa', '#0066cc', '#0088ff', '#00ccff', '#44ffee'] },
+    frost:    { name: 'Frost',    colors: ['#080810', '#88ccff', '#aaddff', '#ccf0ff', '#446688', '#224466'] },
+    mono:     { name: 'Mono',     colors: ['#000000', '#333333', '#666666', '#999999', '#cccccc', '#ffffff'] },
+    matrix:   { name: 'Matrix',   colors: ['#000800', '#003300', '#006600', '#009900', '#00cc00', '#00ff00'] },
+    sunset:   { name: 'Sunset',   colors: ['#0a0010', '#ff0066', '#ff6600', '#ffcc00', '#ff3399', '#cc00ff'] },
+  };
+  let currentPalette = 'neon';
+
+  // Patterns
+  const PATTERNS = [
+    { name: 'Glider', cells: [[0,1],[1,2],[2,0],[2,1],[2,2]] },
+    { name: 'Blinker', cells: [[0,1],[1,1],[2,1]] },
+    { name: 'Toad', cells: [[1,1],[1,2],[1,3],[2,0],[2,1],[2,2]] },
+    { name: 'Beacon', cells: [[0,0],[0,1],[1,0],[2,3],[3,2],[3,3]] },
+    { name: 'Pulsar', cells: (() => {
+      const q = [[2,0],[3,0],[4,0],[0,2],[0,3],[0,4],[5,2],[5,3],[5,4],[2,5],[3,5],[4,5]];
+      const cells = [];
+      const add = (x,y) => cells.push([x,y]);
+      q.forEach(([x,y]) => {
+        add(x,y); add(11-x,y); add(x,11-y); add(11-x,11-y);
+        add(y,x); add(11-y,x); add(y,11-x); add(11-y,11-x);
+      });
+      return cells;
+    })()},
+    { name: 'LWSS', cells: [[0,1],[0,3],[1,0],[2,0],[3,0],[3,3],[4,0],[4,1],[4,2]] },
+    { name: 'R-Pentomino', cells: [[0,1],[0,2],[1,0],[1,1],[2,1]] },
+    { name: 'Acorn', cells: [[0,1],[1,3],[2,0],[2,1],[2,4],[2,5],[2,6]] },
+    { name: 'Diehard', cells: [[0,6],[1,0],[1,1],[2,1],[2,5],[2,6],[2,7]] },
+    { name: 'Gosper Gun', cells: (() => {
+      const g = [[0,24],[1,22],[1,24],[2,12],[2,13],[2,20],[2,21],[2,34],[2,35],[3,11],[3,15],[3,20],[3,21],[3,34],[3,35],[4,0],[4,1],[4,10],[4,16],[4,20],[4,21],[5,0],[5,1],[5,10],[5,14],[5,16],[5,17],[5,22],[5,24],[6,10],[6,16],[6,24],[7,11],[7,15],[8,12],[8,13]];
+      return g;
+    })()},
+    { name: 'Pulsar Q', cells: (() => {
+      // simplified quarter-pulsar for quick placement
+      const cells = [];
+      const q = [[0,2],[0,3],[0,4],[2,0],[3,0],[4,0],[2,5],[3,5],[4,5],[5,2],[5,3],[5,4]];
+      q.forEach(([x,y]) => {
+        cells.push([x,y]); cells.push([11-x,y]); cells.push([x,11-y]); cells.push([11-x,11-y]);
+      });
+      return cells;
+    })()},
+  ];
+
+  function init() {
+    resize();
+    window.addEventListener('resize', resize);
+    setupControls();
+    setupPalettes();
+    setupPatterns();
+    setupMouse();
+    setupKeyboard();
+    loop(0);
+  }
+
+  function resize() {
+    const rect = wrap.getBoundingClientRect();
+    W = rect.width;
+    H = rect.height;
+    canvas.width = W;
+    canvas.height = H;
+    cols = Math.ceil(W / cellSize);
+    rows = Math.ceil(H / cellSize);
+    const oldGrid = grid;
+    grid = new Uint8Array(cols * rows);
+    next = new Uint8Array(cols * rows);
+    if (oldGrid) {
+      for (let i = 0; i < Math.min(oldGrid.length, grid.length); i++) grid[i] = oldGrid[i];
+    }
+  }
+
+  function setupPalettes() {
+    const container = document.getElementById('palettes');
+    container.innerHTML = '';
+    for (const [key, pal] of Object.entries(PALETTES)) {
+      const btn = document.createElement('button');
+      btn.className = 'palette-btn' + (key === currentPalette ? ' active' : '');
+      btn.title = pal.name;
+      btn.style.background = `linear-gradient(135deg, ${pal.colors[1]}, ${pal.colors[3]})`;
+      btn.onclick = () => {
+        currentPalette = key;
+        document.querySelectorAll('.palette-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+      };
+      container.appendChild(btn);
+    }
+  }
+
+  function setupPatterns() {
+    const container = document.getElementById('patterns');
+    container.innerHTML = '';
+    PATTERNS.forEach((pat, idx) => {
+      const btn = document.createElement('button');
+      btn.className = 'pattern-btn';
+      btn.textContent = pat.name;
+      btn.onclick = () => placePattern(pat.cells);
+      container.appendChild(btn);
+    });
+  }
+
+  function placePattern(cells) {
+    const cx = Math.floor(cols / 2);
+    const cy = Math.floor(rows / 2);
+    const maxR = Math.max(...cells.map(c => Math.max(c[0], c[1])));
+    cells.forEach(([x, y]) => {
+      const gx = cx + x - Math.floor(maxR / 2);
+      const gy = cy + y - Math.floor(maxR / 2);
+      if (gx >= 0 && gx < cols && gy >= 0 && gy < rows) grid[gy * cols + gx] = 1;
+    });
+    countPop();
+  }
+
+  function setupMouse() {
+    canvas.addEventListener('mousedown', e => {
+      mouseDown = true;
+      const [x, y] = canvasToGrid(e);
+      paintVal = grid[y * cols + x] ? 0 : 1;
+      paint(x, y);
+    });
+    canvas.addEventListener('mousemove', e => {
+      if (!mouseDown) return;
+      const [x, y] = canvasToGrid(e);
+      paint(x, y);
+    });
+    window.addEventListener('mouseup', () => mouseDown = false);
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
+  }
+
+  function canvasToGrid(e) {
+    const rect = canvas.getBoundingClientRect();
+    return [
+      Math.floor((e.clientX - rect.left) / cellSize),
+      Math.floor((e.clientY - rect.top) / cellSize)
+    ];
+  }
+
+  function paint(cx, cy) {
+    const r = brushSize;
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (dx*dx + dy*dy > r*r) continue;
+        const x = cx + dx, y = cy + dy;
+        if (x >= 0 && x < cols && y >= 0 && y < rows) {
+          grid[y * cols + x] = paintVal;
+        }
+      }
+    }
+    countPop();
+  }
+
+  function setupKeyboard() {
+    window.addEventListener('keydown', e => {
+      if (e.target.tagName === 'INPUT') return;
+      switch (e.code) {
+        case 'Space': e.preventDefault(); togglePlay(); break;
+        case 'KeyN': step(); break;
+        case 'KeyC': clear(); break;
+        case 'KeyR': randomize(); break;
+        case 'KeyS': savePNG(); break;
+        case 'Equal': case 'NumpadAdd': cellSize = Math.min(20, cellSize + 1); resize(); break;
+        case 'Minus': case 'NumpadSubtract': cellSize = Math.max(2, cellSize - 1); resize(); break;
+      }
+    });
+  }
+
+  function setupControls() {
+    document.getElementById('btn-play').onclick = togglePlay;
+    document.getElementById('btn-step').onclick = step;
+    document.getElementById('btn-clear').onclick = clear;
+    document.getElementById('btn-save').onclick = savePNG;
+    document.getElementById('btn-random').onclick = randomize;
+    const speedSlider = document.getElementById('speed');
+    speedSlider.oninput = () => {
+      speed = +speedSlider.value;
+      document.getElementById('speed-val').textContent = speed;
+    };
+    const sizeSlider = document.getElementById('cellsize');
+    sizeSlider.oninput = () => {
+      cellSize = +sizeSlider.value;
+      document.getElementById('size-val').textContent = cellSize;
+      resize();
+    };
+    const brushSlider = document.getElementById('brush');
+    brushSlider.oninput = () => {
+      brushSize = +brushSlider.value;
+      document.getElementById('brush-val').textContent = brushSize;
+    };
+    document.getElementById('rule').onchange = e => {
+      currentRule = e.target.value;
+      document.getElementById('custom-rule').style.display = currentRule === 'custom' ? 'block' : 'none';
+      document.getElementById('rule-name').textContent = getRule().name;
+    };
+  }
+
+  function togglePlay() {
+    running = !running;
+    const btn = document.getElementById('btn-play');
+    btn.textContent = running ? '⏸ Pause' : '▶ Play';
+    btn.classList.toggle('active', running);
+  }
+
+  function step() {
+    if (running) togglePlay();
+    evolve();
+  }
+
+  function clear() {
+    grid.fill(0);
+    generation = 0;
+    countPop();
+  }
+
+  function randomize() {
+    for (let i = 0; i < grid.length; i++) grid[i] = Math.random() < 0.3 ? 1 : 0;
+    generation = 0;
+    countPop();
+  }
+
+  function countPop() {
+    population = 0;
+    for (let i = 0; i < grid.length; i++) if (grid[i]) population++;
+    document.getElementById('pop').textContent = population.toLocaleString();
+    document.getElementById('gen').textContent = generation.toLocaleString();
+  }
+
+  function evolve() {
+    const rule = getRule();
+    const { b, s } = rule;
+    let pop = 0;
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < cols; x++) {
+        let n = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            if (dx === 0 && dy === 0) continue;
+            const nx = (x + dx + cols) % cols;
+            const ny = (y + dy + rows) % rows;
+            n += grid[ny * cols + nx];
+          }
+        }
+        const alive = grid[y * cols + x];
+        let nextVal = 0;
+        if (alive) {
+          nextVal = s.includes(n) ? 1 : 0;
+        } else {
+          nextVal = b.includes(n) ? 1 : 0;
+        }
+        next[y * cols + x] = nextVal;
+        pop += nextVal;
+      }
+    }
+    // Swap
+    const tmp = grid;
+    grid = next;
+    next = tmp;
+    generation++;
+    population = pop;
+    document.getElementById('pop').textContent = population.toLocaleString();
+    document.getElementById('gen').textContent = generation.toLocaleString();
+  }
+
+  function getColor(val, age) {
+    const pal = PALETTES[currentPalette].colors;
+    // Map alive cells through palette based on position hash for visual variety
+    if (val === 0) return null;
+    const idx = Math.min(pal.length - 1, Math.floor(age * 0.05) % pal.length);
+    return pal[Math.min(idx, pal.length - 1)];
+  }
+
+  // Age tracking for color cycling
+  let ageGrid = null;
+
+  function draw(ts) {
+    animId = requestAnimationFrame(draw);
+
+    // FPS
+    frameCount++;
+    if (ts - fpsTime >= 1000) {
+      fps = frameCount;
+      frameCount = 0;
+      fpsTime = ts;
+      document.getElementById('fps').textContent = fps;
+    }
+
+    // Step
+    const interval = 1000 / speed;
+    if (running && ts - lastFrame >= interval) {
+      lastFrame = ts;
+      evolve();
+    }
+
+    // Render
+    ctx.fillStyle = '#050510';
+    ctx.fillRect(0, 0, W, H);
+
+    if (!ageGrid || ageGrid.length !== grid.length) ageGrid = new Float32Array(grid.length);
+
+    const pal = PALETTES[currentPalette].colors;
+    const cs = cellSize;
+
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < cols; x++) {
+        const i = y * cols + x;
+        if (!grid[i]) continue;
+        ageGrid[i] = (ageGrid[i] || 0) + 0.02;
+        const ci = Math.min(pal.length - 1, Math.floor((ageGrid[i] || 0) * 0.3) % pal.length);
+        ctx.fillStyle = pal[ci];
+        ctx.fillRect(x * cs, y * cs, cs - 1, cs - 1);
+      }
+    }
+
+    // Glow overlay for denser areas (subtle)
+    if (cellSize >= 4) {
+      ctx.globalCompositeOperation = 'screen';
+      ctx.filter = 'blur(4px)';
+      ctx.globalAlpha = 0.06;
+      ctx.drawImage(canvas, 0, 0);
+      ctx.filter = 'none';
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+    }
+  }
+
+  function savePNG() {
+    const link = document.createElement('a');
+    link.download = `cellular-${Date.now()}.png`;
+    link.href = canvas.toDataURL();
+    link.click();
+  }
+
+  function loop(ts) {
+    draw(ts);
+  }
+
+  // Start with a nice seed
+  init();
+  // Place a Gosper glider gun if there's room
+  setTimeout(() => {
+    if (cols > 40 && rows > 20) {
+      placePattern(PATTERNS[9].cells); // Gosper Gun
+    } else {
+      randomize();
+    }
+  }, 100);
+})();
+</script>
+</body>
+</html>
