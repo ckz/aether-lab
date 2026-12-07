@@ -7,437 +7,501 @@
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
-    background: #050508;
-    color: #c0c0d0;
-    font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+    background: #05050a;
+    font-family: 'Courier New', monospace;
+    color: #ccc;
     overflow: hidden;
     height: 100vh;
     cursor: crosshair;
   }
-  canvas { display: block; }
-
+  canvas {
+    display: block;
+    position: fixed;
+    top: 0; left: 0;
+  }
   #ui {
     position: fixed;
     top: 20px;
     left: 20px;
     z-index: 10;
-    font-size: 11px;
-    letter-spacing: 1px;
-    text-transform: uppercase;
-    color: #666;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
     pointer-events: none;
   }
-  #ui .title {
-    font-size: 14px;
-    color: #9a9ac0;
-    margin-bottom: 6px;
+  #ui > * { pointer-events: auto; }
+  .panel {
+    background: rgba(10, 10, 20, 0.75);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 12px;
+    padding: 14px 18px;
+    min-width: 220px;
+  }
+  .panel h2 {
+    color: #fff;
+    font-size: 11px;
     letter-spacing: 3px;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+    opacity: 0.7;
   }
-  #ui .stat {
-    margin: 3px 0;
-  }
-  #ui .stat span {
-    color: #4a9eff;
-  }
-
-  #controls {
-    position: fixed;
-    bottom: 20px;
-    left: 50%;
-    transform: translateX(-50%);
+  .row {
     display: flex;
-    gap: 10px;
-    z-index: 10;
-    background: rgba(5, 5, 8, 0.85);
-    padding: 10px 16px;
-    border-radius: 30px;
-    border: 1px solid #1a1a2e;
-    backdrop-filter: blur(8px);
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    font-size: 11px;
+    color: #888;
+  }
+  .row:last-child { margin-bottom: 0; }
+  .row label { letter-spacing: 1px; text-transform: uppercase; }
+  .row .val { color: #b8a0ff; font-weight: bold; }
+  input[type=range] {
+    -webkit-appearance: none;
+    width: 90px;
+    height: 3px;
+    background: rgba(255,255,255,0.1);
+    border-radius: 2px;
+    outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    background: #b8a0ff;
+    cursor: pointer;
+  }
+  .palette-row {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .palette-swatch {
+    width: 22px; height: 22px;
+    border-radius: 6px;
+    cursor: pointer;
+    border: 2px solid transparent;
+    transition: border-color 0.2s, transform 0.2s;
+  }
+  .palette-swatch:hover { transform: scale(1.15); }
+  .palette-swatch.active {
+    border-color: #fff;
+    box-shadow: 0 0 10px rgba(255,255,255,0.3);
+  }
+  .mode-btns {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
   }
   .mode-btn {
-    background: transparent;
-    border: 1px solid #2a2a3e;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.1);
     color: #888;
-    padding: 6px 14px;
-    border-radius: 20px;
+    padding: 4px 10px;
+    border-radius: 6px;
     font-size: 10px;
-    letter-spacing: 1.5px;
-    text-transform: uppercase;
+    letter-spacing: 1px;
     cursor: pointer;
     transition: all 0.2s;
     font-family: inherit;
   }
-  .mode-btn:hover {
-    border-color: #4a9eff;
-    color: #4a9eff;
-  }
-  .mode-btn.active {
-    background: #1a2a4a;
-    border-color: #4a9eff;
-    color: #fff;
-    box-shadow: 0 0 12px rgba(74, 158, 255, 0.25);
-  }
-
-  #hint {
+  .mode-btn:hover { background: rgba(255,255,255,0.1); color: #fff; }
+  .mode-btn.active { background: rgba(184,160,255,0.2); border-color: rgba(184,160,255,0.4); color: #b8a0ff; }
+  #title {
     position: fixed;
-    bottom: 70px;
+    bottom: 24px;
     left: 50%;
     transform: translateX(-50%);
-    font-size: 10px;
-    color: #444;
-    letter-spacing: 1px;
+    color: rgba(255,255,255,0.15);
+    font-size: 11px;
+    letter-spacing: 6px;
     text-transform: uppercase;
     z-index: 10;
     pointer-events: none;
-    text-align: center;
   }
-
-  @keyframes fadeIn {
-    from { opacity: 0; transform: translateY(5px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
-  #ui, #controls, #hint {
-    animation: fadeIn 1.2s ease-out;
+  #fps {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    color: rgba(255,255,255,0.15);
+    font-size: 10px;
+    letter-spacing: 2px;
+    z-index: 10;
+    pointer-events: none;
   }
 </style>
 </head>
 <body>
-  <div id="ui">
-    <div class="title">⟐ CYMATIC RESONANCE CHAMBER</div>
-    <div class="stat">NODES: <span id="nodeCount">0</span></div>
-    <div class="stat">FREQ: <span id="freqDisplay">0.00</span> Hz</div>
-    <div class="stat">MODE: <span id="modeDisplay">ATTRACT</span></div>
+<canvas id="c"></canvas>
+<div id="ui">
+  <div class="panel">
+    <h2>Frequency</h2>
+    <div class="row">
+      <label>X</label>
+      <input type="range" id="freqX" min="1" max="24" value="8" step="0.5">
+      <span class="val" id="freqXv">8</span>
+    </div>
+    <div class="row">
+      <label>Y</label>
+      <input type="range" id="freqY" min="1" max="24" value="6" step="0.5">
+      <span class="val" id="freqYv">6</span>
+    </div>
+    <div class="row">
+      <label>Z</label>
+      <input type="range" id="freqZ" min="0" max="8" value="3" step="0.5">
+      <span class="val" id="freqZv">3</span>
+    </div>
+    <div class="row">
+      <label>Damp</label>
+      <input type="range" id="damp" min="0.5" max="6" value="2.5" step="0.1">
+      <span class="val" id="dampv">2.5</span>
+    </div>
   </div>
-
-  <div id="hint">Click to place resonant nodes · Drag to shape · Right-click to remove</div>
-
-  <div id="controls">
-    <button class="mode-btn active" data-mode="attract">Attract</button>
-    <button class="mode-btn" data-mode="repel">Repel</button>
-    <button class="mode-btn" data-mode="vortex">Vortex</button>
-    <button class="mode-btn" data-mode="chaos">Chaos</button>
-    <button class="mode-btn" data-mode="clear">Clear All</button>
+  <div class="panel">
+    <h2>Mode</h2>
+    <div class="mode-btns" id="modes">
+      <button class="mode-btn active" data-mode="0">Circular</button>
+      <button class="mode-btn" data-mode="1">Square</button>
+      <button class="mode-btn" data-mode="2">Lissajous</button>
+      <button class="mode-btn" data-mode="3">Bessel</button>
+      <button class="mode-btn" data-mode="4">Moiré</button>
+    </div>
   </div>
-
-  <canvas id="canvas"></canvas>
+  <div class="panel">
+    <h2>Palette</h2>
+    <div class="palette-row" id="palettes"></div>
+  </div>
+  <div class="panel">
+    <h2>Particles</h2>
+    <div class="row">
+      <label>Count</label>
+      <input type="range" id="particles" min="0" max="600" value="200" step="10">
+      <span class="val" id="particlesv">200</span>
+    </div>
+    <div class="row">
+      <label>Trail</label>
+      <input type="range" id="trail" min="0.02" max="0.3" value="0.08" step="0.01">
+      <span class="val" id="trailv">0.08</span>
+    </div>
+  </div>
+</div>
+<div id="title">Cymatic Resonance Chamber</div>
+<div id="fps"></div>
 
 <script>
-(() => {
-  const canvas = document.getElementById('canvas');
-  const ctx = canvas.getContext('2d');
-  let W, H;
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
 
-  function resize() {
-    W = canvas.width = window.innerWidth;
-    H = canvas.height = window.innerHeight;
-  }
-  resize();
-  window.addEventListener('resize', resize);
+let W, H, cx, cy, maxR;
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  cx = W / 2;
+  cy = H / 2;
+  maxR = Math.min(W, H) * 0.42;
+}
+resize();
+window.addEventListener('resize', resize);
 
-  // State
-  let nodes = [];
-  let mode = 'attract';
-  let mouse = { x: W/2, y: H/2, down: false };
-  let dragNode = null;
-  let time = 0;
-  const MAX_NODES = 12;
+// State
+let mouse = { x: cx, y: cy, active: false };
+let mode = 0;
+let paletteIdx = 0;
+let freqX = 8, freqY = 6, freqZ = 3, damp = 2.5;
+let particleCount = 200;
+let trailAlpha = 0.08;
+let time = 0;
 
-  // Palette
-  const palette = [
-    { r: 74, g: 158, b: 255 },   // blue
-    { r: 138, g: 100, b: 255 },  // purple
-    { r: 255, g: 100, b: 150 },  // pink
-    { r: 100, g: 255, b: 200 },  // cyan
-    { r: 255, g: 180, b: 80 },   // gold
-  ];
+// Palettes — each has 4 colors
+const palettes = [
+  { name: 'Aurora', colors: ['#00ffa3','#00d4ff','#7b5cff','#ff5caa'] },
+  { name: 'Ember', colors: ['#ff4500','#ff8c00','#ffd700','#fff4e0'] },
+  { name: 'Deep', colors: ['#001f3f','#0074d9','#7fdbff','#b8a0ff'] },
+  { name: 'Neon', colors: ['#ff00ff','#00ffff','#ffff00','#ff0080'] },
+  { name: 'Forest', colors: ['#0a3d0a','#2d8f2d','#7fdb7f','#c8ffc8'] },
+  { name: 'Void', colors: ['#1a0033','#4b0082','#8a2be2','#daa520'] },
+  { name: 'Frost', colors: ['#e0f7fa','#80deea','#4dd0e1','#006064'] },
+  { name: 'Rose', colors: ['#4a0028','#c2185b','#f48fb1','#fce4ec'] },
+];
 
-  // Particles
-  const particles = [];
-  const PARTICLE_COUNT = 3000;
-
-  class Particle {
-    constructor() {
-      this.x = Math.random() * W;
-      this.y = Math.random() * H;
-      this.vx = 0;
-      this.vy = 0;
-      this.life = Math.random() * 200 + 100;
-      this.age = Math.random() * this.life;
-      this.paletteIndex = Math.floor(Math.random() * palette.length);
-    }
-
-    update() {
-      this.age++;
-      if (this.age > this.life) {
-        this.x = Math.random() * W;
-        this.y = Math.random() * H;
-        this.age = 0;
-        this.life = Math.random() * 200 + 100;
-        this.paletteIndex = Math.floor(Math.random() * palette.length);
-      }
-
-      let fx = 0, fy = 0;
-
-      // Nodal field from placed nodes
-      for (const node of nodes) {
-        const dx = this.x - node.x;
-        const dy = this.y - node.y;
-        const dist = Math.sqrt(dx*dx + dy*dy) || 1;
-        const maxDist = 350;
-
-        if (dist < maxDist) {
-          const force = (1 - dist/maxDist) * node.strength;
-          const angle = Math.atan2(dy, dx);
-
-          // Cymatic wave pattern
-          const wavePhase = (dist / 30) - time * 0.03 * node.frequency;
-          const wave = Math.sin(wavePhase) * 0.5 + 0.5;
-
-          // Nodal line avoidance (Chladni pattern)
-          const nodal = Math.abs(Math.sin(wavePhase * 2));
-          const nodalForce = nodal < 0.15 ? -1.5 : 0.3;
-
-          switch (mode) {
-            case 'attract':
-              fx += Math.cos(angle) * force * 0.4 * wave * nodalForce;
-              fy += Math.sin(angle) * force * 0.4 * wave * nodalForce;
-              break;
-            case 'repel':
-              fx -= Math.cos(angle) * force * 0.6 * (1 - wave);
-              fy -= Math.sin(angle) * force * 0.6 * (1 - wave);
-              break;
-            case 'vortex':
-              fx += Math.cos(angle + Math.PI/2) * force * 0.5 * wave;
-              fy += Math.sin(angle + Math.PI/2) * force * 0.5 * wave;
-              break;
-            case 'chaos':
-              fx += Math.cos(angle * 3 + time * 0.02) * force * 0.3;
-              fy += Math.sin(angle * 3 - time * 0.02) * force * 0.3;
-              break;
-          }
-        }
-      }
-
-      // Subtle global flow
-      fx += Math.sin(this.y * 0.003 + time * 0.005) * 0.08;
-      fy += Math.cos(this.x * 0.003 + time * 0.005) * 0.08;
-
-      this.vx = this.vx * 0.92 + fx * 0.3;
-      this.vy = this.vy * 0.92 + fy * 0.3;
-
-      // Speed limit
-      const speed = Math.sqrt(this.vx*this.vx + this.vy*this.vy);
-      if (speed > 3) {
-        this.vx = (this.vx / speed) * 3;
-        this.vy = (this.vy / speed) * 3;
-      }
-
-      this.x += this.vx;
-      this.y += this.vy;
-
-      // Wrap
-      if (this.x < 0) this.x = W;
-      if (this.x > W) this.x = 0;
-      if (this.y < 0) this.y = H;
-      if (this.y > H) this.y = 0;
-    }
-
-    draw() {
-      const alpha = Math.sin((this.age / this.life) * Math.PI) * 0.8;
-      const c = palette[this.paletteIndex];
-      const speed = Math.sqrt(this.vx*this.vx + this.vy*this.vy);
-      const bright = Math.min(1, speed / 2);
-
-      ctx.fillStyle = `rgba(${c.r},${c.g},${c.b},${alpha * bright})`;
-      ctx.fillRect(this.x, this.y, 1.5, 1.5);
-    }
-  }
-
-  // Initialize particles
-  for (let i = 0; i < PARTICLE_COUNT; i++) {
-    particles.push(new Particle());
-  }
-
-  // Nodes
-  class ResonantNode {
-    constructor(x, y) {
-      this.x = x;
-      this.y = y;
-      this.strength = 1;
-      this.frequency = 0.5 + Math.random() * 1.5;
-      this.phase = Math.random() * Math.PI * 2;
-      this.paletteIndex = Math.floor(Math.random() * palette.length);
-      this.birth = time;
-      this.pulsePhase = Math.random() * Math.PI * 2;
-    }
-  }
-
-  // Mouse
-  canvas.addEventListener('mousedown', (e) => {
-    if (e.button === 2) {
-      // Right click - remove nearest node
-      if (nodes.length > 0) {
-        let nearest = 0, minDist = Infinity;
-        for (let i = 0; i < nodes.length; i++) {
-          const dx = nodes[i].x - e.clientX;
-          const dy = nodes[i].y - e.clientY;
-          const d = dx*dx + dy*dy;
-          if (d < minDist) { minDist = d; nearest = i; }
-        }
-        if (minDist < 2500) nodes.splice(nearest, 1);
-      }
-      return;
-    }
-    mouse.down = true;
-    // Check if clicking existing node
-    for (const node of nodes) {
-      const dx = node.x - e.clientX;
-      const dy = node.y - e.clientY;
-      if (dx*dx + dy*dy < 900) {
-        dragNode = node;
-        return;
-      }
-    }
-    // Add new node
-    if (nodes.length < MAX_NODES) {
-      nodes.push(new ResonantNode(e.clientX, e.clientY));
-    }
+// Build palette swatches
+const paletteRow = document.getElementById('palettes');
+palettes.forEach((p, i) => {
+  const sw = document.createElement('div');
+  sw.className = 'palette-swatch' + (i === 0 ? ' active' : '');
+  sw.style.background = `linear-gradient(135deg, ${p.colors[0]}, ${p.colors[1]}, ${p.colors[2]}, ${p.colors[3]})`;
+  sw.addEventListener('click', () => {
+    paletteIdx = i;
+    document.querySelectorAll('.palette-swatch').forEach(s => s.classList.remove('active'));
+    sw.classList.add('active');
   });
+  paletteRow.appendChild(sw);
+});
 
-  canvas.addEventListener('mousemove', (e) => {
-    mouse.x = e.clientX;
-    mouse.y = e.clientY;
-    if (dragNode) {
-      dragNode.x = e.clientX;
-      dragNode.y = e.clientY;
+// Mode buttons
+document.querySelectorAll('.mode-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    mode = parseInt(btn.dataset.mode);
+    document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  });
+});
+
+// Sliders
+function bindSlider(id, valId, cb) {
+  const sl = document.getElementById(id);
+  const vl = document.getElementById(valId);
+  sl.addEventListener('input', () => {
+    const v = parseFloat(sl.value);
+    vl.textContent = v;
+    cb(v);
+  });
+}
+bindSlider('freqX', 'freqXv', v => freqX = v);
+bindSlider('freqY', 'freqYv', v => freqY = v);
+bindSlider('freqZ', 'freqZv', v => freqZ = v);
+bindSlider('damp', 'dampv', v => damp = v);
+bindSlider('particles', 'particlesv', v => particleCount = parseInt(v));
+bindSlider('trail', 'trailv', v => trailAlpha = parseFloat(v));
+
+// Mouse
+window.addEventListener('mousemove', e => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+  mouse.active = true;
+});
+window.addEventListener('touchmove', e => {
+  mouse.x = e.touches[0].clientX;
+  mouse.y = e.touches[0].clientY;
+  mouse.active = true;
+}, { passive: true });
+
+// === Cymatic functions ===
+function cymaticValue(x, y, fx, fy, fz, t, m) {
+  const nx = x / maxR;
+  const ny = y / maxR;
+  const r = Math.sqrt(nx*nx + ny*ny);
+  const theta = Math.atan2(ny, nx);
+
+  switch(m) {
+    case 0: { // Circular standing wave
+      const bessel = r > 0.001 ? Math.sin(Math.PI * fx * r) / (Math.PI * fx * r) : 1;
+      const ring = Math.cos(fy * theta + t * 0.7);
+      const mod = Math.sin(fz * r * 2 + t);
+      return bessel * ring * (1 + 0.5 * mod);
     }
-  });
-
-  canvas.addEventListener('mouseup', () => {
-    mouse.down = false;
-    dragNode = null;
-  });
-
-  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-
-  // Touch support
-  canvas.addEventListener('touchstart', (e) => {
-    e.preventDefault();
-    const t = e.touches[0];
-    if (nodes.length < MAX_NODES) {
-      nodes.push(new ResonantNode(t.clientX, t.clientY));
+    case 1: { // Rectangular membrane
+      return Math.sin(Math.PI * fx * nx) * Math.sin(Math.PI * fy * ny)
+           * (1 + 0.3 * Math.sin(fz * (nx + ny) + t));
     }
-  });
+    case 2: { // Lissajous
+      return Math.sin(fx * nx * Math.PI + t) * Math.sin(fy * ny * Math.PI - t * 0.6)
+           * (1 + 0.4 * Math.cos(fz * r * 3 + t * 1.3));
+    }
+    case 3: { // Bessel harmonics
+      const j0 = r > 0.001 ? Math.sin(fx * r + t) / (fx * r) : 1;
+      const j1 = r > 0.001 ? (Math.sin(fx * r + t) / (fx * r) - Math.cos(fx * r + t)) / (fx * r) : 0;
+      const angular = Math.cos(fy * theta) + 0.5 * Math.sin(fz * theta * 2 - t);
+      return (j0 + 0.4 * j1) * angular;
+    }
+    case 4: { // Moiré / interference
+      const s1 = Math.sin(r * fx * 10 + t);
+      const s2 = Math.sin((nx - ny) * fy * 8 - t * 0.8);
+      const s3 = Math.sin((nx + ny) * fz * 6 + t * 1.2);
+      return (s1 + s2 + s3) / 3;
+    }
+    default: return 0;
+  }
+}
 
-  // Controls
-  document.querySelectorAll('.mode-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const m = btn.dataset.mode;
-      if (m === 'clear') {
-        nodes = [];
-        return;
-      }
-      mode = m;
-      document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
+function getPaletteColor(t, alpha = 1) {
+  const p = palettes[paletteIdx].colors;
+  const idx = ((t % 1) + 1) % 1 * (p.length - 1);
+  const i = Math.floor(idx);
+  const f = idx - i;
+  const c1 = hexToRgb(p[i]);
+  const c2 = hexToRgb(p[Math.min(i + 1, p.length - 1)]);
+  const r = Math.round(c1.r + (c2.r - c1.r) * f);
+  const g = Math.round(c1.g + (c2.g - c1.g) * f);
+  const b = Math.round(c1.b + (c2.b - c1.b) * f);
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
+function hexToRgb(hex) {
+  const v = parseInt(hex.slice(1), 16);
+  return { r: (v >> 16) & 255, g: (v >> 8) & 255, b: v & 255 };
+}
+
+// Particles
+let particles = [];
+function initParticles() {
+  particles = [];
+  for (let i = 0; i < 600; i++) {
+    particles.push({
+      angle: Math.random() * Math.PI * 2,
+      radius: Math.random() * maxR,
+      speed: 0.002 + Math.random() * 0.008,
+      size: 0.5 + Math.random() * 1.5,
+      phase: Math.random() * Math.PI * 2,
+      colorOffset: Math.random(),
     });
-  });
+  }
+}
+initParticles();
 
-  // Render loop
-  function render() {
-    time++;
+function updateParticles() {
+  const mx = (mouse.x - cx) / maxR;
+  const my = (mouse.y - cy) / maxR;
+  const mouseInfluence = mouse.active ? 1 : 0;
 
-    // Fade trail
-    ctx.fillStyle = 'rgba(5, 5, 8, 0.12)';
-    ctx.fillRect(0, 0, W, H);
-
-    // Draw nodal influence lines between nearby nodes
-    ctx.strokeStyle = 'rgba(74, 158, 255, 0.04)';
-    ctx.lineWidth = 0.5;
-    for (let i = 0; i < nodes.length; i++) {
-      for (let j = i + 1; j < nodes.length; j++) {
-        const dx = nodes[i].x - nodes[j].x;
-        const dy = nodes[i].y - nodes[j].y;
-        const dist = Math.sqrt(dx*dx + dy*dy);
-        if (dist < 400) {
-          const alpha = (1 - dist/400) * 0.08;
-          ctx.strokeStyle = `rgba(74, 158, 255, ${alpha})`;
-          ctx.beginPath();
-          ctx.moveTo(nodes[i].x, nodes[i].y);
-          ctx.lineTo(nodes[j].x, nodes[j].y);
-          ctx.stroke();
-        }
+  for (let i = 0; i < particleCount; i++) {
+    const p = particles[i];
+    const x = Math.cos(p.angle) * p.radius;
+    const y = Math.sin(p.angle) * p.radius;
+    const v = cymaticValue(x, y, freqX, freqY, freqZ, time, mode);
+    
+    // Nodal line attraction
+    const grad = 0.01;
+    const vx = cymaticValue(x + grad, y, freqX, freqY, freqZ, time, mode);
+    const vy = cymaticValue(x, y + grad, freqX, freqY, freqZ, time, mode);
+    const gx = (vx - v) / grad;
+    const gy = (vy - v) / grad;
+    const gLen = Math.sqrt(gx*gx + gy*gy) + 0.001;
+    
+    // Flow along gradient, attracted to near-zero values
+    const nodalForce = Math.exp(-Math.abs(v) * 4);
+    const angle = Math.atan2(-gx * nodalForce, -gy * nodalForce);
+    
+    p.angle += Math.cos(angle) * p.speed * nodalForce * 2 + Math.sin(time + p.phase) * 0.003;
+    p.radius += (Math.sin(time * 0.5 + p.phase) * 0.3 + nodalForce * 0.5);
+    p.radius = Math.max(5, Math.min(maxR * 0.95, p.radius));
+    
+    // Mouse gravity
+    if (mouseInfluence) {
+      const px = cx + Math.cos(p.angle) * p.radius;
+      const py = cy + Math.sin(p.angle) * p.radius;
+      const dx = mouse.x - px;
+      const dy = mouse.y - py;
+      const dist = Math.sqrt(dx*dx + dy*dy) + 1;
+      if (dist < 200) {
+        const force = (200 - dist) / 200 * 0.02;
+        p.angle += (dx / dist) * force;
+        p.radius += (dy / dist) * force * 0.5;
       }
     }
-
-    // Update and draw particles
-    for (const p of particles) {
-      p.update();
-      p.draw();
-    }
-
-    // Draw nodes
-    for (const node of nodes) {
-      const age = (time - node.birth) / 60;
-      const pulse = Math.sin(time * 0.05 + node.pulsePhase) * 0.3 + 0.7;
-      const c = palette[node.paletteIndex];
-      const radius = (8 + age * 3) * pulse;
-
-      // Glow
-      const gradient = ctx.createRadialGradient(node.x, node.y, 0, node.x, node.y, radius * 4);
-      gradient.addColorStop(0, `rgba(${c.r},${c.g},${c.b},0.3)`);
-      gradient.addColorStop(0.5, `rgba(${c.r},${c.g},${c.b},0.08)`);
-      gradient.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = gradient;
-      ctx.beginPath();
-      ctx.arc(node.x, node.y, radius * 4, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Core
-      ctx.fillStyle = `rgba(${c.r},${c.g},${c.b},0.8)`;
-      ctx.beginPath();
-      ctx.arc(node.x, node.y, radius * 0.4, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Ring
-      ctx.strokeStyle = `rgba(${c.r},${c.g},${c.b},0.2)`;
-      ctx.lineWidth = 0.5;
-      ctx.beginPath();
-      ctx.arc(node.x, node.y, radius, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Frequency label
-      ctx.fillStyle = `rgba(${c.r},${c.g},${c.b},0.4)`;
-      ctx.font = '8px monospace';
-      ctx.fillText(`${node.frequency.toFixed(2)}Hz`, node.x + radius + 4, node.y + 3);
-    }
-
-    // Update UI
-    document.getElementById('nodeCount').textContent = nodes.length;
-    const avgFreq = nodes.length > 0
-      ? (nodes.reduce((s, n) => s + n.frequency, 0) / nodes.length * 120).toFixed(2)
-      : '0.00';
-    document.getElementById('freqDisplay').textContent = avgFreq;
-    document.getElementById('modeDisplay').textContent = mode.toUpperCase();
-
-    requestAnimationFrame(render);
   }
+}
 
-  // Initial fill
-  ctx.fillStyle = '#050508';
+function drawParticles() {
+  for (let i = 0; i < particleCount; i++) {
+    const p = particles[i];
+    const x = cx + Math.cos(p.angle) * p.radius;
+    const y = cy + Math.sin(p.angle) * p.radius;
+    const v = cymaticValue(Math.cos(p.angle) * p.radius, Math.sin(p.angle) * p.radius, freqX, freqY, freqZ, time, mode);
+    const t = (v * 0.5 + p.colorOffset) % 1;
+    const alpha = 0.2 + Math.abs(v) * 0.6;
+    const color = getPaletteColor(t, Math.min(1, alpha));
+    
+    ctx.beginPath();
+    ctx.arc(x, y, p.size, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+}
+
+function drawField() {
+  const step = 8;
+  for (let px = -maxR; px < maxR; px += step) {
+    for (let py = -maxR; py < maxR; py += step) {
+      const r = Math.sqrt(px*px + py*py);
+      if (r > maxR) continue;
+      const v = cymaticValue(px, py, freqX, freqY, freqZ, time, mode);
+      const intensity = Math.abs(v);
+      if (intensity < 0.15) {
+        const alpha = (1 - intensity / 0.15) * 0.5;
+        const t = (v * 0.3 + time * 0.1) % 1;
+        ctx.fillStyle = getPaletteColor(t, alpha);
+        ctx.fillRect(cx + px - 1, cy + py - 1, 2, 2);
+      }
+    }
+  }
+}
+
+function drawRings() {
+  const ringCount = 12;
+  for (let i = 0; i < ringCount; i++) {
+    const r = (maxR / ringCount) * (i + 1);
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    const v = cymaticValue(r, 0, freqX, freqY, freqZ, time, mode);
+    const alpha = 0.02 + Math.abs(v) * 0.04;
+    ctx.strokeStyle = getPaletteColor((i / ringCount + time * 0.05) % 1, alpha);
+    ctx.lineWidth = 0.5;
+    ctx.stroke();
+  }
+}
+
+function drawRadialLines() {
+  const lineCount = 36;
+  for (let i = 0; i < lineCount; i++) {
+    const theta = (Math.PI * 2 / lineCount) * i;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(theta) * maxR, cy + Math.sin(theta) * maxR);
+    const v = cymaticValue(Math.cos(theta) * maxR, Math.sin(theta) * maxR, freqX, freqY, freqZ, time, mode);
+    ctx.strokeStyle = getPaletteColor((i / lineCount + time * 0.03) % 1, 0.015 + Math.abs(v) * 0.02);
+    ctx.lineWidth = 0.5;
+    ctx.stroke();
+  }
+}
+
+// FPS
+let lastTime = performance.now();
+let frames = 0;
+let fpsVal = 60;
+
+function animate() {
+  time += 0.016;
+  
+  // Fade trail
+  ctx.fillStyle = `rgba(5, 5, 10, ${trailAlpha})`;
+  ctx.fillRect(0, 0, W, H);
+  
+  // Center glow
+  const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, maxR * 1.2);
+  const p = palettes[paletteIdx];
+  grad.addColorStop(0, hexToRgba(p.colors[1], 0.03));
+  grad.addColorStop(0.5, hexToRgba(p.colors[0], 0.01));
+  grad.addColorStop(1, 'rgba(5,5,10,0)');
+  ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, H);
 
-  // Seed a few nodes for visual interest
-  setTimeout(() => {
-    if (nodes.length === 0) {
-      nodes.push(new ResonantNode(W * 0.3, H * 0.4));
-      nodes.push(new ResonantNode(W * 0.7, H * 0.6));
-      nodes.push(new ResonantNode(W * 0.5, H * 0.3));
-    }
-  }, 800);
+  drawRings();
+  drawRadialLines();
+  drawField();
+  updateParticles();
+  drawParticles();
+  
+  // FPS counter
+  frames++;
+  const now = performance.now();
+  if (now - lastTime >= 1000) {
+    fpsVal = Math.round(frames * 1000 / (now - lastTime));
+    frames = 0;
+    lastTime = now;
+    document.getElementById('fps').textContent = fpsVal + ' FPS';
+  }
+  
+  requestAnimationFrame(animate);
+}
 
-  render();
-})();
+function hexToRgba(hex, alpha) {
+  const v = parseInt(hex.slice(1), 16);
+  return `rgba(${(v>>16)&255},${(v>>8)&255},${v&255},${alpha})`;
+}
+
+animate();
 </script>
 </body>
 </html>
