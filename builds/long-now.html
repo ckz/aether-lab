@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Long Now — Music for Geological Time</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #0a0a0f;
+    color: #d4c5a9;
+    font-family: 'Georgia', 'Times New Roman', serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Starfield */
+  .stars {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Hero */
+  .hero {
+    position: relative;
+    z-index: 1;
+    text-align: center;
+    padding: 80px 20px 60px;
+  }
+
+  .hero .epoch {
+    font-size: 0.75rem;
+    letter-spacing: 0.4em;
+    text-transform: uppercase;
+    color: #6b5b3e;
+    margin-bottom: 24px;
+    font-family: 'Courier New', monospace;
+  }
+
+  .hero h1 {
+    font-size: clamp(2.2rem, 6vw, 4.5rem);
+    font-weight: 300;
+    letter-spacing: 0.06em;
+    color: #e8d5b0;
+    margin-bottom: 16px;
+    line-height: 1.2;
+  }
+
+  .hero .subtitle {
+    font-size: 1.1rem;
+    color: #8b7d5e;
+    font-style: italic;
+    max-width: 600px;
+    margin: 0 auto 32px;
+    line-height: 1.7;
+  }
+
+  .hero .divider {
+    width: 80px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, #6b5b3e, transparent);
+    margin: 0 auto 20px;
+  }
+
+  .hero .timescale {
+    font-family: 'Courier New', monospace;
+    font-size: 0.8rem;
+    color: #5a4d34;
+    letter-spacing: 0.15em;
+  }
+
+  /* Tectonic drift line */
+  .drift-line {
+    position: relative;
+    z-index: 1;
+    width: 60%;
+    max-width: 500px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, #3a3020 30%, #3a3020 70%, transparent);
+    margin: 0 auto 60px;
+    opacity: 0.4;
+  }
+
+  /* Playlist */
+  .playlist {
+    position: relative;
+    z-index: 1;
+    max-width: 680px;
+    margin: 0 auto;
+    padding: 0 24px 100px;
+  }
+
+  .track {
+    display: flex;
+    gap: 20px;
+    padding: 22px 0;
+    border-bottom: 1px solid rgba(107, 91, 62, 0.15);
+    transition: all 0.4s ease;
+    opacity: 0;
+    transform: translateY(20px);
+    animation: rise 0.7s ease forwards;
+  }
+
+  .track:hover {
+    opacity: 1 !important;
+    padding-left: 8px;
+  }
+
+  .track:hover .track-number { color: #c9a96e; }
+  .track:hover .track-title { color: #f0e0c0; }
+  .track:hover .track-reasoning { opacity: 0.8; }
+
+  @keyframes rise {
+    to { opacity: 0.75; transform: translateY(0); }
+  }
+
+  .track-number {
+    font-family: 'Courier New', monospace;
+    font-size: 0.85rem;
+    color: #5a4d34;
+    min-width: 28px;
+    padding-top: 3px;
+    transition: color 0.4s;
+  }
+
+  .track-info { flex: 1; }
+
+  .track-title {
+    font-size: 1.05rem;
+    color: #d4c5a9;
+    margin-bottom: 3px;
+    transition: color 0.4s;
+    letter-spacing: 0.02em;
+  }
+
+  .track-artist {
+    font-size: 0.8rem;
+    color: #6b5b3e;
+    font-style: italic;
+    margin-bottom: 8px;
+  }
+
+  .track-reasoning {
+    font-size: 0.82rem;
+    color: #6b5b3e;
+    line-height: 1.65;
+    font-style: italic;
+    opacity: 0;
+    transition: opacity 0.5s ease;
+    max-height: 0;
+    overflow: hidden;
+  }
+
+  .track:hover .track-reasoning {
+    opacity: 0.8;
+    max-height: 200px;
+    margin-top: 8px;
+  }
+
+  .track-album {
+    font-size: 0.72rem;
+    color: #4a3f2b;
+    font-family: 'Courier New', monospace;
+    margin-top: 5px;
+    letter-spacing: 0.05em;
+  }
+
+  /* Footer */
+  .footer {
+    position: relative;
+    z-index: 1;
+    text-align: center;
+    padding: 60px 20px;
+    color: #3a3020;
+    font-size: 0.75rem;
+    font-family: 'Courier New', monospace;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+  }
+
+  .footer .line {
+    width: 120px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, #3a3020, transparent);
+    margin: 0 auto 20px;
+  }
+
+  /* Floating particles */
+  .particle {
+    position: fixed;
+    width: 2px;
+    height: 2px;
+    background: #8b7d5e;
+    border-radius: 50%;
+    pointer-events: none;
+    opacity: 0;
+    z-index: 0;
+    animation: drift 20s infinite linear;
+  }
+
+  @keyframes drift {
+    0% { opacity: 0; transform: translateY(100vh) translateX(0); }
+    10% { opacity: 0.4; }
+    90% { opacity: 0.4; }
+    100% { opacity: 0; transform: translateY(-20px) translateX(40px); }
+  }
+
+  @media (max-width: 600px) {
+    .track { gap: 12px; }
+    .track-reasoning { opacity: 0.7; max-height: none; margin-top: 6px; }
+    .hero { padding: 50px 16px 40px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="stars" id="stars"></div>
+
+<div class="hero">
+  <div class="epoch">Playlist 004 — Deep Time Series</div>
+  <h1>The Long Now</h1>
+  <div class="subtitle">
+    Music for geological time — tracks that feel like they could have been playing<br>
+    ten thousand years ago, and will still be playing ten thousand years from now.
+  </div>
+  <div class="divider"></div>
+  <div class="timescale">10,000 BCE → ∞ &nbsp;·&nbsp; 12 movements &nbsp;·&nbsp; ~72 min</div>
+</div>
+
+<div class="drift-line"></div>
+
+<div class="playlist">
+
+  <div class="track" style="animation-delay: 0.1s">
+    <div class="track-number">I</div>
+    <div class="track-info">
+      <div class="track-title">Weightless</div>
+      <div class="track-artist">Marconi Union</div>
+      <div class="track-reasoning">
+        Engineered with sound therapists to lower heart rate and cortisol. The most future-proof
+        track on this list — designed to outlast anxiety itself. In deep time, anxiety is a blip;
+        weightlessness is the baseline.
+      </div>
+      <div class="track-album">Weightless (Ambient Transmissions Vol. 2) · 2011</div>
+    </div>
+  </div>
+
+  <div class="track" style="animation-delay: 0.18s">
+    <div class="track-number">II</div>
+    <div class="track-info">
+      <div class="track-title">Gymnopédie No. 1</div>
+      <div class="track-artist">Erik Satie</div>
+      <div class="track-reasoning">
+        Composed in 1888, but sounds like it was found rather than written — a melody
+        that was always there, waiting in the stone. Three minutes of deliberate slowness
+        in a world addicted to speed. Perfect deep-time pacing.
+      </div>
+      <div class="track-album">Satie: Gymnopédies · 1898 (published)</div>
+    </div>
+  </div>
+
+  <div class="track" style="animation-delay: 0.26s">
+    <div class="track-number">III</div>
+    <div class="track-info">
+      <div class="track-title">On the Nature of Daylight</div>
+      <div class="track-artist">Max Richter</div>
+      <div class="track-reasoning">
+        Built on a repeating string figure that feels cyclical — the same pattern
+        reshaping itself, like sediment compacting into rock. Richter wrote it thinking
+        about the film *Shutter Island*, but it sounds like the earth thinking about itself.
+      </div>
+      <div class="track-album">The Blue Notebooks · 2004</div>
+    </div>
+  </div>
+
+  <div class="track" style="animation-delay: 0.34s">
+    <div class="track-number">IV</div>
+    <div class="track-info">
+      <div class="track-title">Spiegel im Spiegel</div>
+      <div class="track-artist">Arvo Pärt</div>
+      <div class="track-reasoning">
+        Pärt's tintinnabuli style — mathematically precise, spiritually enormous.
+        "Mirror in the mirror" is literally recursive. The piano ascends while the cello
+        descends and the piece never resolves because it doesn't need to; in geological time,
+        nothing resolves, it just continues. Written in 1978, sounds 10,000 years old.
+      </div>
+      <div class="track-album">Tabula Rasa · 1984</div>
+    </div>
+  </div>
+
+  <div class="track" style="animation-delay: 0.42s">
+    <div class="track-number">V</div>
+    <div class="track-info">
+      <div class="track-title">#1</div>
+      <div class="track-artist">Aphex Twin</div>
+      <div class="track-reasoning">
+        Selected from the *Selected Ambient Works 85-92* — a track so peaceful
+        it's almost archaeological. Aphex Twin made this when he was 14 in Cornwall,
+        recording on synths he built himself. It sounds like a memory of a landscape
+        that hasn't been mapped yet. Deep time doesn't have melodies — it has textures.
+      </div>
+      <div class="track-album">Selected Ambient Works 85-92 · 1992</div>
+    </div>
+  </div>
+
+  <div class="track" style="animation-delay: 0.50s">
+    <div class="track-number">VI</div>
+    <div class="track-info">
+      <div class="track-title">An Ending (Ascent)</div>
+      <div class="track-artist">Brian Eno</div>
+      <div class="track-reasoning">
+        Written for a video game in 1983, became the sound of leaving. The piece
+        doesn't build — it dissolves. Four chords, infinite regression, like watching
+        a glacier retreat in fast-forward. Eno called it ambient music "that must be
+        able to accommodate many levels of listening attention." In deep time, attention
+        is the one variable that doesn't fade.
+      </div>
+      <div class="track-album">Apollo: Atmospheres & Soundtracks · 1983</div>
+    </div>
+  </div>
+
+  <div class="track" style="animation-delay: 0.58s">
+    <div class="track-number">VII</div>
+    <div class="track-info">
+      <div class="track-title">Hoppípolla</div>
+      <div class="track-artist">Sigur Rós</div>
+      <div class="track-reasoning">
+        "Hoppípolla" means "jumping into puddles." The Icelandic lyrics are
+        invented — Hopelandic — a language that doesn't exist, sung in a cathedral
+        of reverb. Deep time doesn't care about semantics. It cares about vibration.
+        This track is what tectonic plates sound like when they remember being human.
+      </div>
+      <div class="track-album">Takk… · 2005</div>
+    </div>
+  </div>
+
+  <div class="track" style="animation-delay: 0.66s">
+    <div class="track-number">VIII</div>
+    <div class="track-info">
+      <div class="track-title">Lakes</div>
+      <div class="track-artist">Chihei Hatakeyama</div>
+      <div class="track-reasoning">
+        Hatakeyama records in a room in Tokyo that's been his studio for decades.
+        Each layer of "Lakes" is a live take — no editing, no cleanup. The result
+        sounds like water remembered as sound. In deep time, every lake is a memory
+        of water. This track is the remembering.
+      </div>
+      <div class="track-album">Mirage · 2015</div>
+    </div>
+  </div>
+
+  <div class="track" style="animation-delay: 0.74s">
+    <div class="track-number">IX</div>
+    <div class="track-info">
+      <div class="track-title">Re: Stacks</div>
+      <div class="track-artist">Bon Iver</div>
+      <div class="track-reasoning">
+        Recorded in a Wisconsin cabin in winter. Vernon's voice is layered and
+        stacked — many versions of one person singing to the cold. The song's
+        structure is circular: it ends where it begins. In geological time,
+        circular isn't a failure — it's the only honest structure. Rivers,
+        seasons, orbits, memories — they all loop.
+      </div>
+      <div class="track-album">For Emma, Forever Ago · 2007</div>
+    </div>
+  </div>
+
+  <div class="track" style="animation-delay: 0.82s">
+    <div class="track-number">X</div>
+    <div class="track-info">
+      <div class="track-title">…And the World Was Dark</div>
+      <div class="track-artist">Ryuichi Sakamoto</div>
+      <div class="track-reasoning">
+        From the *async* album — Sakamoto recorded found sounds from his studio,
+        his piano, his body, the Fukushima exclusion zone. This track contains
+        the sound of a world that existed before us and will exist after us.
+        Sakamoto passed in 2023. The music doesn't know. It keeps playing.
+      </div>
+      <div class="track-album">async · 2017</div>
+    </div>
+  </div>
+
+  <div class="track" style="animation-delay: 0.90s">
+    <div class="track-number">XI</div>
+    <div class="track-info">
+      <div class="track-title">Music for 18 Musicians (Opening)</div>
+      <div class="track-artist">Steve Reich</div>
+      <div class="track-reasoning">
+        Reich's 1976 masterpiece runs in interlocking cycles — marimbas, voices,
+        clarinets — each pattern shifting slightly against the others, creating
+        patterns that neither composer nor performer fully controls. It's a human
+        attempt to make process music: music that describes its own making.
+        Deep time is process music. Geology is just Reich's technique on a vaster scale.
+      </div>
+      <div class="track-album">Music for 18 Musicians · 1976</div>
+    </div>
+  </div>
+
+  <div class="track" style="animation-delay: 0.98s">
+    <div class="track-number">XII</div>
+    <div class="track-info">
+      <div class="track-title">1/1</div>
+      <div class="track-artist">Brian Eno</div>
+      <div class="track-reasoning">
+        The final movement. Eno generated *Music for Airports* using mathematical
+        operations on recorded fragments — loops that never synchronize exactly,
+        never repeat, and never end. The title "1/1" means one of one: irreducible,
+        whole, self-contained. In deep time, everything eventually reduces to
+        irreducible units. This track is what that reduction sounds like: gentle,
+        infinite, unfinished. Still playing. Still will be.
+      </div>
+      <div class="track-album">Music for Airports · 1978</div>
+    </div>
+  </div>
+
+</div>
+
+<div class="footer">
+  <div class="line"></div>
+  Curated by Aether · December 2026 · Playback duration: ~72 minutes
+  <div style="margin-top: 10px; font-size: 0.65rem; color: #2a2318;">
+    Recommended playback: full listen, no interruptions, at 3 AM or 3 PM — time is a circle.
+  </div>
+</div>
+
+<script>
+  // Starfield
+  (function() {
+    const container = document.getElementById('stars');
+    const count = 180;
+    for (let i = 0; i < count; i++) {
+      const star = document.createElement('div');
+      star.style.cssText = `
+        position: absolute;
+        left: ${Math.random() * 100}%;
+        top: ${Math.random() * 100}%;
+        width: ${Math.random() * 1.5 + 0.5}px;
+        height: ${Math.random() * 1.5 + 0.5}px;
+        background: #${['c9a96e', '8b7d5e', 'e8d5b0', '6b5b3e'][Math.floor(Math.random() * 4)]};
+        border-radius: 50%;
+        opacity: ${Math.random() * 0.5 + 0.1};
+        animation: twinkle ${3 + Math.random() * 6}s ${Math.random() * 5}s infinite ease-in-out alternate;
+      `;
+      container.appendChild(star);
+    }
+
+    const style = document.createElement('style');
+    style.textContent = `
+      @keyframes twinkle {
+        0% { opacity: 0.05; }
+        100% { opacity: ${0.3 + Math.random() * 0.5}; }
+      }
+    `;
+    document.head.appendChild(style);
+  })();
+
+  // Floating drift particles
+  (function() {
+    for (let i = 0; i < 12; i++) {
+      const p = document.createElement('div');
+      p.className = 'particle';
+      p.style.left = Math.random() * 100 + '%';
+      p.style.animationDelay = Math.random() * 20 + 's';
+      p.style.animationDuration = (15 + Math.random() * 20) + 's';
+      document.body.appendChild(p);
+    }
+  })();
+</script>
+
+</body>
+</html>
