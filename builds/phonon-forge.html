@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Phonon Forge — Cymatic Resonance Engine</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #08080f;
+    font-family: 'Courier New', monospace;
+    color: #ccc;
+    overflow: hidden;
+    height: 100vh;
+  }
+  canvas { display: block; }
+  .controls {
+    position: fixed;
+    top: 16px;
+    left: 16px;
+    background: rgba(10, 10, 20, 0.85);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 12px;
+    padding: 16px 18px;
+    min-width: 220px;
+    z-index: 10;
+    backdrop-filter: blur(8px);
+  }
+  .controls h2 {
+    color: #fff;
+    font-size: 13px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+    font-weight: normal;
+  }
+  .control-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    font-size: 11px;
+    color: #888;
+  }
+  .control-row label { flex: 1; }
+  .control-row input[type=range] {
+    width: 100px;
+    accent-color: #7b6fff;
+    cursor: pointer;
+  }
+  .control-row .val {
+    width: 30px;
+    text-align: right;
+    color: #aaa;
+    font-size: 10px;
+  }
+  .btn-row {
+    display: flex;
+    gap: 6px;
+    margin-top: 12px;
+    flex-wrap: wrap;
+  }
+  .btn {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.1);
+    color: #ccc;
+    padding: 5px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 10px;
+    letter-spacing: 1px;
+    transition: all 0.2s;
+    text-transform: uppercase;
+  }
+  .btn:hover { background: rgba(123,111,255,0.2); border-color: rgba(123,111,255,0.4); color: #fff; }
+  .btn.active { background: rgba(123,111,255,0.3); border-color: rgba(123,111,255,0.6); color: #fff; }
+  .palette-row {
+    display: flex;
+    gap: 4px;
+    margin-top: 8px;
+  }
+  .palette-dot {
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    cursor: pointer;
+    border: 2px solid transparent;
+    transition: all 0.2s;
+  }
+  .palette-dot:hover, .palette-dot.active { border-color: #fff; transform: scale(1.2); }
+  .stats {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    color: #444;
+    font-size: 10px;
+    text-align: right;
+    letter-spacing: 1px;
+    z-index: 10;
+  }
+  .title-overlay {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: rgba(255,255,255,0.15);
+    font-size: 11px;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    pointer-events: none;
+    z-index: 5;
+  }
+  .help {
+    position: fixed;
+    bottom: 16px;
+    right: 16px;
+    color: #333;
+    font-size: 9px;
+    text-align: right;
+    letter-spacing: 1px;
+    z-index: 10;
+    line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<div class="controls">
+  <h2>◈ Phonon Forge</h2>
+  <div class="control-row">
+    <label>Symmetry</label>
+    <input type="range" id="symmetry" min="2" max="16" value="6">
+    <span class="val" id="symVal">6</span>
+  </div>
+  <div class="control-row">
+    <label>Frequency</label>
+    <input type="range" id="frequency" min="1" max="20" value="8">
+    <span class="val" id="freqVal">8</span>
+  </div>
+  <div class="control-row">
+    <label>Damping</label>
+    <input type="range" id="damping" min="1" max="50" value="15">
+    <span class="val" id="dampVal">15</span>
+  </div>
+  <div class="control-row">
+    <label>Particles</label>
+    <input type="range" id="particles" min="50" max="600" value="300">
+    <span class="val" id="partVal">300</span>
+  </div>
+  <div class="control-row">
+    <label>Mode</label>
+    <select id="mode" style="background:#111;color:#ccc;border:1px solid #333;border-radius:4px;font-family:inherit;font-size:10px;padding:2px 4px;">
+      <option value="circular">Circular</option>
+      <option value="square">Square</option>
+      <option value="lissajous">Lissajous</option>
+      <option value="bessel">Bessel</option>
+      <option value="moiré">Moiré</option>
+      <option value="interference">Interference</option>
+    </select>
+  </div>
+  <div class="palette-row" id="paletteRow"></div>
+  <div class="btn-row">
+    <button class="btn" id="autoBtn">Auto</button>
+    <button class="btn" id="clearBtn">Clear</button>
+    <button class="btn" id="saveBtn">Save</button>
+  </div>
+</div>
+
+<div class="stats" id="stats"></div>
+<div class="title-overlay">Phonon Forge — Cymatic Resonance Engine</div>
+<div class="help">Click: place emitter<br>Scroll: frequency<br>Space: pause<br>C: clear</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let W, H, cx, cy;
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  cx = W / 2; cy = H / 2;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// Palettes
+const palettes = [
+  { name: 'Aurora', colors: ['#00ffaa','#00aaff','#7b6fff','#ff6bff','#00ffcc'] },
+  { name: 'Inferno', colors: ['#ff4400','#ff8800','#ffcc00','#ff2200','#ffaa44'] },
+  { name: 'Deep', colors: ['#001133','#003366','#0066aa','#0099ff','#66ccff'] },
+  { name: 'Neon', colors: ['#ff00ff','#00ffff','#ff0088','#88ff00','#ffff00'] },
+  { name: 'Mono', colors: ['#ffffff','#aaaaaa','#666666','#cccccc','#888888'] },
+  { name: 'Bio', colors: ['#00ff66','#33ff99','#66ffcc','#00cc44','#99ffbb'] },
+  { name: 'Frost', colors: ['#aaddff','#66bbee','#2299dd','#eeffff','#88ccff'] },
+  { name: 'Toxic', colors: ['#88ff00','#aaff44','#66cc00','#ccff66','#44aa00'] },
+];
+let palIdx = 0;
+let pal = palettes[0];
+
+// Build palette dots
+const palRow = document.getElementById('paletteRow');
+palettes.forEach((p, i) => {
+  const dot = document.createElement('div');
+  dot.className = 'palette-dot' + (i === 0 ? ' active' : '');
+  dot.style.background = `linear-gradient(135deg, ${p.colors[0]}, ${p.colors[2]})`;
+  dot.addEventListener('click', () => {
+    palIdx = i; pal = p;
+    document.querySelectorAll('.palette-dot').forEach(d => d.classList.remove('active'));
+    dot.classList.add('active');
+  });
+  palRow.appendChild(dot);
+});
+
+// State
+let emitters = [];
+let particles = [];
+let paused = false;
+let autoSpawn = false;
+let autoTimer = 0;
+let mouse = { x: cx, y: cy, active: false };
+let frame = 0;
+let fps = 60;
+let lastFpsTime = performance.now();
+let fpsCount = 0;
+
+// Settings
+const settings = {
+  symmetry: 6,
+  frequency: 8,
+  damping: 0.15,
+  particleCount: 300,
+  mode: 'circular',
+};
+
+// Sliders
+function bindSlider(id, valId, prop, transform) {
+  const el = document.getElementById(id);
+  const valEl = document.getElementById(valId);
+  el.addEventListener('input', () => {
+    const raw = +el.value;
+    settings[prop] = transform ? transform(raw) : raw;
+    valEl.textContent = raw;
+    if (prop === 'particleCount') initParticles();
+  });
+}
+bindSlider('symmetry', 'symVal', 'symmetry');
+bindSlider('frequency', 'freqVal', 'frequency');
+bindSlider('damping', 'dampVal', 'damping', v => v / 100);
+bindSlider('particles', 'partVal', 'particleCount');
+document.getElementById('mode').addEventListener('change', e => settings.mode = e.target.value);
+
+// Emitter class
+class Emitter {
+  constructor(x, y) {
+    this.x = x; this.y = y;
+    this.phase = Math.random() * Math.PI * 2;
+    this.life = 1;
+    this.decay = 0.0003 + Math.random() * 0.0005;
+    this.baseFreq = settings.frequency * (0.8 + Math.random() * 0.4);
+  }
+  update() {
+    this.phase += 0.02;
+    this.life -= this.decay;
+  }
+  getField(px, py) {
+    const dx = px - this.x;
+    const dy = py - this.y;
+    const dist = Math.sqrt(dx * dx + dy * dy) + 0.001;
+    const angle = Math.atan2(dy, dx);
+    const freq = this.baseFreq;
+    const sym = settings.symmetry;
+    let val = 0;
+    const mode = settings.mode;
+    if (mode === 'circular') {
+      const wave = Math.sin(dist * 0.04 * freq - this.phase * 3);
+      const sector = Math.cos(angle * sym + this.phase);
+      val = wave * sector * this.life;
+    } else if (mode === 'square') {
+      const wave = Math.sin(dist * 0.04 * freq - this.phase * 3);
+      const sector = Math.sign(Math.cos(angle * sym + this.phase));
+      val = wave * sector * this.life;
+    } else if (mode === 'lissajous') {
+      const ax = Math.sin(dist * 0.04 * freq - this.phase * 2) * Math.cos(angle * sym);
+      const ay = Math.cos(dist * 0.03 * freq + this.phase) * Math.sin(angle * sym + 1);
+      val = (ax + ay) * this.life * 0.6;
+    } else if (mode === 'bessel') {
+      const arg = dist * 0.03 * freq - this.phase * 2;
+      const bessel = arg < 0 ? 1 : Math.cos(arg) / (1 + arg * arg * 0.01);
+      val = bessel * this.life * 0.7;
+    } else if (mode === 'moiré') {
+      const w1 = Math.sin(dist * 0.05 * freq - this.phase);
+      const w2 = Math.cos(dist * 0.04 * freq + this.phase * 1.3);
+      const ring = Math.sin(dist * 0.02 * sym);
+      val = w1 * w2 * ring * this.life * 0.5;
+    } else if (mode === 'interference') {
+      const w1 = Math.sin(dist * 0.04 * freq - this.phase);
+      const w2 = Math.sin((dist + 50) * 0.04 * freq - this.phase * 1.5);
+      val = (w1 + w2) * this.life * 0.4;
+    }
+    return val;
+  }
+}
+
+// Particle class
+class Particle {
+  constructor() { this.reset(); }
+  reset() {
+    this.x = Math.random() * W;
+    this.y = Math.random() * H;
+    this.vx = 0; this.vy = 0;
+    this.life = 0.5 + Math.random() * 0.5;
+    this.size = 0.5 + Math.random() * 1.5;
+    this.colorIdx = Math.floor(Math.random() * 5);
+    this.history = [];
+  }
+  update() {
+    // Sample field from all emitters
+    let fx = 0, fy = 0;
+    const sampleR = 6;
+    for (let dx = -sampleR; dx <= sampleR; dx += 3) {
+      for (let dy = -sampleR; dy <= sampleR; dy += 3) {
+        const px = this.x + dx;
+        const py = this.y + dy;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > sampleR * sampleR) continue;
+        let val = 0;
+        emitters.forEach(e => { val += e.getField(px, py); });
+        // Mouse glow
+        if (mouse.active) {
+          const mdx = px - mouse.x, mdy = py - mouse.y;
+          const md = Math.sqrt(mdx * mdx + mdy * mdy) + 0.001;
+          if (md < 200) {
+            val += Math.sin(md * 0.05 - frame * 0.05) * (1 - md / 200) * 1.5;
+          }
+        }
+        fx += -dy * val * 0.3;
+        fy += dx * val * 0.3;
+      }
+    }
+    this.vx += fx * 0.01;
+    this.vy += fy * 0.01;
+    this.vx *= 0.92;
+    this.vy *= 0.92;
+    this.x += this.vx;
+    this.y += this.vy;
+    this.life -= 0.001;
+    if (this.x < 0 || this.x > W || this.y < 0 || this.y > H || this.life <= 0) this.reset();
+  }
+  draw() {
+    const colors = pal.colors;
+    const c = colors[this.colorIdx % colors.length];
+    ctx.fillStyle = c;
+    ctx.globalAlpha = this.life * 0.7;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+}
+
+function initParticles() {
+  const count = Math.round(settings.particleCount);
+  while (particles.length < count) particles.push(new Particle());
+  while (particles.length > count) particles.pop();
+}
+initParticles();
+
+// Mouse
+canvas.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.active = true; });
+canvas.addEventListener('mouseleave', () => { mouse.active = false; });
+canvas.addEventListener('click', e => {
+  emitters.push(new Emitter(e.clientX, e.clientY));
+  if (emitters.length > 14) emitters.shift();
+});
+canvas.addEventListener('wheel', e => {
+  settings.frequency = Math.max(1, Math.min(20, settings.frequency - Math.sign(e.deltaY)));
+  document.getElementById('frequency').value = settings.frequency;
+  document.getElementById('freqVal').textContent = settings.frequency;
+});
+
+// Keys
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space') { e.preventDefault(); paused = !paused; }
+  if (e.key === 'c' || e.key === 'C') emitters = [];
+  if (e.key === 's' || e.key === 'S') savePNG();
+});
+
+// Buttons
+document.getElementById('autoBtn').addEventListener('click', function() {
+  autoSpawn = !autoSpawn;
+  this.classList.toggle('active', autoSpawn);
+});
+document.getElementById('clearBtn').addEventListener('click', () => { emitters = []; });
+document.getElementById('saveBtn').addEventListener('click', savePNG);
+
+function savePNG() {
+  const link = document.createElement('a');
+  link.download = 'phonon-forge.png';
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+}
+
+// Draw wave field (subtle background)
+function drawField() {
+  const res = 12;
+  const imgData = ctx.createImageData(W, H);
+  const data = imgData.data;
+  // Skip full pixel rendering for performance — use semi-transparent overlay instead
+  ctx.fillStyle = 'rgba(8, 8, 15, 0.12)';
+  ctx.fillRect(0, 0, W, H);
+}
+
+function drawEmitterGlow() {
+  emitters.forEach(e => {
+    if (e.life <= 0) return;
+    const alpha = e.life * 0.3;
+    const c = pal.colors[0];
+    const grad = ctx.createRadialGradient(e.x, e.y, 0, e.x, e.y, 60);
+    grad.addColorStop(0, c + Math.round(alpha * 255).toString(16).padStart(2, '0'));
+    grad.addColorStop(1, 'transparent');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, 60, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
+function animate() {
+  if (!paused) {
+    // Fade
+    ctx.fillStyle = 'rgba(8, 8, 15, 0.18)';
+    ctx.fillRect(0, 0, W, H);
+
+    // Auto spawn
+    if (autoSpawn) {
+      autoTimer++;
+      if (autoTimer > 60 && emitters.length < 6) {
+        autoTimer = 0;
+        emitters.push(new Emitter(
+          cx + (Math.random() - 0.5) * W * 0.6,
+          cy + (Math.random() - 0.5) * H * 0.6
+        ));
+      }
+    }
+
+    // Update emitters
+    emitters = emitters.filter(e => e.life > 0);
+    emitters.forEach(e => e.update());
+
+    // Draw emitter glows
+    drawEmitterGlow();
+
+    // Update & draw particles
+    particles.forEach(p => { p.update(); p.draw(); });
+
+    // Mouse glow
+    if (mouse.active) {
+      const grad = ctx.createRadialGradient(mouse.x, mouse.y, 0, mouse.x, mouse.y, 80);
+      grad.addColorStop(0, pal.colors[2] + '33');
+      grad.addColorStop(1, 'transparent');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(mouse.x, mouse.y, 80, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    frame++;
+    fpsCount++;
+  }
+
+  // FPS
+  const now = performance.now();
+  if (now - lastFpsTime >= 1000) {
+    fps = fpsCount;
+    fpsCount = 0;
+    lastFpsTime = now;
+  }
+  document.getElementById('stats').innerHTML =
+    `FPS ${fps}<br>EMITTERS ${emitters.length}<br>PARTICLES ${particles.length}<br>SYM ${settings.symmetry}`;
+
+  requestAnimationFrame(animate);
+}
+
+// Seed with initial emitters
+setTimeout(() => {
+  emitters.push(new Emitter(cx, cy));
+  emitters.push(new Emitter(cx - 150, cy + 100));
+  emitters.push(new Emitter(cx + 150, cy - 80));
+}, 100);
+
+animate();
+</script>
+</body>
+</html>
