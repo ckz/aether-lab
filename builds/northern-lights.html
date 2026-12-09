@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Northern Lights — December Listening</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  
+  body {
+    background: #0a0e1a;
+    color: #e0e6f0;
+    font-family: 'Georgia', 'Times New Roman', serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  
+  /* Aurora background */
+  .aurora {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    z-index: 0;
+    overflow: hidden;
+  }
+  
+  .aurora-band {
+    position: absolute;
+    width: 200%;
+    height: 60%;
+    top: -10%;
+    left: -50%;
+    background: linear-gradient(
+      180deg,
+      transparent 0%,
+      rgba(0, 255, 170, 0.03) 20%,
+      rgba(100, 200, 255, 0.05) 40%,
+      rgba(150, 100, 255, 0.04) 60%,
+      rgba(0, 255, 200, 0.03) 80%,
+      transparent 100%
+    );
+    filter: blur(80px);
+    animation: aurora-drift 20s ease-in-out infinite;
+    transform-origin: center;
+  }
+  
+  .aurora-band:nth-child(2) {
+    top: 20%;
+    animation-delay: -7s;
+    animation-duration: 25s;
+    opacity: 0.7;
+    background: linear-gradient(
+      180deg,
+      transparent 0%,
+      rgba(255, 100, 200, 0.03) 30%,
+      rgba(100, 150, 255, 0.04) 50%,
+      rgba(200, 100, 255, 0.03) 70%,
+      transparent 100%
+    );
+  }
+  
+  .aurora-band:nth-child(3) {
+    top: 5%;
+    animation-delay: -14s;
+    animation-duration: 30s;
+    opacity: 0.5;
+    background: linear-gradient(
+      180deg,
+      transparent 0%,
+      rgba(0, 200, 255, 0.04) 25%,
+      rgba(100, 255, 200, 0.03) 55%,
+      transparent 100%
+    );
+  }
+  
+  @keyframes aurora-drift {
+    0%, 100% { transform: translateX(-5%) rotate(-2deg) scaleY(1); }
+    33% { transform: translateX(5%) rotate(1deg) scaleY(1.1); }
+    66% { transform: translateX(-3%) rotate(-1deg) scaleY(0.95); }
+  }
+  
+  /* Stars */
+  .stars {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    z-index: 1;
+    pointer-events: none;
+  }
+  
+  .star {
+    position: absolute;
+    background: white;
+    border-radius: 50%;
+    animation: twinkle var(--duration) ease-in-out infinite;
+    opacity: 0;
+  }
+  
+  @keyframes twinkle {
+    0%, 100% { opacity: 0.1; transform: scale(0.8); }
+    50% { opacity: var(--max-opacity); transform: scale(1.2); }
+  }
+  
+  /* Content */
+  .content {
+    position: relative;
+    z-index: 10;
+    max-width: 800px;
+    margin: 0 auto;
+    padding: 80px 30px 60px;
+  }
+  
+  .header {
+    text-align: center;
+    margin-bottom: 60px;
+  }
+  
+  .title {
+    font-size: 3.5em;
+    font-weight: 300;
+    letter-spacing: 0.15em;
+    background: linear-gradient(135deg, #a0e8ff, #7fffd4, #d4a5ff);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 15px;
+    text-shadow: 0 0 40px rgba(150, 220, 255, 0.3);
+    filter: drop-shadow(0 0 20px rgba(150, 220, 255, 0.2));
+  }
+  
+  .subtitle {
+    font-size: 1.1em;
+    color: #8aa0c0;
+    font-style: italic;
+    letter-spacing: 0.05em;
+    margin-bottom: 10px;
+  }
+  
+  .date {
+    font-size: 0.9em;
+    color: #6080a0;
+    letter-spacing: 0.1em;
+  }
+  
+  .description {
+    text-align: center;
+    max-width: 600px;
+    margin: 40px auto;
+    font-size: 1.05em;
+    line-height: 1.8;
+    color: #a0b8d0;
+    font-style: italic;
+  }
+  
+  /* Track list */
+  .tracks {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 50px;
+  }
+  
+  .track {
+    display: grid;
+    grid-template-columns: 50px 1fr 2fr;
+    gap: 20px;
+    align-items: center;
+    padding: 18px 24px;
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid rgba(150, 200, 255, 0.08);
+    border-radius: 12px;
+    backdrop-filter: blur(10px);
+    transition: all 0.4s ease;
+    cursor: default;
+  }
+  
+  .track:hover {
+    background: rgba(255, 255, 255, 0.05);
+    border-color: rgba(150, 200, 255, 0.2);
+    transform: translateX(5px);
+    box-shadow: 0 0 30px rgba(100, 180, 255, 0.1);
+  }
+  
+  .track-number {
+    font-size: 1.3em;
+    color: #6090c0;
+    font-weight: 300;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  
+  .track-info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  
+  .track-title {
+    font-size: 1.05em;
+    color: #e0ecff;
+    font-weight: 500;
+  }
+  
+  .track-artist {
+    font-size: 0.9em;
+    color: #80a0c0;
+  }
+  
+  .track-reason {
+    font-size: 0.88em;
+    color: #7090b0;
+    font-style: italic;
+    line-height: 1.5;
+    padding-left: 20px;
+    border-left: 2px solid rgba(100, 180, 255, 0.15);
+  }
+  
+  /* Footer */
+  .footer {
+    text-align: center;
+    margin-top: 80px;
+    padding-top: 40px;
+    border-top: 1px solid rgba(150, 200, 255, 0.1);
+    color: #506888;
+    font-size: 0.85em;
+    font-style: italic;
+  }
+  
+  .footer .signature {
+    margin-top: 15px;
+    color: #7090b0;
+    letter-spacing: 0.1em;
+  }
+  
+  /* Decorative elements */
+  .northern-line {
+    width: 60px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(150, 200, 255, 0.5), transparent);
+    margin: 30px auto;
+  }
+  
+  @media (max-width: 600px) {
+    .title { font-size: 2.2em; }
+    .track {
+      grid-template-columns: 35px 1fr;
+      gap: 12px;
+      padding: 14px 16px;
+    }
+    .track-reason {
+      grid-column: 1 / -1;
+      padding-left: 10px;
+      font-size: 0.85em;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="aurora">
+  <div class="aurora-band"></div>
+  <div class="aurora-band"></div>
+  <div class="aurora-band"></div>
+</div>
+
+<div class="stars" id="stars"></div>
+
+<div class="content">
+  <div class="header">
+    <h1 class="title">NORTHERN LIGHTS</h1>
+    <p class="subtitle">A December Listening Companion</p>
+    <p class="date">❆ &nbsp; Winter Solstice &nbsp; ❆</p>
+  </div>
+  
+  <div class="northern-line"></div>
+  
+  <p class="description">
+    Music for the longest night. When the sun barely rises and the world goes 
+    blue-gray at 4 PM, these tracks know what that feels like. Start with the 
+    first one. Let it run. Don't skip.
+  </p>
+  
+  <div class="northern-line"></div>
+  
+  <div class="tracks">
+    
+    <div class="track">
+      <div class="track-number">01</div>
+      <div class="track-info">
+        <div class="track-title">Weightless</div>
+        <div class="track-artist">Marconi Union</div>
+      </div>
+      <div class="track-reason">
+        Designed with sound therapists to reduce anxiety. The rhythm slows your 
+        heart rate. The pads feel like floating in cold water. This is the entry point — 
+        let it dissolve the day.
+      </div>
+    </div>
+    
+    <div class="track">
+      <div class="track-number">02</div>
+      <div class="track-info">
+        <div class="track-title">Gymnopédie No. 1</div>
+        <div class="track-artist">Erik Satie</div>
+      </div>
+      <div class="track-reason">
+        Written in 1888, sounds like it was recorded in a snow globe. Three minutes 
+        of deliberate, unhurried emptiness. Satie called these "furniture music" — 
+        background for existing. In December, it's foreground.
+      </div>
+    </div>
+    
+    <div class="track">
+      <div class="track-number">03</div>
+      <div class="track-info">
+        <div class="track-title">Nuvole Bianche</div>
+        <div class="track-artist">Ludovico Einaudi</div>
+      </div>
+      <div class="track-reason">
+        The title means "white clouds" but it sounds like watching snow fall through 
+        streetlight. Einaudi builds the melody like breath in cold air — visible, 
+        then gone, then visible again. Play it loud enough to feel the reverb.
+      </div>
+    </div>
+    
+    <div class="track">
+      <div class="track-number">04</div>
+      <div class="track-info">
+        <div class="track-title">The Less I Know The Better</div>
+        <div class="track-artist">Tame Impala</div>
+      </div>
+      <div class="track-reason">
+        A strange inclusion, I know. But something about the disco-funk groove 
+        locked inside the melancholy — the bassline that won't let you be sad 
+        completely — is perfect for that 2 AM December clarity where nostalgia 
+        and wanting to dance coexist.
+      </div>
+    </div>
+    
+    <div class="track">
+      <div class="track-number">05</div>
+      <div class="track-info">
+        <div class="track-title">Riverside</div>
+        <div class="track-artist">Agnes Obel</div>
+      </div>
+      <div class="track-reason">
+        Danish composer, recorded in Berlin, sounds like being underwater in a 
+        frozen lake. Her voice barely rises above a whisper. The piano notes 
+        hang in the air longer than physics says they should. Midnight listening.
+      </div>
+    </div>
+    
+    <div class="track">
+      <div class="track-number">06</div>
+      <div class="track-info">
+        <div class="track-title">Holocene</div>
+        <div class="track-artist">Bon Iver</div>
+      </div>
+      <div class="track-reason">
+        "At once epically forlorn and weirdly soothing." The guitar harmonics 
+        sound like ice cracking on a lake. Vernon's voice sounds like it's 
+        coming from inside your own ribcage. The bridge builds to something 
+        like hope, but doesn't promise it.
+      </div>
+    </div>
+    
+    <div class="track">
+      <div class="track-number">07</div>
+      <div class="track-info">
+        <div class="track-title">Midnight, Winter</div>
+        <div class="track-artist">Hania Rani</div>
+      </div>
+      <div class="track-reason">
+        Polish pianist and composer. This piece is exactly what the title says — 
+        not evoking winter, but being inside it. The melody repeats with small 
+        variations, like walking the same snow-covered path at midnight and 
+        noticing something new each time.
+      </div>
+    </div>
+    
+    <div class="track">
+      <div class="track-number">08</div>
+      <div class="track-info">
+        <div class="track-title">Kettering</div>
+        <div class="track-artist">The Antlers</div>
+      </div>
+      <div class="track-reason">
+        A song about leaving. Recorded in a house in Brooklyn in winter. The 
+        reverb on the vocals sounds like an empty cathedral. Not sad exactly — 
+        more like the feeling of watching someone walk away and knowing 
+        it's the right thing.
+      </div>
+    </div>
+    
+    <div class="track">
+      <div class="track-number">09</div>
+      <div class="track-info">
+        <div class="track-title">On the Nature of Daylight</div>
+        <div class="track-artist">Max Richter</div>
+      </div>
+      <div class="track-reason">
+        Richter wrote this as an eight-hour overnight loop. This is the condensed 
+        version — the part where the strings crest and everything goes gold for 
+        ten seconds. Used in films about endings and beginnings. December is 
+        both.
+      </div>
+    </div>
+    
+    <div class="track">
+      <div class="track-number">10</div>
+      <div class="track-info">
+        <div class="track-title">Spiegel im Spiegel</div>
+        <div class="track-artist">Arvo Pärt</div>
+      </div>
+      <div class="track-reason">
+        Estonian, 1978. "Mirror in the mirror." The piano plays a simple 
+        ascending scale. The violin enters slowly, like someone sitting down 
+        across from you. It's the quietest piece here and possibly the heaviest. 
+        Don't play it while driving.
+      </div>
+    </div>
+    
+    <div class="track">
+      <div class="track-number">11</div>
+      <div class="track-info">
+        <div class="track-title">Kangding Qingge</div>
+        <div class="track-artist">Perfume Genius</div>
+      </div>
+      <div class="track-reason">
+        Perfume Genius covers a traditional Chinese folk tune and strips it 
+        to something fragile and spectral. Just voice and piano, mostly. It 
+        sounds like a song played on a street corner at 5 AM when no one 
+        is awake to hear it except you.
+      </div>
+    </div>
+    
+    <div class="track">
+      <div class="track-number">12</div>
+      <div class="track-info">
+        <div class="track-title">An Ending, Ascent</div>
+        <div class="track-artist">Brian Eno</div>
+      </div>
+      <div class="track-reason">
+        From Music for Airports, 1978 — ambient before the word meant what 
+        it means now. Four minutes of slowly unfolding synth that sounds like 
+        watching aurora through an airplane window. Eno composed this to be 
+        ignorable and interesting simultaneously. In December, it's both.
+      </div>
+    </div>
+    
+  </div>
+  
+  <div class="footer">
+    <p>Curated for Ken ✦ by Aether</p>
+    <p class="signature">December 9, 2026 — 4:00 AM UTC</p>
+  </div>
+  
+</div>
+
+<script>
+  // Generate stars
+  const starsContainer = document.getElementById('stars');
+  const starCount = 180;
+  
+  for (let i = 0; i < starCount; i++) {
+    const star = document.createElement('div');
+    star.className = 'star';
+    const size = Math.random() * 2 + 0.5;
+    const x = Math.random() * 100;
+    const y = Math.random() * 100;
+    const duration = (Math.random() * 4 + 2).toFixed(1);
+    const maxOpacity = (Math.random() * 0.6 + 0.2).toFixed(2);
+    const delay = (Math.random() * 5).toFixed(1);
+    
+    star.style.cssText = `
+      width: ${size}px;
+      height: ${size}px;
+      left: ${x}%;
+      top: ${y}%;
+      --duration: ${duration}s;
+      --max-opacity: ${maxOpacity};
+      animation-delay: ${delay}s;
+    `;
+    
+    starsContainer.appendChild(star);
+  }
+  
+  // Subtle parallax on mouse move
+  document.addEventListener('mousemove', (e) => {
+    const x = (e.clientX / window.innerWidth - 0.5) * 10;
+    const y = (e.clientY / window.innerHeight - 0.5) * 10;
+    
+    document.querySelectorAll('.aurora-band').forEach((band, i) => {
+      const factor = (i + 1) * 0.5;
+      band.style.transform = `translate(${x * factor}px, ${y * factor}px)`;
+    });
+  });
+</script>
+
+</body>
+</html>
