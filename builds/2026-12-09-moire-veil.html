@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Moiré Veil — Generative Interference</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #07070d;
+    overflow: hidden;
+    font-family: 'Courier New', monospace;
+    cursor: crosshair;
+  }
+  canvas { display: block; }
+  #ui {
+    position: fixed;
+    top: 20px; left: 20px;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .panel {
+    background: rgba(8, 8, 18, 0.85);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 10px;
+    padding: 14px 16px;
+    backdrop-filter: blur(12px);
+    min-width: 200px;
+  }
+  .panel h2 {
+    color: #fff;
+    font-size: 13px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+    opacity: 0.8;
+  }
+  .row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+    font-size: 11px;
+    color: #888;
+  }
+  .row label { letter-spacing: 1px; text-transform: uppercase; }
+  .row span { color: #bbb; font-variant-numeric: tabular-nums; }
+  input[type="range"] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 3px;
+    background: rgba(255,255,255,0.1);
+    border-radius: 2px;
+    outline: none;
+    margin: 4px 0 10px;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: #fff;
+    cursor: pointer;
+    box-shadow: 0 0 10px rgba(255,255,255,0.4);
+  }
+  .palette-row {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .palette-swatch {
+    width: 26px; height: 26px;
+    border-radius: 6px;
+    cursor: pointer;
+    border: 2px solid transparent;
+    transition: border-color 0.2s, transform 0.2s;
+  }
+  .palette-swatch:hover { transform: scale(1.15); }
+  .palette-swatch.active { border-color: #fff; }
+  .hint {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: rgba(255,255,255,0.3);
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    pointer-events: none;
+    transition: opacity 1.5s;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="ui">
+  <div class="panel">
+    <h2>Moiré Veil</h2>
+    <div class="row"><label>Layers</label><span id="vLayers">3</span></div>
+    <input type="range" id="layers" min="2" max="8" value="3" step="1">
+    <div class="row"><label>Density</label><span id="vDensity">80</span></div>
+    <input type="range" id="density" min="20" max="200" value="80" step="5">
+    <div class="row"><label>Speed</label><span id="vSpeed">1.0</span></div>
+    <input type="range" id="speed" min="0" max="30" value="10" step="1">
+    <div class="row"><label>Curve</label><span id="vCurve">sin</span></div>
+    <input type="range" id="curve" min="0" max="4" value="0" step="1">
+    <div class="row"><label>Palette</label></div>
+    <div class="palette-row" id="palettes"></div>
+  </div>
+</div>
+
+<div class="hint" id="hint">move mouse to distort the field</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+let W, H, DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+function resize() {
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W * DPR;
+  canvas.height = H * DPR;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+resize();
+window.addEventListener('resize', resize);
+
+// Mouse
+let mx = W / 2, my = H / 2;
+let tmx = mx, tmy = my;
+window.addEventListener('mousemove', e => { tmx = e.clientX; tmy = e.clientY; });
+window.addEventListener('touchmove', e => {
+  tmx = e.touches[0].clientX; tmy = e.touches[0].clientY;
+}, { passive: true });
+
+// Controls
+const layersEl = document.getElementById('layers');
+const densityEl = document.getElementById('density');
+const speedEl = document.getElementById('speed');
+const curveEl = document.getElementById('curve');
+const vLayers = document.getElementById('vLayers');
+const vDensity = document.getElementById('vDensity');
+const vSpeed = document.getElementById('vSpeed');
+const vCurve = document.getElementById('vCurve');
+
+const CURVE_NAMES = ['sin', 'cos', 'tan', 'sin+cos', 'harmonic'];
+
+layersEl.addEventListener('input', () => vLayers.textContent = layersEl.value);
+densityEl.addEventListener('input', () => vDensity.textContent = densityEl.value);
+speedEl.addEventListener('input', () => vSpeed.textContent = (speedEl.value / 10).toFixed(1));
+curveEl.addEventListener('input', () => vCurve.textContent = CURVE_NAMES[curveEl.value]);
+
+// Palettes
+const PALETTES = [
+  { name: 'Aurora',  colors: ['#00ffa3', '#00d4ff', '#7b2fff', '#ff2ecb', '#00ffa3'] },
+  { name: 'Lava',    colors: ['#ff2200', '#ff6600', '#ffaa00', '#ff0066', '#ff2200'] },
+  { name: 'Ocean',   colors: ['#003366', '#0066cc', '#00ccff', '#66ffff', '#003366'] },
+  { name: 'Neon',    colors: ['#ff00ff', '#00ffff', '#ffff00', '#ff0080', '#ff00ff'] },
+  { name: 'Frost',   colors: ['#e0f0ff', '#a0d0ff', '#6090cc', '#305888', '#e0f0ff'] },
+  { name: 'Toxic',   colors: ['#00ff00', '#88ff00', '#ccff00', '#00ff88', '#00ff00'] },
+  { name: 'Solar',   colors: ['#ffdd44', '#ff9922', '#ff4411', '#cc1100', '#ffdd44'] },
+  { name: 'Void',    colors: ['#220033', '#5500aa', '#8800ff', '#cc44ff', '#220033'] },
+];
+
+let activePalette = 0;
+const paletteRow = document.getElementById('palettes');
+PALETTES.forEach((p, i) => {
+  const swatch = document.createElement('div');
+  swatch.className = 'palette-swatch' + (i === 0 ? ' active' : '');
+  swatch.style.background = `linear-gradient(135deg, ${p.colors[0]}, ${p.colors[2]}, ${p.colors[1]})`;
+  swatch.title = p.name;
+  swatch.addEventListener('click', () => {
+    activePalette = i;
+    document.querySelectorAll('.palette-swatch').forEach(s => s.classList.remove('active'));
+    swatch.classList.add('active');
+  });
+  paletteRow.appendChild(swatch);
+});
+
+function getCurve(t, type) {
+  switch (parseInt(type)) {
+    case 0: return Math.sin(t);
+    case 1: return Math.cos(t);
+    case 2: return Math.sin(t) * Math.cos(t * 0.5);
+    case 3: return Math.sin(t) + Math.cos(t * 1.3);
+    case 4: return Math.sin(t * 2.1) * 0.5 + Math.sin(t * 0.7) * 0.5;
+    default: return Math.sin(t);
+  }
+}
+
+function getPaletteColor(t, colors) {
+  const len = colors.length - 1;
+  const idx = ((t % 1) + 1) % 1 * len;
+  const i = Math.floor(idx);
+  const f = idx - i;
+  const c1 = hexToRgb(colors[Math.min(i, len)]);
+  const c2 = hexToRgb(colors[Math.min(i + 1, len)]);
+  return `rgb(${lerp(c1.r,c2.r,f)},${lerp(c1.g,c2.g,f)},${lerp(c1.b,c2.b,f)})`;
+}
+
+function hexToRgb(h) {
+  const r = parseInt(h.slice(1,3), 16);
+  const g = parseInt(h.slice(3,5), 16);
+  const b = parseInt(h.slice(5,7), 16);
+  return { r, g, b };
+}
+
+function lerp(a, b, t) { return a + (b - a) * t; }
+
+// Fade hint
+setTimeout(() => { document.getElementById('hint').style.opacity = '0'; }, 5000);
+
+// Main render loop
+let time = 0;
+let lastFrame = performance.now();
+
+function render(now) {
+  const dt = Math.min((now - lastFrame) / 1000, 0.05);
+  lastFrame = now;
+
+  const speed = speedEl.value / 10;
+  time += dt * speed;
+
+  // Smooth mouse
+  mx += (tmx - mx) * 0.04;
+  my += (tmy - my) * 0.04;
+
+  const nLayers = parseInt(layersEl.value);
+  const density = parseInt(densityEl.value);
+  const curveType = curveEl.value;
+  const colors = PALETTES[activePalette].colors;
+
+  // Semi-transparent background for trail effect
+  ctx.fillStyle = 'rgba(7, 7, 13, 0.12)';
+  ctx.fillRect(0, 0, W, H);
+
+  const cx = W / 2;
+  const cy = H / 2;
+
+  // Mouse influence normalized
+  const mfx = (mx / W - 0.5) * 2;  // -1 to 1
+  const mfy = (my / H - 0.5) * 2;
+
+  for (let l = 0; l < nLayers; l++) {
+    const layerPhase = (l / nLayers) * Math.PI * 2;
+    const layerT = time * 0.4 + layerPhase;
+    const baseRadius = Math.min(W, H) * 0.35;
+    const n = density + l * 8;
+
+    ctx.lineWidth = 0.6;
+
+    for (let i = 0; i < n; i++) {
+      const t = (i / n) * Math.PI * 2 * 6; // 3 full oscillations
+      const curveVal = getCurve(t + layerT, curveType);
+
+      // Base radius with curve modulation
+      const r = baseRadius * (0.2 + 0.8 * ((curveVal + 1) / 2));
+
+      // Mouse distortion — radial push/pull
+      const angle = t * 0.3 + layerPhase;
+      const dx = Math.cos(angle) * r;
+      const dy = Math.sin(angle) * r * 0.7;
+      const distToMouse = Math.sqrt(
+        Math.pow((cx + dx - mx) / W, 2) +
+        Math.pow((cy + dy - my) / H, 2)
+      );
+      const mouseInfluence = Math.exp(-distToMouse * 3) * 0.4;
+      const pushR = r * (1 + mouseInfluence);
+
+      const x = cx + Math.cos(angle + mouseInfluence * mfx * 2) * pushR;
+      const y = cy + Math.sin(angle + mouseInfluence * mfy * 2) * pushR * 0.65;
+
+      // Color based on position and layer
+      const colorT = (i / n + time * 0.05 + l / nLayers) % 1;
+      ctx.strokeStyle = getPaletteColor(colorT, colors);
+      ctx.globalAlpha = 0.35 + mouseInfluence * 0.5;
+
+      // Small arc segment
+      const nextR = baseRadius * (0.2 + 0.8 * ((getCurve(t + 0.05 + layerT, curveType) + 1) / 2));
+      const nAngle = (t + 0.05) * 0.3 + layerPhase;
+      const nx = cx + Math.cos(nAngle) * nextR;
+      const ny = cy + Math.sin(nAngle) * nextR * 0.7;
+
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(nx, ny);
+      ctx.stroke();
+    }
+  }
+
+  ctx.globalAlpha = 1;
+
+  // Center glow
+  const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, baseRadius * 0.3);
+  const gc = hexToRgb(colors[Math.floor(time * 2) % colors.length]);
+  glow.addColorStop(0, `rgba(${gc.r},${gc.g},${gc.b},0.04)`);
+  glow.addColorStop(1, 'transparent');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+
+  requestAnimationFrame(render);
+}
+
+// Initial fill
+ctx.fillStyle = '#07070d';
+ctx.fillRect(0, 0, W, H);
+requestAnimationFrame(render);
+</script>
+</body>
+</html>
