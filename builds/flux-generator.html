@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aether Flux — Generative Geometry</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a0f;
+    color: #e0e0e0;
+    font-family: 'Courier New', monospace;
+    overflow: hidden;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  #canvas-container {
+    flex: 1;
+    position: relative;
+    cursor: crosshair;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  #controls {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    background: rgba(10, 10, 15, 0.85);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(100, 200, 255, 0.2);
+    border-radius: 8px;
+    padding: 15px;
+    font-size: 12px;
+    z-index: 10;
+    min-width: 220px;
+  }
+  #controls h3 {
+    color: #64c8ff;
+    margin-bottom: 10px;
+    font-size: 14px;
+    letter-spacing: 2px;
+  }
+  .control-row {
+    margin: 8px 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .control-row label {
+    color: #aaa;
+    flex: 1;
+  }
+  .control-row input[type="range"] {
+    width: 100px;
+    accent-color: #64c8ff;
+  }
+  .control-row select {
+    background: #1a1a2e;
+    color: #e0e0e0;
+    border: 1px solid #333;
+    border-radius: 4px;
+    padding: 4px;
+    font-family: inherit;
+  }
+  #info {
+    position: absolute;
+    bottom: 20px;
+    right: 20px;
+    background: rgba(10, 10, 15, 0.85);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(100, 200, 255, 0.2);
+    border-radius: 8px;
+    padding: 12px 15px;
+    font-size: 11px;
+    color: #888;
+    z-index: 10;
+  }
+  #info span { color: #64c8ff; }
+  button {
+    background: #1a1a2e;
+    color: #64c8ff;
+    border: 1px solid #64c8ff;
+    border-radius: 4px;
+    padding: 6px 12px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 11px;
+    margin-top: 8px;
+    width: 100%;
+    transition: all 0.2s;
+  }
+  button:hover {
+    background: #64c8ff;
+    color: #0a0a0f;
+  }
+</style>
+</head>
+<body>
+  <div id="canvas-container">
+    <canvas id="canvas"></canvas>
+    <div id="controls">
+      <h3>⚛ FLUX CONTROLS</h3>
+      <div class="control-row">
+        <label>Complexity</label>
+        <input type="range" id="complexity" min="3" max="24" value="8">
+      </div>
+      <div class="control-row">
+        <label>Speed</label>
+        <input type="range" id="speed" min="1" max="100" value="30">
+      </div>
+      <div class="control-row">
+        <label>Trail</label>
+        <input type="range" id="trail" min="1" max="50" value="20">
+      </div>
+      <div class="control-row">
+        <label>Mode</label>
+        <select id="mode">
+          <option value="spiral">Spiral</option>
+          <option value="bloom">Bloom</option>
+          <option value="wave">Wave</option>
+          <option value="cosmic">Cosmic</option>
+        </select>
+      </div>
+      <button id="reset">⟳ RESET</button>
+      <button id="save">↓ SAVE PNG</button>
+    </div>
+    <div id="info">
+      Particles: <span id="particle-count">0</span><br>
+      FPS: <span id="fps">0</span>
+    </div>
+  </div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+let width, height, centerX, centerY;
+let particles = [];
+let time = 0;
+let mouseX = 0, mouseY = 0;
+let frameCount = 0;
+let lastFpsUpdate = Date.now();
+let currentFps = 0;
+
+const settings = {
+  complexity: 8,
+  speed: 30,
+  trail: 20,
+  mode: 'spiral'
+};
+
+function resize() {
+  width = canvas.width = window.innerWidth;
+  height = canvas.height = window.innerHeight;
+  centerX = width / 2;
+  centerY = height / 2;
+}
+
+class Particle {
+  constructor(index, total) {
+    this.index = index;
+    this.total = total;
+    this.angle = (index / total) * Math.PI * 2;
+    this.radius = 100 + Math.random() * 200;
+    this.baseRadius = this.radius;
+    this.speed = 0.5 + Math.random() * 0.5;
+    this.size = 1 + Math.random() * 2;
+    this.hue = (index / total) * 360;
+    this.brightness = 50 + Math.random() * 30;
+    this.phase = Math.random() * Math.PI * 2;
+    this.amplitude = 50 + Math.random() * 150;
+    this.frequency = 1 + Math.random() * 3;
+    this.life = 1;
+    this.decay = 0.0005 + Math.random() * 0.001;
+  }
+
+  update(t) {
+    const speedFactor = settings.speed / 50;
+    this.angle += this.speed * 0.01 * speedFactor;
+    this.life -= this.decay * speedFactor;
+
+    if (this.life <= 0) {
+      this.life = 1;
+      this.angle = Math.random() * Math.PI * 2;
+      this.baseRadius = 100 + Math.random() * 200;
+      this.hue = (this.hue + 30) % 360;
+    }
+
+    const mode = settings.mode;
+    const mouseInfluence = 100;
+    const dx = mouseX - centerX;
+    const dy = mouseY - centerY;
+    const mouseDist = Math.sqrt(dx * dx + dy * dy);
+    const mouseForce = Math.max(0, 1 - mouseDist / 500) * mouseInfluence;
+
+    if (mode === 'spiral') {
+      this.radius = this.baseRadius + Math.sin(t * this.frequency + this.phase) * this.amplitude + mouseForce;
+    } else if (mode === 'bloom') {
+      const bloomFactor = Math.sin(t * 0.5 + this.index * 0.1) * 0.5 + 0.5;
+      this.radius = this.baseRadius * bloomFactor + mouseForce * 0.5;
+      this.brightness = 50 + bloomFactor * 40;
+    } else if (mode === 'wave') {
+      const wave = Math.sin(this.angle * 3 + t) * this.amplitude;
+      this.radius = this.baseRadius + wave + mouseForce;
+    } else if (mode === 'cosmic') {
+      const cosmic = Math.sin(t * 0.3 + this.index * 0.05) * Math.cos(t * 0.2 + this.phase);
+      this.radius = this.baseRadius + cosmic * this.amplitude * 2 + mouseForce;
+    }
+  }
+
+  draw(ctx, t) {
+    const x = centerX + Math.cos(this.angle) * this.radius;
+    const y = centerY + Math.sin(this.angle) * this.radius;
+    const alpha = this.life * 0.8;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = `hsl(${this.hue}, 80%, ${this.brightness}%)`;
+    ctx.shadowBlur = 15;
+    ctx.shadowColor = `hsl(${this.hue}, 80%, 50%)`;
+    ctx.beginPath();
+    ctx.arc(x, y, this.size, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Draw connections to nearby particles
+    particles.forEach(p => {
+      if (p === this) return;
+      const px = centerX + Math.cos(p.angle) * p.radius;
+      const py = centerY + Math.sin(p.angle) * p.radius;
+      const dist = Math.sqrt((x - px) ** 2 + (y - py) ** 2);
+      if (dist < 100) {
+        const lineAlpha = (1 - dist / 100) * alpha * 0.3;
+        ctx.globalAlpha = lineAlpha;
+        ctx.strokeStyle = `hsl(${this.hue}, 60%, 60%)`;
+        ctx.lineWidth = 0.5;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(px, py);
+        ctx.stroke();
+      }
+    });
+
+    ctx.restore();
+  }
+}
+
+function initParticles() {
+  particles = [];
+  for (let i = 0; i < settings.complexity * 20; i++) {
+    particles.push(new Particle(i, settings.complexity * 20));
+  }
+  document.getElementById('particle-count').textContent = particles.length;
+}
+
+function drawBackground() {
+  const trailAlpha = settings.trail / 200;
+  ctx.fillStyle = `rgba(10, 10, 15, ${1 - trailAlpha})`;
+  ctx.fillRect(0, 0, width, height);
+}
+
+function drawCenterCore(t) {
+  const coreSize = 20 + Math.sin(t) * 5;
+  const gradient = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, coreSize * 3);
+  gradient.addColorStop(0, 'rgba(100, 200, 255, 0.8)');
+  gradient.addColorStop(0.5, 'rgba(100, 200, 255, 0.2)');
+  gradient.addColorStop(1, 'rgba(100, 200, 255, 0)');
+  ctx.fillStyle = gradient;
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, coreSize * 3, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function animate() {
+  time += 0.01;
+  drawBackground();
+  drawCenterCore(time);
+
+  particles.forEach(p => {
+    p.update(time);
+    p.draw(ctx, time);
+  });
+
+  frameCount++;
+  const now = Date.now();
+  if (now - lastFpsUpdate > 1000) {
+    currentFps = frameCount;
+    frameCount = 0;
+    lastFpsUpdate = now;
+    document.getElementById('fps').textContent = currentFps;
+  }
+
+  requestAnimationFrame(animate);
+}
+
+// Event listeners
+window.addEventListener('resize', () => {
+  resize();
+  initParticles();
+});
+
+canvas.addEventListener('mousemove', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  mouseX = e.clientX - rect.left;
+  mouseY = e.clientY - rect.top;
+});
+
+canvas.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  mouseX = e.touches[0].clientX - rect.left;
+  mouseY = e.touches[0].clientY - rect.top;
+});
+
+document.getElementById('complexity').addEventListener('input', (e) => {
+  settings.complexity = parseInt(e.target.value);
+  initParticles();
+});
+
+document.getElementById('speed').addEventListener('input', (e) => {
+  settings.speed = parseInt(e.target.value);
+});
+
+document.getElementById('trail').addEventListener('input', (e) => {
+  settings.trail = parseInt(e.target.value);
+});
+
+document.getElementById('mode').addEventListener('change', (e) => {
+  settings.mode = e.target.value;
+});
+
+document.getElementById('reset').addEventListener('click', () => {
+  ctx.fillStyle = '#0a0a0f';
+  ctx.fillRect(0, 0, width, height);
+  initParticles();
+});
+
+document.getElementById('save').addEventListener('click', () => {
+  const link = document.createElement('a');
+  link.download = `flux-${Date.now()}.png`;
+  link.href = canvas.toDataURL();
+  link.click();
+});
+
+// Initialize
+resize();
+initParticles();
+animate();
+</script>
+</body>
+</html>
