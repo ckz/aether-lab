@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Phosphor Veil — Generative Light Tapestry</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #030308;
+    overflow: hidden;
+    font-family: 'Courier New', monospace;
+    cursor: crosshair;
+    color: #a0e8c0;
+  }
+  canvas { display: block; }
+  #ui {
+    position: fixed;
+    top: 20px;
+    left: 20px;
+    z-index: 10;
+    pointer-events: none;
+  }
+  #title {
+    font-size: 14px;
+    letter-spacing: 4px;
+    color: #6fe8b0;
+    text-transform: uppercase;
+    opacity: 0.8;
+    text-shadow: 0 0 10px #4fe8a0, 0 0 20px #2fd890;
+  }
+  #subtitle {
+    font-size: 10px;
+    color: #3ab880;
+    letter-spacing: 2px;
+    margin-top: 6px;
+    opacity: 0.7;
+  }
+  #info {
+    position: fixed;
+    bottom: 20px;
+    left: 20px;
+    font-size: 10px;
+    color: #2a8870;
+    letter-spacing: 2px;
+    z-index: 10;
+    pointer-events: none;
+    opacity: 0.7;
+  }
+  #stats {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    font-size: 10px;
+    color: #2a8870;
+    letter-spacing: 2px;
+    z-index: 10;
+    pointer-events: none;
+    text-align: right;
+    opacity: 0.7;
+  }
+</style>
+</head>
+<body>
+<div id="ui">
+  <div id="title">Phosphor Veil</div>
+  <div id="subtitle">generative light tapestry</div>
+</div>
+<div id="stats">
+  <div id="filament-count">filaments: 0</div>
+  <div id="particle-count">particles: 0</div>
+  <div id="fps-counter">fps: 60</div>
+</div>
+<div id="info">move mouse · click to burst · hold to weave</div>
+
+<script>
+const canvas = document.getElementById('canvas') || document.createElement('canvas');
+document.body.appendChild(canvas);
+const ctx = canvas.getContext('2d');
+
+let W = canvas.width = window.innerWidth;
+let H = canvas.height = window.innerHeight;
+
+const mouse = { x: W / 2, y: H / 2, px: W / 2, py: H / 2, down: false, active: false };
+let frameCount = 0;
+let lastTime = performance.now();
+let fps = 60;
+
+const FILAMENT_COUNT = 60;
+const particles = [];
+const filaments = [];
+
+// Color palettes — phosphorescent bioluminescence
+const palettes = [
+  ['#4fe8a0', '#2fd890', '#1ac880', '#6fffc0', '#a0ffe0', '#40d0a0'],
+  ['#4fb8ff', '#2fa0f0', '#1a88e0', '#6fd0ff', '#a0e8ff', '#40a0d0'],
+  ['#ff4f9f', '#f02f8f', '#e01a7f', '#ff6fbf', '#ffa0e0', '#d040a0'],
+  ['#ffcc4f', '#f0b02f', '#e0a01a', '#ffdf6f', '#ffe0a0', '#d0a040'],
+  ['#c04fff', '#a02ff0', '#801ae0', '#d06fff', '#e0a0ff', '#a040d0'],
+];
+
+function hexToRgb(hex) {
+  const m = hex.replace('#', '');
+  return {
+    r: parseInt(m.substring(0, 2), 16),
+    g: parseInt(m.substring(2, 4), 16),
+    b: parseInt(m.substring(4, 6), 16)
+  };
+}
+
+// Filament class — long flowing tendrils of light
+class Filament {
+  constructor() {
+    this.reset();
+  }
+  
+  reset() {
+    this.x = Math.random() * W;
+    this.y = Math.random() * H;
+    this.vx = (Math.random() - 0.5) * 0.3;
+    this.vy = (Math.random() - 0.5) * 0.3;
+    this.length = 30 + Math.random() * 120;
+    this.segments = [];
+    this.maxSegments = Math.floor(this.length);
+    this.palette = palettes[Math.floor(Math.random() * palettes.length)];
+    this.color = this.palette[0];
+    this.rgb = hexToRgb(this.color);
+    this.width = 0.5 + Math.random() * 2.5;
+    this.life = 0;
+    this.maxLife = 400 + Math.random() * 600;
+    this.phase = Math.random() * Math.PI * 2;
+    this.speed = 0.3 + Math.random() * 0.7;
+    this.wanderStrength = 0.02 + Math.random() * 0.06;
+    this.glowSize = 4 + Math.random() * 12;
+    this.noiseOffsetX = Math.random() * 1000;
+    this.noiseOffsetY = Math.random() * 1000;
+  }
+  
+  update() {
+    this.life++;
+    this.phase += 0.01;
+    
+    // Simple noise-like wandering
+    const nx = Math.sin(this.x * 0.003 + this.noiseOffsetX + this.life * 0.008) * this.wanderStrength;
+    const ny = Math.cos(this.y * 0.003 + this.noiseOffsetY + this.life * 0.008) * this.wanderStrength;
+    
+    this.vx += nx;
+    this.vy += ny;
+    
+    // Mouse interaction
+    if (mouse.active) {
+      const dx = mouse.x - this.x;
+      const dy = mouse.y - this.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < 200) {
+        const force = (200 - dist) / 200;
+        if (mouse.down) {
+          this.vx += dx / dist * force * 0.8;
+          this.vy += dy / dist * force * 0.8;
+        } else {
+          this.vx -= dx / dist * force * 0.3;
+          this.vy -= dy / dist * force * 0.3;
+        }
+      }
+    }
+    
+    // Damping
+    this.vx *= 0.98;
+    this.vy *= 0.98;
+    
+    // Speed limit
+    const speed = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
+    if (speed > 2) {
+      this.vx = (this.vx / speed) * 2;
+      this.vy = (this.vy / speed) * 2;
+    }
+    
+    this.x += this.vx;
+    this.y += this.vy;
+    
+    // Wrap around edges with padding
+    const pad = 50;
+    if (this.x < -pad) this.x = W + pad;
+    if (this.x > W + pad) this.x = -pad;
+    if (this.y < -pad) this.y = H + pad;
+    if (this.y > H + pad) this.y = -pad;
+    
+    // Update trail
+    this.segments.unshift({ x: this.x, y: this.y });
+    if (this.segments.length > this.maxSegments) {
+      this.segments.pop();
+    }
+    
+    // Reset if life over
+    if (this.life > this.maxLife) {
+      this.reset();
+    }
+    
+    // Color cycling
+    const colorIndex = Math.floor((this.life / this.maxLife) * this.palette.length) % this.palette.length;
+    this.color = this.palette[colorIndex];
+    this.rgb = hexToRgb(this.color);
+  }
+  
+  draw(ctx) {
+    if (this.segments.length < 2) return;
+    
+    const lifeRatio = this.life / this.maxLife;
+    const fadeIn = Math.min(this.life / 60, 1);
+    const fadeOut = Math.max(1 - Math.max((lifeRatio - 0.8) / 0.2, 0), 0);
+    const alpha = fadeIn * fadeOut * 0.6;
+    
+    // Draw glow
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    
+    for (let i = 0; i < this.segments.length - 1; i++) {
+      const t = i / this.segments.length;
+      const seg = this.segments[i];
+      const next = this.segments[i + 1];
+      
+      const segAlpha = alpha * (1 - t) * (1 - Math.abs(t - 0.5) * 2);
+      const segWidth = this.width * (1 - t * 0.5);
+      
+      const gradient = ctx.createRadialGradient(seg.x, seg.y, 0, seg.x, seg.y, this.glowSize * (1 - t * 0.5));
+      gradient.addColorStop(0, `rgba(${this.rgb.r}, ${this.rgb.g}, ${this.rgb.b}, ${segAlpha * 0.8})`);
+      gradient.addColorStop(0.4, `rgba(${this.rgb.r}, ${this.rgb.g}, ${this.rgb.b}, ${segAlpha * 0.4})`);
+      gradient.addColorStop(1, `rgba(${this.rgb.r}, ${this.rgb.g}, ${this.rgb.b}, 0)`);
+      
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.arc(seg.x, seg.y, this.glowSize * (1 - t * 0.5), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    
+    // Draw main line
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = `rgba(${this.rgb.r}, ${this.rgb.g}, ${this.rgb.b}, ${alpha})`;
+    ctx.lineWidth = this.width;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(this.segments[0].x, this.segments[0].y);
+    for (let i = 1; i < this.segments.length; i++) {
+      ctx.lineTo(this.segments[i].x, this.segments[i].y);
+    }
+    ctx.stroke();
+    
+    // Bright core
+    ctx.strokeStyle = `rgba(255, 255, 255, ${alpha * 0.3})`;
+    ctx.lineWidth = this.width * 0.3;
+    ctx.beginPath();
+    ctx.moveTo(this.segments[0].x, this.segments[0].y);
+    for (let i = 1; i < this.segments.length; i++) {
+      ctx.lineTo(this.segments[i].x, this.segments[i].y);
+    }
+    ctx.stroke();
+    
+    ctx.restore();
+  }
+}
+
+// Particle class — floating motes
+class Particle {
+  constructor(x, y, color) {
+    this.x = x || Math.random() * W;
+    this.y = y || Math.random() * H;
+    this.vx = (Math.random() - 0.5) * 0.5;
+    this.vy = (Math.random() - 0.5) * 0.5;
+    this.life = 0;
+    this.maxLife = 100 + Math.random() * 200;
+    this.color = color || palettes[Math.floor(Math.random() * palettes.length)][0];
+    this.rgb = hexToRgb(this.color);
+    this.size = 1 + Math.random() * 2;
+    this.twinkleSpeed = 0.05 + Math.random() * 0.1;
+    this.twinklePhase = Math.random() * Math.PI * 2;
+  }
+  
+  update() {
+    this.life++;
+    this.twinklePhase += this.twinkleSpeed;
+    
+    this.x += this.vx;
+    this.y += this.vy;
+    
+    this.vx += (Math.random() - 0.5) * 0.02;
+    this.vy += (Math.random() - 0.5) * 0.02 - 0.005; // slight upward drift
+    
+    if (this.x < 0) this.x = W;
+    if (this.x > W) this.x = 0;
+    if (this.y < 0) this.y = H;
+    if (this.y > H) this.y = 0;
+  }
+  
+  draw(ctx) {
+    const fadeIn = Math.min(this.life / 20, 1);
+    const fadeOut = Math.max(1 - Math.max((this.life / this.maxLife - 0.7) / 0.3, 0), 0);
+    const twinkle = 0.5 + 0.5 * Math.sin(this.twinklePhase);
+    const alpha = fadeIn * fadeOut * twinkle * 0.7;
+    
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    
+    const gradient = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.size * 4);
+    gradient.addColorStop(0, `rgba(${this.rgb.r}, ${this.rgb.g}, ${this.rgb.b}, ${alpha})`);
+    gradient.addColorStop(0.5, `rgba(${this.rgb.r}, ${this.rgb.g}, ${this.rgb.b}, ${alpha * 0.3})`);
+    gradient.addColorStop(1, `rgba(${this.rgb.r}, ${this.rgb.g}, ${this.rgb.b}, 0)`);
+    
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size * 4, 0, Math.PI * 2);
+    ctx.fill();
+    
+    ctx.restore();
+  }
+  
+  isDead() {
+    return this.life > this.maxLife;
+  }
+}
+
+// Initialize
+for (let i = 0; i < FILAMENT_COUNT; i++) {
+  filaments.push(new Filament());
+}
+
+for (let i = 0; i < 80; i++) {
+  particles.push(new Particle());
+}
+
+// Mouse burst effect
+function burst(x, y) {
+  const palette = palettes[Math.floor(Math.random() * palettes.length)];
+  for (let i = 0; i < 25; i++) {
+    const color = palette[Math.floor(Math.random() * palette.length)];
+    const p = new Particle(x, y, color);
+    p.vx = (Math.random() - 0.5) * 3;
+    p.vy = (Math.random() - 0.5) * 3;
+    p.size = 1 + Math.random() * 3;
+    p.maxLife = 50 + Math.random() * 100;
+    particles.push(p);
+  }
+}
+
+// Event listeners
+window.addEventListener('mousemove', (e) => {
+  mouse.px = mouse.x;
+  mouse.py = mouse.y;
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+  mouse.active = true;
+  
+  // Spawn particles on movement
+  if (frameCount % 2 === 0) {
+    const palette = palettes[Math.floor(Math.random() * palettes.length)];
+    const color = palette[Math.floor(Math.random() * palette.length)];
+    const p = new Particle(mouse.x, mouse.y, color);
+    p.vx = (Math.random() - 0.5) * 1;
+    p.vy = (Math.random() - 0.5) * 1;
+    p.maxLife = 80 + Math.random() * 120;
+    particles.push(p);
+  }
+});
+
+window.addEventListener('mousedown', (e) => {
+  mouse.down = true;
+  burst(e.clientX, e.clientY);
+});
+
+window.addEventListener('mouseup', () => {
+  mouse.down = false;
+});
+
+window.addEventListener('touchstart', (e) => {
+  mouse.active = true;
+  mouse.down = true;
+  mouse.x = e.touches[0].clientX;
+  mouse.y = e.touches[0].clientY;
+  burst(mouse.x, mouse.y);
+});
+
+window.addEventListener('touchmove', (e) => {
+  mouse.x = e.touches[0].clientX;
+  mouse.y = e.touches[0].clientY;
+  
+  if (frameCount % 2 === 0) {
+    const palette = palettes[Math.floor(Math.random() * palettes.length)];
+    const color = palette[Math.floor(Math.random() * palette.length)];
+    const p = new Particle(mouse.x, mouse.y, color);
+    p.vx = (Math.random() - 0.5) * 1;
+    p.vy = (Math.random() - 0.5) * 1;
+    p.maxLife = 80 + Math.random() * 120;
+    particles.push(p);
+  }
+});
+
+window.addEventListener('touchend', () => {
+  mouse.down = false;
+  mouse.active = false;
+});
+
+window.addEventListener('resize', () => {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+});
+
+// Animation loop
+function animate() {
+  // FPS tracking
+  frameCount++;
+  const now = performance.now();
+  if (frameCount % 30 === 0) {
+    fps = Math.round(30000 / (now - lastTime));
+    lastTime = now;
+  }
+  
+  // Fade effect — trails persist
+  ctx.fillStyle = 'rgba(3, 3, 8, 0.08)';
+  ctx.fillRect(0, 0, W, H);
+  
+  // Update and draw filaments
+  ctx.save();
+  filaments.forEach(f => {
+    f.update();
+    f.draw(ctx);
+  });
+  ctx.restore();
+  
+  // Update and draw particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    particles[i].update();
+    particles[i].draw(ctx);
+    if (particles[i].isDead()) {
+      particles.splice(i, 1);
+    }
+  }
+  
+  // Maintain particle count
+  while (particles.length < 60) {
+    particles.push(new Particle());
+  }
+  
+  // Periodic spontaneous bursts
+  if (frameCount % 180 === 0) {
+    const x = Math.random() * W;
+    const y = Math.random() * H;
+    burst(x, y);
+  }
+  
+  // Update stats
+  if (frameCount % 10 === 0) {
+    document.getElementById('filament-count').textContent = `filaments: ${filaments.length}`;
+    document.getElementById('particle-count').textContent = `particles: ${particles.length}`;
+    document.getElementById('fps-counter').textContent = `fps: ${fps}`;
+  }
+  
+  requestAnimationFrame(animate);
+}
+
+animate();
+</script>
+</body>
+</html>
