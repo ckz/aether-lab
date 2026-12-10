@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Infinite Typewriter — Aether Lab</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #06060c;
+    overflow: hidden;
+    font-family: 'Courier New', monospace;
+    cursor: crosshair;
+  }
+  canvas {
+    display: block;
+    position: fixed;
+    top: 0; left: 0;
+  }
+  #ui {
+    position: fixed;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+    text-align: center;
+    pointer-events: none;
+    transition: opacity 0.8s;
+  }
+  #title {
+    color: rgba(255,255,255,0.7);
+    font-size: 13px;
+    letter-spacing: 8px;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  #subtitle {
+    color: rgba(255,255,255,0.25);
+    font-size: 10px;
+    letter-spacing: 3px;
+  }
+  #stats {
+    position: fixed;
+    bottom: 20px;
+    right: 24px;
+    z-index: 10;
+    color: rgba(255,255,255,0.15);
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-align: right;
+    pointer-events: none;
+  }
+  #hint {
+    position: fixed;
+    bottom: 20px;
+    left: 24px;
+    z-index: 10;
+    color: rgba(255,255,255,0.12);
+    font-size: 10px;
+    letter-spacing: 2px;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+  <div id="ui">
+    <div id="title">The Infinite Typewriter</div>
+    <div id="subtitle">Every letter paints the void</div>
+  </div>
+  <div id="stats">
+    <div id="charCount">0 characters</div>
+    <div id="particleCount">0 particles</div>
+  </div>
+  <div id="hint">TYPE ANYTHING · CLICK FOR BURSTS · SCROLL FOR MODE</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let W, H, DPR;
+
+function resize() {
+  DPR = window.devicePixelRatio || 1;
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W * DPR;
+  canvas.height = H * DPR;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+resize();
+window.addEventListener('resize', resize);
+
+// --- Palettes ---
+const PALETTES = [
+  'aurora', 'ember', 'ocean', 'void', 'bloom', 'ghost'
+];
+let paletteIndex = 0;
+
+const PALETTE_MAP = {
+  aurora: ['#00ff88', '#00ddff', '#8855ff', '#ff55cc', '#ffff55'],
+  ember:  ['#ff4400', '#ff8800', '#ffcc00', '#ff2200', '#ffaa66'],
+  ocean:  ['#0033ff', '#0066ff', '#00ccff', '#0066aa', '#88ffff'],
+  void:   ['#ffffff', '#aaaaff', '#6655ff', '#ff55ff', '#ffffff'],
+  bloom:  ['#ff66aa', '#ff99cc', '#ffccdd', '#ff3388', '#cc0066'],
+  ghost:  ['#88ffcc', '#aaffee', '#ccffee', '#66ddaa', '#44bb88'],
+};
+
+function getColor(char) {
+  const pal = PALETTE_MAP[PALETTES[paletteIndex]];
+  let hash = 0;
+  for (let i = 0; i < char.length; i++) hash = char.charCodeAt(i) + ((hash << 5) - hash);
+  return pal[Math.abs(hash) % pal.length];
+}
+
+// --- Particle system ---
+let particles = [];
+const MAX_PARTICLES = 3000;
+let charTotal = 0;
+
+class Particle {
+  constructor(x, y, color, opts = {}) {
+    this.x = x;
+    this.y = y;
+    this.color = color;
+    this.life = opts.life || (120 + Math.random() * 180);
+    this.maxLife = this.life;
+    this.size = opts.size || (1.5 + Math.random() * 3);
+    this.vx = opts.vx || (Math.random() - 0.5) * 3;
+    this.vy = opts.vy || (Math.random() - 0.5) * 3;
+    this.gravity = opts.gravity || 0;
+    this.friction = opts.friction || 0.99;
+    this.shape = opts.shape || 'circle'; // circle, ring, cross, burst, orbit
+    this.angle = opts.angle || Math.random() * Math.PI * 2;
+    this.angularVel = opts.angularVel || (Math.random() - 0.5) * 0.1;
+    this.orbitRadius = opts.orbitRadius || 0;
+    this.trail = [];
+    this.maxTrail = opts.maxTrail || (3 + Math.random() * 6);
+  }
+
+  update() {
+    this.trail.push({ x: this.x, y: this.y });
+    if (this.trail.length > this.maxTrail) this.trail.shift();
+
+    this.vx *= this.friction;
+    this.vy *= this.friction;
+    this.vy += this.gravity;
+    this.x += this.vx;
+    this.y += this.vy;
+    this.angle += this.angularVel;
+    this.life--;
+    return this.life > 0;
+  }
+
+  draw(ctx) {
+    const alpha = Math.max(0, this.life / this.maxLife);
+    const fadeAlpha = alpha < 0.3 ? alpha / 0.3 : 1;
+
+    // Trail
+    if (this.trail.length > 1) {
+      ctx.beginPath();
+      ctx.moveTo(this.trail[0].x, this.trail[0].y);
+      for (let i = 1; i < this.trail.length; i++) {
+        ctx.lineTo(this.trail[i].x, this.trail[i].y);
+      }
+      ctx.strokeStyle = this.color + Math.round(fadeAlpha * 60).toString(16).padStart(2,'0');
+      ctx.lineWidth = this.size * 0.5 * alpha;
+      ctx.stroke();
+    }
+
+    ctx.save();
+    ctx.globalAlpha = fadeAlpha * 0.9;
+    ctx.fillStyle = this.color;
+    ctx.shadowColor = this.color;
+    ctx.shadowBlur = this.size * 4 * alpha;
+    ctx.translate(this.x, this.y);
+
+    const s = this.size * (0.5 + alpha * 0.5);
+    switch (this.shape) {
+      case 'circle':
+        ctx.beginPath();
+        ctx.arc(0, 0, s, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      case 'ring':
+        ctx.beginPath();
+        ctx.arc(0, 0, s * 1.5, 0, Math.PI * 2);
+        ctx.lineWidth = 1.5 * alpha;
+        ctx.strokeStyle = this.color;
+        ctx.stroke();
+        break;
+      case 'cross':
+        ctx.rotate(this.angle);
+        ctx.fillRect(-s * 1.5, -s * 0.3, s * 3, s * 0.6);
+        ctx.fillRect(-s * 0.3, -s * 1.5, s * 0.6, s * 3);
+        break;
+      case 'burst':
+        ctx.rotate(this.angle);
+        for (let i = 0; i < 4; i++) {
+          ctx.rotate(Math.PI / 2);
+          ctx.fillRect(0, -s * 0.25, s * 2, s * 0.5);
+        }
+        break;
+      case 'orbit':
+        ctx.rotate(this.angle);
+        ctx.beginPath();
+        ctx.arc(this.orbitRadius * Math.cos(0), this.orbitRadius * Math.sin(0), s * 0.7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(-this.orbitRadius * Math.cos(0), -this.orbitRadius * Math.sin(0), s * 0.4, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      case 'diamond':
+        ctx.rotate(this.angle);
+        ctx.beginPath();
+        ctx.moveTo(0, -s * 1.5);
+        ctx.lineTo(s, 0);
+        ctx.lineTo(0, s * 1.5);
+        ctx.lineTo(-s, 0);
+        ctx.closePath();
+        ctx.fill();
+        break;
+      case 'star':
+        ctx.rotate(this.angle);
+        ctx.beginPath();
+        for (let i = 0; i < 5; i++) {
+          const a = (i * 4 * Math.PI) / 5 - Math.PI / 2;
+          const r = i % 2 === 0 ? s * 1.5 : s * 0.6;
+          ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.closePath();
+        ctx.fill();
+        break;
+    }
+
+    ctx.restore();
+  }
+}
+
+// --- Shape assignments per character ---
+function charToShape(ch) {
+  const code = ch.charCodeAt(0);
+  const shapes = ['circle', 'ring', 'cross', 'burst', 'orbit', 'diamond', 'star', 'circle', 'burst', 'ring', 'diamond', 'cross'];
+  return shapes[code % shapes.length];
+}
+
+function emitForChar(ch, x, y, count) {
+  const color = getColor(ch);
+  const shape = charToShape(ch);
+
+  for (let i = 0; i < count; i++) {
+    if (particles.length >= MAX_PARTICLES) {
+      // Replace oldest
+      particles.shift();
+    }
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 0.5 + Math.random() * 3;
+    particles.push(new Particle(x, y, color, {
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - (Math.random() * 1.5),
+      shape: shape,
+      size: 1 + Math.random() * 3.5,
+      life: 100 + Math.random() * 200,
+      gravity: 0.005 + Math.random() * 0.02,
+      friction: 0.985 + Math.random() * 0.014,
+      maxTrail: 2 + Math.random() * 8,
+      orbitRadius: 3 + Math.random() * 10,
+      angularVel: (Math.random() - 0.5) * 0.15,
+    }));
+  }
+}
+
+function emitBurst(x, y) {
+  const pal = PALETTE_MAP[PALETTES[paletteIndex]];
+  for (let i = 0; i < 60; i++) {
+    if (particles.length >= MAX_PARTICLES) particles.shift();
+    const color = pal[Math.floor(Math.random() * pal.length)];
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 2 + Math.random() * 8;
+    const shapes = ['circle', 'star', 'burst', 'diamond', 'ring'];
+    particles.push(new Particle(x, y, color, {
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      shape: shapes[Math.floor(Math.random() * shapes.length)],
+      size: 1.5 + Math.random() * 5,
+      life: 60 + Math.random() * 120,
+      gravity: 0.02 + Math.random() * 0.05,
+      friction: 0.97 + Math.random() * 0.025,
+      maxTrail: 5 + Math.random() * 10,
+      angularVel: (Math.random() - 0.5) * 0.3,
+    }));
+  }
+}
+
+// --- Input ---
+let mouseX = W / 2, mouseY = H / 2;
+
+window.addEventListener('mousemove', e => {
+  mouseX = e.clientX;
+  mouseY = e.clientY;
+  // subtle ambient particles follow mouse
+  if (Math.random() < 0.15) {
+    const pal = PALETTE_MAP[PALETTES[paletteIndex]];
+    const color = pal[Math.floor(Math.random() * pal.length)];
+    particles.push(new Particle(mouseX, mouseY, color, {
+      vx: (Math.random() - 0.5) * 1,
+      vy: (Math.random() - 0.5) * 1,
+      shape: 'circle',
+      size: 0.8 + Math.random() * 1.5,
+      life: 40 + Math.random() * 60,
+      friction: 0.96,
+      maxTrail: 0,
+    }));
+  }
+});
+
+window.addEventListener('click', e => {
+  emitBurst(e.clientX, e.clientY);
+});
+
+window.addEventListener('keydown', e => {
+  if (e.key === ' ') {
+    emitBurst(mouseX, mouseY);
+    return;
+  }
+  if (e.key === 'Tab' || e.key === 'Control' || e.key === 'Shift' || e.key === 'Alt') return;
+
+  charTotal++;
+  document.getElementById('charCount').textContent = charTotal + ' characters';
+
+  // Emit around current mouse position with some drift
+  const baseX = mouseX + (Math.random() - 0.5) * 40;
+  const baseY = mouseY + (Math.random() - 0.5) * 30;
+  emitForChar(e.key, baseX, baseY, 8 + Math.floor(Math.random() * 12));
+
+  // Fade UI hint
+  const hint = document.getElementById('hint');
+  if (hint.style.opacity !== '0') {
+    hint.style.transition = 'opacity 2s';
+    hint.style.opacity = '0';
+  }
+});
+
+window.addEventListener('wheel', e => {
+  paletteIndex = (paletteIndex + (e.deltaY > 0 ? 1 : -1) + PALETTES.length) % PALETTES.length;
+});
+
+// --- Background trails ---
+let bgTrails = [];
+let bgAngle = 0;
+
+function drawBackground() {
+  // Slow fade for trailing effect
+  ctx.fillStyle = 'rgba(6, 6, 12, 0.06)';
+  ctx.fillRect(0, 0, W, H);
+
+  // Very subtle gradient field in background
+  bgAngle += 0.003;
+  const cx = W / 2 + Math.cos(bgAngle) * W * 0.2;
+  const cy = H / 2 + Math.sin(bgAngle * 0.7) * H * 0.2;
+  const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, W * 0.5);
+  const pal = PALETTE_MAP[PALETTES[paletteIndex]];
+  grad.addColorStop(0, pal[0] + '06');
+  grad.addColorStop(0.5, pal[1] + '03');
+  grad.addColorStop(1, 'transparent');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+}
+
+// --- Main loop ---
+function animate() {
+  drawBackground();
+
+  particles = particles.filter(p => {
+    const alive = p.update();
+    if (alive) p.draw(ctx);
+    return alive;
+  });
+
+  document.getElementById('particleCount').textContent = particles.length + ' particles';
+
+  requestAnimationFrame(animate);
+}
+
+// Init with a welcome burst
+setTimeout(() => {
+  emitBurst(W / 2, H / 2);
+}, 300);
+
+animate();
+</script>
+</body>
+</html>
