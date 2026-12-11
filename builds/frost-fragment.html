@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Frost Fragment</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0e14;
+    font-family: 'Courier New', monospace;
+    color: #ccc;
+    overflow: hidden;
+    height: 100vh;
+    cursor: crosshair;
+  }
+  canvas {
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+  .ui {
+    position: fixed;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+    display: flex;
+    gap: 10px;
+    background: rgba(10, 14, 20, 0.7);
+    padding: 10px 16px;
+    border-radius: 30px;
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255,255,255,0.06);
+  }
+  .palette-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.15);
+    cursor: pointer;
+    transition: transform 0.2s, border-color 0.2s;
+    position: relative;
+  }
+  .palette-btn:hover { transform: scale(1.15); }
+  .palette-btn.active { border-color: #fff; transform: scale(1.2); }
+  .palette-btn::after {
+    content: attr(data-label);
+    position: absolute;
+    bottom: -22px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 9px;
+    color: #777;
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity 0.2s;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  .palette-btn:hover::after { opacity: 1; }
+  .info {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+    color: #555;
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    text-align: center;
+  }
+  .stats {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    z-index: 10;
+    color: #444;
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-align: right;
+    line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="ui" id="palettes"></div>
+<div class="stats" id="stats"></div>
+<div class="info">Click to seed frost · Hold for continuous growth · Space to clear</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H;
+
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  drawBackground();
+}
+window.addEventListener('resize', resize);
+
+const PALETTES = {
+  'Winter Morning': {
+    bg: '#0d1117',
+    primary: '#b8d4e3',
+    secondary: '#7eb8da',
+    tertiary: '#e8f4f8',
+    accent: '#ffffff',
+    glow: 'rgba(184, 212, 227, 0.03)'
+  },
+  'Arctic Night': {
+    bg: '#05080f',
+    primary: '#4fc3f7',
+    secondary: '#29b6f6',
+    tertiary: '#b3e5fc',
+    accent: '#e1f5fe',
+    glow: 'rgba(79, 195, 247, 0.04)'
+  },
+  'Greenhouse': {
+    bg: '#0f1a14',
+    primary: '#81c784',
+    secondary: '#66bb6a',
+    tertiary: '#c8e6c9',
+    accent: '#e8f5e9',
+    glow: 'rgba(129, 199, 132, 0.03)'
+  },
+  'Alien Exosphere': {
+    bg: '#0a0812',
+    primary: '#ce93d8',
+    secondary: '#ba68c8',
+    tertiary: '#f3e5f5',
+    accent: '#ffffff',
+    glow: 'rgba(206, 147, 216, 0.04)'
+  },
+  'Volcanic Glass': {
+    bg: '#120a08',
+    primary: '#ffab91',
+    secondary: '#ff8a65',
+    tertiary: '#fbe9e7',
+    accent: '#ffffff',
+    glow: 'rgba(255, 171, 145, 0.03)'
+  }
+};
+
+let currentPalette = 'Winter Morning';
+let crystals = [];
+let particles = [];
+let growing = false;
+let mouseX = 0, mouseY = 0;
+let frameCount = 0;
+
+class Crystal {
+  constructor(x, y, angle, depth = 0, parentWidth = 8) {
+    this.x = x;
+    this.y = y;
+    this.angle = angle;
+    this.depth = depth;
+    this.width = parentWidth * (0.55 + Math.random() * 0.25);
+    this.length = 0;
+    this.maxLength = 30 + Math.random() * 80 + (5 - depth) * 15;
+    this.speed = 0.3 + Math.random() * 0.5;
+    this.growing = true;
+    this.children = [];
+    this.hasSpawned = false;
+    this.branches = depth === 0 ? 3 : Math.random() < 0.35 ? 2 : 1;
+    this.opacity = 0.7 + Math.random() * 0.3;
+    this.segments = [];
+    this.iceImperfection = Math.random() * 0.3;
+    this.wobble = Math.random() * Math.PI * 2;
+    this.wobbleSpeed = 0.01 + Math.random() * 0.02;
+  }
+
+  update() {
+    if (!this.growing) return;
+    this.wobble += this.wobbleSpeed;
+    this.length += this.speed;
+    
+    const currentX = this.x + Math.cos(this.angle) * this.length;
+    const currentY = this.y + Math.sin(this.angle) * this.length;
+    
+    if (this.length > 3) {
+      this.segments.push({
+        x: currentX,
+        y: currentY,
+        age: 0
+      });
+    }
+    
+    if (this.length >= this.maxLength) {
+      this.growing = false;
+      this.spawnChildren();
+    }
+  }
+
+  spawnChildren() {
+    if (this.hasSpawned || this.depth > 4) return;
+    this.hasSpawned = true;
+    
+    const tipX = this.x + Math.cos(this.angle) * this.maxLength;
+    const tipY = this.y + Math.sin(this.angle) * this.maxLength;
+    
+    for (let i = 0; i < this.branches; i++) {
+      const angleOffset = (Math.random() - 0.5) * 1.2;
+      const newAngle = this.angle + angleOffset + (Math.random() < 0.5 ? -0.3 : 0.3);
+      this.children.push(new Crystal(tipX, tipY, newAngle, this.depth + 1, this.width));
+    }
+  }
+
+  draw(ctx, palette) {
+    if (this.segments.length === 0) return;
+    
+    ctx.beginPath();
+    ctx.moveTo(this.x, this.y);
+    
+    for (let i = 0; i < this.segments.length; i++) {
+      const seg = this.segments[i];
+      const wobbleX = Math.sin(this.wobble + i * 0.1) * this.iceImperfection;
+      const wobbleY = Math.cos(this.wobble + i * 0.1) * this.iceImperfection;
+      ctx.lineTo(seg.x + wobbleX, seg.y + wobbleY);
+    }
+    
+    const tipX = this.x + Math.cos(this.angle) * this.length;
+    const tipY = this.y + Math.sin(this.angle) * this.length;
+    ctx.lineTo(tipX, tipY);
+    
+    const alpha = this.opacity * Math.min(1, this.length / 20);
+    ctx.strokeStyle = palette.primary + Math.round(alpha * 255).toString(16).padStart(2, '0');
+    ctx.lineWidth = this.width;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+    
+    // Secondary glow
+    ctx.strokeStyle = palette.tertiary + Math.round(alpha * 80).toString(16).padStart(2, '0');
+    ctx.lineWidth = this.width * 2.5;
+    ctx.stroke();
+    
+    for (const child of this.children) child.draw(ctx, palette);
+  }
+}
+
+class Particle {
+  constructor(x, y, palette) {
+    this.x = x;
+    this.y = y;
+    this.vx = (Math.random() - 0.5) * 0.3;
+    this.vy = (Math.random() - 0.5) * 0.3;
+    this.life = 1;
+    this.decay = 0.003 + Math.random() * 0.005;
+    this.size = 0.5 + Math.random() * 1.5;
+    this.palette = palette;
+  }
+
+  update() {
+    this.x += this.vx;
+    this.y += this.vy;
+    this.life -= this.decay;
+  }
+
+  draw(ctx) {
+    if (this.life <= 0) return;
+    const p = PALETTES[this.palette];
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+    ctx.fillStyle = p.tertiary + Math.round(this.life * 120).toString(16).padStart(2, '0');
+    ctx.fill();
+  }
+}
+
+function drawBackground() {
+  const p = PALETTES[currentPalette];
+  ctx.fillStyle = p.bg;
+  ctx.fillRect(0, 0, W, H);
+  
+  // Subtle vignette
+  const grad = ctx.createRadialGradient(W/2, H/2, 0, W/2, H/2, Math.max(W, H) * 0.7);
+  grad.addColorStop(0, 'transparent');
+  grad.addColorStop(1, 'rgba(0,0,0,0.4)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+}
+
+function seedCrystal(x, y) {
+  const count = 1 + Math.floor(Math.random() * 2);
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const crystal = new Crystal(x, y, angle, 0, 6 + Math.random() * 4);
+    crystals.push(crystal);
+  }
+  
+  // Spawn particles
+  for (let i = 0; i < 15; i++) {
+    particles.push(new Particle(x, y, currentPalette));
+  }
+}
+
+function animate() {
+  frameCount++;
+  drawBackground();
+  
+  // Update and draw crystals
+  let totalNodes = 0;
+  for (const crystal of crystals) {
+    crystal.update();
+    crystal.draw(ctx, PALETTES[currentPalette]);
+    totalNodes += countNodes(crystal);
+  }
+  
+  // Update and draw particles
+  particles = particles.filter(p => p.life > 0);
+  for (const particle of particles) {
+    particle.update();
+    particle.draw(ctx);
+  }
+  
+  // Continuous growth at mouse position
+  if (growing && frameCount % 3 === 0) {
+    seedCrystal(mouseX, mouseY);
+  }
+  
+  // Update stats
+  document.getElementById('stats').textContent = 
+    `CRYSTALS: ${crystals.length}\nNODES: ${totalNodes}\nPARTICLES: ${particles.length}`;
+  
+  requestAnimationFrame(animate);
+}
+
+function countNodes(crystal) {
+  let count = 1;
+  for (const child of crystal.children) {
+    count += countNodes(child);
+  }
+  return count;
+}
+
+// Event listeners
+canvas.addEventListener('mousedown', (e) => {
+  seedCrystal(e.clientX, e.clientY);
+});
+
+canvas.addEventListener('mousemove', (e) => {
+  mouseX = e.clientX;
+  mouseY = e.clientY;
+});
+
+canvas.addEventListener('mousedown', () => { growing = true; });
+canvas.addEventListener('mouseup', () => { growing = false; });
+canvas.addEventListener('mouseleave', () => { growing = false; });
+
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    crystals = [];
+    particles = [];
+    drawBackground();
+  }
+});
+
+// Touch support
+canvas.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  const touch = e.touches[0];
+  seedCrystal(touch.clientX, touch.clientY);
+  mouseX = touch.clientX;
+  mouseY = touch.clientY;
+  growing = true;
+});
+
+canvas.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  const touch = e.touches[0];
+  mouseX = touch.clientX;
+  mouseY = touch.clientY;
+  if (frameCount % 3 === 0) seedCrystal(mouseX, mouseY);
+});
+
+canvas.addEventListener('touchend', () => { growing = false; });
+
+// Build palette UI
+const paletteContainer = document.getElementById('palettes');
+Object.keys(PALETTES).forEach((name, index) => {
+  const btn = document.createElement('button');
+  btn.className = 'palette-btn' + (index === 0 ? ' active' : '');
+  btn.dataset.label = name;
+  btn.style.background = `linear-gradient(135deg, ${PALETTES[name].primary}, ${PALETTES[name].secondary})`;
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.palette-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentPalette = name;
+  });
+  paletteContainer.appendChild(btn);
+});
+
+// Initialize
+resize();
+animate();
+</script>
+</body>
+</html>
