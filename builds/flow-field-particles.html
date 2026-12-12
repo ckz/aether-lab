@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Flow Field — Generative Art by Aether</title>
+<title>Flow Field — Generative Art</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
@@ -13,88 +13,50 @@
     color: #888;
   }
   canvas { display: block; }
-  #controls {
-    position: fixed;
-    top: 16px;
-    left: 16px;
-    z-index: 10;
-    background: rgba(10, 10, 20, 0.85);
-    border: 1px solid rgba(255,255,255,0.08);
-    border-radius: 10px;
-    padding: 14px 18px;
-    font-size: 12px;
-    backdrop-filter: blur(8px);
-    user-select: none;
-  }
-  #controls h2 {
-    font-size: 13px;
-    color: #c8a0ff;
-    margin-bottom: 10px;
-    letter-spacing: 1px;
-    font-weight: normal;
-  }
-  #controls label {
-    display: block;
-    margin: 6px 0 2px;
-    color: #999;
-    font-size: 11px;
-  }
-  #controls input[type="range"] {
-    width: 140px;
-    accent-color: #c8a0ff;
-  }
-  #controls button {
-    margin-top: 10px;
-    background: rgba(200,160,255,0.12);
-    border: 1px solid rgba(200,160,255,0.3);
-    color: #c8a0ff;
-    padding: 5px 12px;
-    border-radius: 5px;
-    cursor: pointer;
-    font-size: 11px;
-    font-family: inherit;
-    transition: all 0.2s;
-  }
-  #controls button:hover {
-    background: rgba(200,160,255,0.25);
-  }
   #info {
     position: fixed;
-    bottom: 16px;
-    right: 16px;
-    font-size: 11px;
-    color: rgba(255,255,255,0.3);
-    text-align: right;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 12px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
     pointer-events: none;
+    opacity: 0.5;
+    text-align: center;
+  }
+  #title {
+    position: fixed;
+    top: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 11px;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    pointer-events: none;
+    opacity: 0.35;
+  }
+  #stats {
+    position: fixed;
+    top: 24px;
+    right: 24px;
+    font-size: 10px;
+    letter-spacing: 1px;
+    opacity: 0.3;
+    text-align: right;
   }
 </style>
 </head>
 <body>
-
-<div id="controls">
-  <h2>◆ FLOW FIELD</h2>
-  <label>Particles</label>
-  <input type="range" id="particleCount" min="200" max="3000" value="1200">
-  <label>Speed</label>
-  <input type="range" id="speed" min="1" max="80" value="25">
-  <label>Noise Scale</label>
-  <input type="range" id="noiseScale" min="10" max="300" value="100">
-  <label>Trail Fade</label>
-  <input type="range" id="trailFade" min="1" max="30" value="5">
-  <button onclick="resetField()">↻ New Seed</button>
-  <button onclick="downloadArt()">↓ Save PNG</button>
-</div>
-
-<div id="info">
-  <div id="fps">60 fps</div>
-  <div id="stats">1200 particles</div>
-</div>
-
-<canvas id="canvas"></canvas>
+<div id="title">Flow Field · Generative Art</div>
+<div id="stats"></div>
+<canvas id="c"></canvas>
+<div id="info">move mouse to disturb the field · click to burst · press R to regenerate</div>
 
 <script>
-const canvas = document.getElementById('canvas');
+const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
+const stats = document.getElementById('stats');
 
 let W, H;
 function resize() {
@@ -102,149 +64,139 @@ function resize() {
   H = canvas.height = window.innerHeight;
 }
 resize();
-window.addEventListener('resize', () => { resize(); resetField(); });
+window.addEventListener('resize', resize);
 
-// Simplex-like noise (hash-based)
-function hash(x, y, seed) {
-  let h = (x * 374761393 + y * 668265263 + seed * 1274126177) | 0;
-  h = ((h ^ (h >> 13)) * 1274126177) | 0;
-  return (h ^ (h >> 16)) / 4294967296 + 0.5;
+// Simplex-like noise using sin permutations
+function noise(x, y, t) {
+  return (
+    Math.sin(x * 0.008 + t * 0.15) * Math.cos(y * 0.006 - t * 0.1) +
+    Math.sin((x + y) * 0.005 + t * 0.08) * 0.5 +
+    Math.cos(x * 0.012 - y * 0.01 + t * 0.12) * 0.3
+  );
 }
 
-function smoothNoise(x, y, seed) {
-  const ix = Math.floor(x), iy = Math.floor(y);
-  const fx = x - ix, fy = y - iy;
-  const sx = fx * fx * (3 - 2 * fx);
-  const sy = fy * fy * (3 - 2 * fy);
-  const n00 = hash(ix, iy, seed);
-  const n10 = hash(ix+1, iy, seed);
-  const n01 = hash(ix, iy+1, seed);
-  const n11 = hash(ix+1, iy+1, seed);
-  return (n00*(1-sx) + n10*sx) * (1-sy) + (n01*(1-sx) + n11*sx) * sy;
-}
-
-function fbm(x, y, seed) {
-  let val = 0, amp = 0.5, freq = 1;
-  for (let i = 0; i < 4; i++) {
-    val += amp * smoothNoise(x * freq, y * freq, seed + i * 100);
-    amp *= 0.5;
-    freq *= 2;
-  }
-  return val;
-}
-
+const PARTICLE_COUNT = 2000;
 let particles = [];
-let seed = Math.floor(Math.random() * 100000);
+let mouse = { x: -9999, y: -9999, active: false };
+let time = 0;
 let hueBase = Math.random() * 360;
-let mouseX = -1000, mouseY = -1000;
-let frameCount = 0, lastTime = performance.now(), fpsVal = 60;
+let flowScale = 0.004 + Math.random() * 0.006;
+let speedMult = 1.0 + Math.random() * 1.5;
 
-function getFlowAngle(x, y) {
-  const scale = document.getElementById('noiseScale').value / 10000;
-  const val = fbm(x * scale, y * scale, seed);
-  return val * Math.PI * 4;
-}
-
-function createParticles() {
-  const count = parseInt(document.getElementById('particleCount').value);
-  particles = [];
-  for (let i = 0; i < count; i++) {
-    particles.push({
-      x: Math.random() * W,
-      y: Math.random() * H,
-      life: Math.random() * 200,
-      maxLife: 150 + Math.random() * 250,
-      hueOff: Math.random() * 60 - 30
-    });
+class Particle {
+  constructor() { this.reset(true); }
+  reset(initial = false) {
+    this.x = Math.random() * W;
+    this.y = Math.random() * H;
+    this.age = initial ? Math.random() * 300 : 0;
+    this.maxAge = 200 + Math.random() * 400;
+    this.hueOff = Math.random() * 60 - 30;
+    this.size = 0.5 + Math.random() * 1.5;
   }
-  document.getElementById('stats').textContent = count + ' particles';
+  update() {
+    const angle = noise(this.x, this.y, time) * Math.PI * 4;
+    let fx = Math.cos(angle) * speedMult;
+    let fy = Math.sin(angle) * speedMult;
+
+    // Mouse disturbance
+    if (mouse.active) {
+      const dx = this.x - mouse.x;
+      const dy = this.y - mouse.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const radius = 180;
+      if (dist < radius) {
+        const force = (1 - dist / radius) * 4;
+        fx += (dx / dist) * force;
+        fy += (dy / dist) * force;
+      }
+    }
+
+    this.x += fx;
+    this.y += fy;
+    this.age++;
+
+    if (this.x < -10 || this.x > W + 10 || this.y < -10 || this.y > H + 10 || this.age > this.maxAge) {
+      this.reset();
+    }
+  }
+  draw() {
+    const life = 1 - this.age / this.maxAge;
+    const alpha = life * 0.6;
+    const hue = (hueBase + this.hueOff + this.x * 0.02) % 360;
+    const lightness = 45 + life * 25;
+    ctx.fillStyle = `hsla(${hue}, 70%, ${lightness}%, ${alpha})`;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size * life, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
-function resetField() {
-  seed = Math.floor(Math.random() * 100000);
+function init() {
+  particles = [];
+  for (let i = 0; i < PARTICLE_COUNT; i++) {
+    particles.push(new Particle());
+  }
   hueBase = Math.random() * 360;
+  flowScale = 0.004 + Math.random() * 0.006;
+  speedMult = 1.0 + Math.random() * 1.5;
+  // Fade in from black
   ctx.fillStyle = '#0a0a0f';
   ctx.fillRect(0, 0, W, H);
-  createParticles();
 }
 
-function downloadArt() {
-  const link = document.createElement('a');
-  link.download = `flowfield-${seed}-${Date.now()}.png`;
-  link.href = canvas.toDataURL();
-  link.click();
-}
+init();
 
-window.addEventListener('mousemove', e => {
-  mouseX = e.clientX; mouseY = e.clientY;
-});
-window.addEventListener('mouseleave', () => {
-  mouseX = -1000; mouseY = -1000;
-});
-
-function animate() {
-  const now = performance.now();
-  frameCount++;
-  if (now - lastTime >= 1000) {
-    fpsVal = frameCount;
-    frameCount = 0;
-    lastTime = now;
-    document.getElementById('fps').textContent = fpsVal + ' fps';
-  }
-
-  const fadeAlpha = document.getElementById('trailFade').value / 100;
-  ctx.fillStyle = `rgba(10, 10, 18, ${fadeAlpha})`;
+// Trail effect
+function drawTrails() {
+  ctx.fillStyle = 'rgba(10, 10, 15, 0.04)';
   ctx.fillRect(0, 0, W, H);
-
-  const speed = document.getElementById('speed').value / 500;
-  const count = particles.length;
-
-  for (let i = 0; i < count; i++) {
-    const p = particles[i];
-    let angle = getFlowAngle(p.x, p.y);
-
-    // Mouse repulsion
-    const dx = p.x - mouseX, dy = p.y - mouseY;
-    const dist = Math.sqrt(dx*dx + dy*dy);
-    if (dist < 150) {
-      angle += (1 - dist/150) * Math.PI * 2;
-    }
-
-    const vx = Math.cos(angle) * speed;
-    const vy = Math.sin(angle) * speed;
-    p.x += vx;
-    p.y += vy;
-    p.life++;
-
-    const lifeRatio = p.life / p.maxLife;
-    const alpha = lifeRatio < 0.1 ? lifeRatio * 10 :
-                  lifeRatio > 0.8 ? (1 - lifeRatio) * 5 : 1;
-    const hue = (hueBase + p.hueOff + lifeRatio * 40) % 360;
-    const lightness = 45 + lifeRatio * 25;
-    const lineW = 0.5 + lifeRatio * 1.2;
-
-    ctx.beginPath();
-    ctx.moveTo(p.x, p.y);
-    ctx.lineTo(p.x - vx * 2, p.y - vy * 2);
-    ctx.strokeStyle = `hsla(${hue}, 80%, ${lightness}%, ${alpha * 0.7})`;
-    ctx.lineWidth = lineW;
-    ctx.stroke();
-
-    if (p.life > p.maxLife || p.x < -20 || p.x > W+20 || p.y < -20 || p.y > H+20) {
-      p.x = Math.random() * W;
-      p.y = Math.random() * H;
-      p.life = 0;
-      p.maxLife = 150 + Math.random() * 250;
-    }
-  }
-
-  requestAnimationFrame(animate);
 }
 
-createParticles();
-resetField();
-animate();
-</script>
+// Burst on click
+canvas.addEventListener('mousedown', (e) => {
+  for (let i = 0; i < 200; i++) {
+    const p = particles[i] || new Particle();
+    p.x = e.clientX + (Math.random() - 0.5) * 40;
+    p.y = e.clientY + (Math.random() - 0.5) * 40;
+    p.age = 0;
+    p.maxAge = 80 + Math.random() * 200;
+    if (!particles[i]) particles.push(p);
+  }
+});
 
+canvas.addEventListener('mousemove', (e) => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+  mouse.active = true;
+});
+canvas.addEventListener('mouseleave', () => { mouse.active = false; });
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'r' || e.key === 'R') {
+    init();
+  }
+});
+
+// Touch support
+canvas.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  mouse.x = e.touches[0].clientX;
+  mouse.y = e.touches[0].clientY;
+  mouse.active = true;
+}, { passive: false });
+canvas.addEventListener('touchend', () => { mouse.active = false; });
+
+function loop() {
+  drawTrails();
+  for (const p of particles) {
+    p.update();
+    p.draw();
+  }
+  time += 0.01;
+  stats.textContent = `particles: ${particles.length} · hue: ${Math.round(hueBase)}°`;
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
 </body>
 </html>
