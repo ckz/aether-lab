@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sumi Ink Drop — Floating Ink</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    background: #0e0d0b;
+    overflow: hidden;
+    height: 100%;
+    font-family: 'Georgia', serif;
+    cursor: crosshair;
+  }
+  canvas { display: block; }
+  .ui {
+    position: fixed;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 8px;
+    z-index: 10;
+    background: rgba(14,13,11,0.7);
+    padding: 8px 14px;
+    border-radius: 40px;
+    border: 1px solid rgba(255,255,255,0.08);
+    backdrop-filter: blur(6px);
+  }
+  .btn {
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.12);
+    color: #aaa;
+    padding: 6px 14px;
+    border-radius: 20px;
+    cursor: pointer;
+    font-size: 12px;
+    font-family: inherit;
+    letter-spacing: 1px;
+    transition: all 0.2s;
+  }
+  .btn:hover { background: rgba(255,255,255,0.12); color: #fff; }
+  .btn.active { background: rgba(255,255,255,0.18); color: #fff; border-color: rgba(255,255,255,0.3); }
+  .hint {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: rgba(255,255,255,0.25);
+    font-size: 11px;
+    letter-spacing: 2px;
+    pointer-events: none;
+    transition: opacity 1.5s;
+  }
+  .palette-name {
+    position: fixed;
+    top: 20px;
+    right: 24px;
+    color: rgba(255,255,255,0.2);
+    font-size: 11px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+  <div class="ui">
+    <button class="btn active" data-palette="sumi">墨 Sumi</button>
+    <button class="btn" data-palette="autumn">紅秋</button>
+    <button class="btn" data-palette="deep">深海</button>
+    <button class="btn" data-palette="neon">霓彩</button>
+    <button class="btn" onclick="clearCanvas()">清 Clear</button>
+  </div>
+  <div class="palette-name" id="paletteName">墨</div>
+  <div class="hint" id="hint">CLICK / DRAG TO DROP INK</div>
+  <canvas id="c"></canvas>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H;
+function resize() {
+  W = canvas.width = innerWidth;
+  H = canvas.height = innerHeight;
+  drawBackground();
+}
+addEventListener('resize', resize);
+
+// Palettes — each has 3 ink colors + background tint
+const palettes = {
+  sumi: {
+    name: '墨',
+    bg: '#0e0d0b',
+    inks: ['#1a1a1a', '#2d2b28', '#0f0f0f'],
+    highlight: '#3a3630',
+    diffusion: 0.985,
+    spread: 1.3
+  },
+  autumn: {
+    name: '紅秋',
+    bg: '#110d0a',
+    inks: ['#8b2500', '#b8860b', '#4a1a0a'],
+    highlight: '#c45c2c',
+    diffusion: 0.982,
+    spread: 1.5
+  },
+  deep: {
+    name: '深海',
+    bg: '#060d14',
+    inks: ['#0a3d5c', '#0f6b7a', '#051a2e'],
+    highlight: '#1a8aaa',
+    diffusion: 0.988,
+    spread: 1.1
+  },
+  neon: {
+    name: '霓彩',
+    bg: '#0a0810',
+    inks: ['#ff00aa', '#00ffcc', '#aa00ff'],
+    highlight: '#ff66dd',
+    diffusion: 0.975,
+    spread: 1.7
+  }
+};
+
+let currentPalette = 'sumi';
+let palette = palettes[currentPalette];
+let drops = [];
+let ripples = [];
+let time = 0;
+
+// Noise (simple value noise)
+function hash(x, y) {
+  let h = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+  return h - Math.floor(h);
+}
+function smoothNoise(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const fx = x - ix, fy = y - iy;
+  const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+  const a = hash(ix, iy), b = hash(ix+1, iy);
+  const c = hash(ix, iy+1), d = hash(ix+1, iy+1);
+  return a + (b-a)*sx + (c-a)*sy + (a-b-c+d)*sx*sy;
+}
+function fbm(x, y, oct=4) {
+  let v=0, a=0.5, f=1;
+  for (let i=0;i<oct;i++) { v+=a*smoothNoise(x*f,y*f); f*=2; a*=0.5; }
+  return v;
+}
+
+function drawBackground() {
+  // subtle paper texture via noise
+  const img = ctx.createImageData(W, H);
+  const d = img.data;
+  for (let i=0;i<d.length;i+=4) {
+    const x = (i/4) % W, y = Math.floor((i/4)/W);
+    const n = fbm(x*0.004, y*0.004, 3);
+    const base = hexToRgb(palette.bg);
+    const v = 8 + n * 12;
+    d[i]   = Math.max(0, base.r - v);
+    d[i+1] = Math.max(0, base.g - v);
+    d[i+2] = Math.max(0, base.b - v);
+    d[i+3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function hexToRgb(h) {
+  const r = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(h);
+  return r ? {r:parseInt(r[1],16), g:parseInt(r[2],16), b:parseInt(r[3],16)} : {r:0,g:0,b:0};
+}
+
+// Ink drop class
+class InkDrop {
+  constructor(x, y) {
+    this.x = x; this.y = y;
+    this.ox = x; this.oy = y;
+    this.radius = 8 + Math.random() * 18;
+    this.maxRadius = this.radius * (8 + Math.random() * 16);
+    this.color = palette.inks[Math.floor(Math.random() * palette.inks.length)];
+    this.rgb = hexToRgb(this.color);
+    this.alpha = 0.55 + Math.random() * 0.35;
+    this.life = 1;
+    this.growSpeed = 0.3 + Math.random() * 0.7;
+    this.driftX = (Math.random() - 0.5) * 0.15;
+    this.driftY = (Math.random() - 0.5) * 0.15 - 0.05; // slight rise
+    this.wobbleAmp = Math.random() * 0.8;
+    this.wobbleFreq = 0.008 + Math.random() * 0.015;
+    this.phase = Math.random() * Math.PI * 2;
+    this.ringCount = Math.floor(2 + Math.random() * 4);
+    this.t = 0;
+  }
+  update() {
+    this.t++;
+    this.ox += this.driftX;
+    this.oy += this.driftY;
+    this.driftX += (Math.random()-0.5) * 0.01;
+    this.driftY += (Math.random()-0.5) * 0.01 - 0.003;
+    this.driftX *= 0.998;
+    this.driftY *= 0.998;
+    if (this.radius < this.maxRadius) {
+      this.radius += (this.maxRadius - this.radius) * 0.012 * this.growSpeed;
+    }
+    return this.life > 0.01;
+  }
+  draw(ctx) {
+    const r = this.radius;
+    const x = this.x + (this.ox - this.x) * 0.3;
+    const y = this.y + (this.oy - this.y) * 0.3;
+    // outer bloom
+    const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
+    const rgb = this.rgb;
+    grad.addColorStop(0, `rgba(${rgb.r},${rgb.g},${rgb.b},${this.alpha * 0.9})`);
+    grad.addColorStop(0.4, `rgba(${rgb.r},${rgb.g},${rgb.b},${this.alpha * 0.5})`);
+    grad.addColorStop(0.7, `rgba(${rgb.r},${rgb.g},${rgb.b},${this.alpha * 0.15})`);
+    grad.addColorStop(1, `rgba(${rgb.r},${rgb.g},${rgb.b},0)`);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    // organic blob shape
+    for (let i=0;i<=64;i++) {
+      const a = (i/64) * Math.PI * 2;
+      const n = fbm(Math.cos(a)*1.5 + this.phase, Math.sin(a)*1.5 + this.phase + this.t*0.005, 3);
+      const wobble = 1 + n * 0.25 * this.wobbleAmp;
+      const px = x + Math.cos(a) * r * wobble;
+      const py = y + Math.sin(a) * r * wobble;
+      i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    // inner ring details
+    for (let i=0;i<this.ringCount;i++) {
+      const rr = r * (0.2 + i * 0.18);
+      const alpha = this.alpha * 0.3 * (1 - i/this.ringCount);
+      ctx.strokeStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},${alpha})`;
+      ctx.lineWidth = 0.5;
+      ctx.beginPath();
+      for (let j=0;j<=48;j++) {
+        const a = (j/48) * Math.PI * 2;
+        const n = fbm(Math.cos(a)*2 + i, Math.sin(a)*2 + i + this.t*0.003, 2);
+        const wobble = 1 + n * 0.3;
+        const px = x + Math.cos(a) * rr * wobble;
+        const py = y + Math.sin(a) * rr * wobble;
+        j === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+  }
+}
+
+// Ripple class (splash effect on click)
+class Ripple {
+  constructor(x, y, color) {
+    this.x = x; this.y = y;
+    this.r = 5;
+    this.maxR = 30 + Math.random() * 40;
+    this.color = color;
+    this.life = 1;
+  }
+  update() {
+    this.r += (this.maxR - this.r) * 0.06;
+    this.life *= 0.96;
+    return this.life > 0.02;
+  }
+  draw(ctx) {
+    const rgb = hexToRgb(this.color);
+    ctx.strokeStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},${this.life * 0.4})`;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.r, 0, Math.PI*2);
+    ctx.stroke();
+  }
+}
+
+let mouseDown = false;
+let lastDrop = 0;
+canvas.addEventListener('mousedown', e => {
+  mouseDown = true;
+  addDrop(e.clientX, e.clientY);
+  document.getElementById('hint').style.opacity = '0';
+});
+canvas.addEventListener('mouseup', () => mouseDown = false);
+canvas.addEventListener('mousemove', e => {
+  if (!mouseDown) return;
+  const now = Date.now();
+  if (now - lastDrop > 80) {
+    addDrop(e.clientX + (Math.random()-0.5)*20, e.clientY + (Math.random()-0.5)*20);
+    lastDrop = now;
+  }
+});
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  mouseDown = true;
+  const t = e.touches[0];
+  addDrop(t.clientX, t.clientY);
+  document.getElementById('hint').style.opacity = '0';
+}, {passive:false});
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (!mouseDown) return;
+  const now = Date.now();
+  if (now - lastDrop > 80) {
+    const t = e.touches[0];
+    addDrop(t.clientX + (Math.random()-0.5)*20, t.clientY + (Math.random()-0.5)*20);
+    lastDrop = now;
+  }
+}, {passive:false});
+canvas.addEventListener('touchend', () => mouseDown = false);
+
+function addDrop(x, y) {
+  const count = 1 + Math.floor(Math.random() * 2);
+  for (let i=0;i<count;i++) {
+    drops.push(new InkDrop(
+      x + (Math.random()-0.5)*30,
+      y + (Math.random()-0.5)*30
+    ));
+    ripples.push(new Ripple(x, y, palette.inks[Math.floor(Math.random()*palette.inks.length)]));
+  }
+}
+
+function clearCanvas() {
+  drops = [];
+  ripples = [];
+  drawBackground();
+}
+
+// Palette buttons
+document.querySelectorAll('.btn[data-palette]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.btn[data-palette]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentPalette = btn.dataset.palette;
+    palette = palettes[currentPalette];
+    document.getElementById('paletteName').textContent = palette.name;
+    // don't clear — let old ink stay, new ink uses new palette
+  });
+});
+
+// Ambient drops (auto-generate occasionally)
+setInterval(() => {
+  if (drops.length < 3 && Math.random() < 0.4) {
+    addDrop(
+      W * 0.2 + Math.random() * W * 0.6,
+      H * 0.2 + Math.random() * H * 0.6
+    );
+  }
+}, 3000);
+
+// Main render loop
+function render() {
+  time++;
+  // subtle fade for trails
+  ctx.fillStyle = 'rgba(14,13,11,0.015)';
+  ctx.fillRect(0, 0, W, H);
+
+  // update & draw ripples
+  ripples = ripples.filter(r => { const alive = r.update(); if (alive) r.draw(ctx); return alive; });
+
+  // update & draw drops
+  drops = drops.filter(d => { const alive = d.update(); if (alive) d.draw(ctx); return alive; });
+
+  // occasional ambient highlight shimmer
+  if (time % 120 === 0) {
+    const sx = Math.random() * W, sy = Math.random() * H;
+    const sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, 80);
+    const hl = hexToRgb(palette.highlight);
+    sg.addColorStop(0, `rgba(${hl.r},${hl.g},${hl.b},0.04)`);
+    sg.addColorStop(1, 'transparent');
+    ctx.fillStyle = sg;
+    ctx.fillRect(sx-80, sy-80, 160, 160);
+  }
+
+  requestAnimationFrame(render);
+}
+
+resize();
+render();
+</script>
+</body>
+</html>
