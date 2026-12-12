@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Morse Lighthouse — Aether Lab</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #05060f; font-family: 'Courier New', monospace; color: #b8d4e3; }
+  canvas { display: block; position: absolute; top: 0; left: 0; }
+  #ui {
+    position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
+    background: rgba(10, 14, 28, 0.75); backdrop-filter: blur(12px);
+    border: 1px solid rgba(120, 200, 255, 0.15); border-radius: 18px;
+    padding: 18px 24px; z-index: 10; min-width: 520px; max-width: 92vw;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+  }
+  #ui h1 {
+    font-size: 13px; letter-spacing: 4px; color: #7ec8f8; text-transform: uppercase;
+    margin-bottom: 12px; text-align: center;
+  }
+  .row { display: flex; gap: 10px; align-items: center; }
+  #msg {
+    flex: 1; background: rgba(0,0,0,0.4); border: 1px solid rgba(120,200,255,0.2);
+    color: #e0f4ff; padding: 10px 14px; border-radius: 10px; font-family: inherit;
+    font-size: 14px; outline: none; transition: border-color 0.2s;
+  }
+  #msg:focus { border-color: rgba(120,200,255,0.6); }
+  #send {
+    background: rgba(120,200,255,0.1); border: 1px solid rgba(120,200,255,0.3);
+    color: #7ec8f8; padding: 10px 18px; border-radius: 10px; cursor: pointer;
+    font-family: inherit; font-size: 12px; letter-spacing: 2px; text-transform: uppercase;
+    transition: all 0.2s;
+  }
+  #send:hover { background: rgba(120,200,255,0.2); border-color: rgba(120,200,255,0.6); }
+  #morse-display {
+    margin-top: 10px; font-size: 11px; color: #4a7a9a; letter-spacing: 2px;
+    min-height: 16px; word-break: break-all;
+  }
+  #morse-display .dot { color: #ffd580; }
+  #morse-display .dash { color: #ff9060; }
+  #morse-display .gap { color: #2a3a4a; }
+  .hint {
+    margin-top: 8px; font-size: 10px; color: #3a5a6a; text-align: center;
+    letter-spacing: 1px;
+  }
+  #stats {
+    position: absolute; bottom: 20px; left: 20px; z-index: 10;
+    font-size: 10px; color: #3a5a6a; letter-spacing: 1px;
+  }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="ui">
+  <h1>⚡ Morse Lighthouse</h1>
+  <div class="row">
+    <input id="msg" type="text" placeholder="Type a message to transmit..." maxlength="60" autocomplete="off">
+    <button id="send">TRANSMIT</button>
+  </div>
+  <div id="morse-display"></div>
+  <div class="hint">SPACE = word gap · press ENTER to send · click anywhere to transmit SOS</div>
+</div>
+<div id="stats">
+  <div id="stat-text">READY</div>
+</div>
+
+<script>
+// ============ MORSE CODE MAP ============
+const MORSE = {
+  'A':'.-','B':'-...','C':'-.-.','D':'-..','E':'.','F':'..-.','G':'--.','H':'....',
+  'I':'..','J':'.---','K':'-.-','L':'.-..','M':'--','N':'-.','O':'---','P':'.--.',
+  'Q':'--.-','R':'.-.','S':'...','T':'-','U':'..-','V':'...-','W':'.--','X':'-..-',
+  'Y':'-.--','Z':'--..','0':'-----','1':'.----','2':'..---','3':'...--','4':'....-',
+  '5':'.....','6':'-....','7':'--...','8':'---..','9':'----.',
+  '?':'..--..','!':'-.-.--','.':'.-.-.-',',':'--..--',' ':'/'
+};
+const REVERSE = {};
+for (const [k,v] of Object.entries(MORSE)) REVERSE[v] = k;
+
+// ============ AUDIO ============
+let audioCtx = null;
+function ensureAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+function playTone(freq = 680, duration = 0.1, vol = 0.15) {
+  const ctx = ensureAudio();
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.value = freq;
+  gain.gain.setValueAtTime(vol, ctx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(ctx.currentTime);
+  osc.stop(ctx.currentTime + duration);
+}
+function playClick() { playTone(1200, 0.02, 0.05); }
+function playDash() { playTone(680, 0.22, 0.12); }
+function playDot() { playTone(680, 0.09, 0.10); }
+
+// ============ CANVAS ============
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+let W, H;
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ============ STATE ============
+let lighthouseAngle = -Math.PI / 2;
+let beamAlpha = 0;
+let transmitting = false;
+let txQueue = [];
+let txIndex = 0;
+let txTimer = null;
+let currentSymbol = '';
+let waterOffset = 0;
+let stars = [];
+let particles = [];
+let flash = 0;
+
+// Stars
+for (let i = 0; i < 180; i++) {
+  stars.push({
+    x: Math.random() * W,
+    y: Math.random() * H * 0.55,
+    r: Math.random() * 1.4 + 0.2,
+    tw: Math.random() * Math.PI * 2,
+    speed: Math.random() * 0.02 + 0.005
+  });
+}
+
+// ============ MORSE TRANSMIT ============
+function toMorse(text) {
+  return text.toUpperCase().split('').map(c => MORSE[c] || '').join(' ');
+}
+function transmit(text) {
+  if (!text || transmitting) return;
+  const morse = toMorse(text);
+  if (!morse) return;
+  transmitting = true;
+  txQueue = morse.split('');
+  txIndex = 0;
+  currentSymbol = '';
+  document.getElementById('stat-text').textContent = 'TRANSMITTING: ' + text.toUpperCase();
+  processTx();
+}
+
+function processTx() {
+  if (txIndex >= txQueue.length) {
+    transmitting = false;
+    currentSymbol = '';
+    document.getElementById('morse-display').innerHTML = '';
+    document.getElementById('stat-text').textContent = 'READY';
+    return;
+  }
+  const ch = txQueue[txIndex];
+  currentSymbol = ch;
+  updateDisplay(ch);
+
+  if (ch === '.') {
+    beamAlpha = 1; flash = 1; playDot();
+    setTimeout(() => { beamAlpha = 0; next(); }, 120);
+  } else if (ch === '-') {
+    beamAlpha = 1; flash = 1; playDash();
+    setTimeout(() => { beamAlpha = 0; next(); }, 280);
+  } else if (ch === ' ') {
+    setTimeout(() => { next(); }, 100);
+  } else if (ch === '/') {
+    setTimeout(() => { next(); }, 350);
+  } else {
+    next();
+  }
+}
+
+function next() {
+  txIndex++;
+  setTimeout(processTx, ch === ' ' ? 0 : 80);
+}
+
+function updateDisplay(ch) {
+  const el = document.getElementById('morse-display');
+  const cls = ch === '.' ? 'dot' : ch === '-' ? 'dash' : ch === ' ' ? 'gap' : ch === '/' ? 'gap' : '';
+  const sym = ch === '.' ? '·' : ch === '-' ? '−' : ch === ' ' ? ' ' : ch === '/' ? ' / ' : '';
+  el.innerHTML += `<span class="${cls}">${sym}</span>`;
+}
+
+// ============ PARTICLES ============
+function spawnParticle(x, y, vx, vy, life, color) {
+  particles.push({ x, y, vx, vy, life, maxLife: life, color, r: Math.random() * 2 + 0.5 });
+}
+
+// ============ RENDER ============
+let lastTime = performance.now();
+function draw(now) {
+  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+  waterOffset += dt * 0.6;
+
+  // Sky
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, H * 0.6);
+  skyGrad.addColorStop(0, '#02030a');
+  skyGrad.addColorStop(0.5, '#0a1025');
+  skyGrad.addColorStop(1, '#0f1a3a');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, W, H * 0.6);
+
+  // Stars
+  stars.forEach(s => {
+    s.tw += s.speed;
+    const a = 0.4 + 0.6 * Math.abs(Math.sin(s.tw));
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(200,230,255,${a})`;
+    ctx.fill();
+  });
+
+  // Moon glow
+  const moonX = W * 0.78, moonY = H * 0.12;
+  const moonGrad = ctx.createRadialGradient(moonX, moonY, 0, moonX, moonY, 80);
+  moonGrad.addColorStop(0, 'rgba(200,220,255,0.9)');
+  moonGrad.addColorStop(0.2, 'rgba(150,180,220,0.3)');
+  moonGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = moonGrad;
+  ctx.beginPath();
+  ctx.arc(moonX, moonY, 80, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(moonX, moonY, 14, 0, Math.PI * 2);
+  ctx.fillStyle = '#d8e8ff';
+  ctx.fill();
+
+  // Ocean
+  const oceanTop = H * 0.6;
+  const oceanGrad = ctx.createLinearGradient(0, oceanTop, 0, H);
+  oceanGrad.addColorStop(0, '#0a1525');
+  oceanGrad.addColorStop(0.5, '#071020');
+  oceanGrad.addColorStop(1, '#020510');
+  ctx.fillStyle = oceanGrad;
+  ctx.fillRect(0, oceanTop, W, H - oceanTop);
+
+  // Water waves
+  for (let layer = 0; layer < 3; layer++) {
+    ctx.beginPath();
+    const yBase = oceanTop + 10 + layer * 25;
+    const amp = 4 + layer * 2;
+    const freq = 0.008 + layer * 0.003;
+    const speed = 0.5 + layer * 0.3;
+    ctx.moveTo(0, yBase);
+    for (let x = 0; x <= W; x += 4) {
+      const y = yBase + Math.sin(x * freq + waterOffset * speed) * amp
+                       + Math.sin(x * freq * 2.3 + waterOffset * speed * 1.7) * amp * 0.4;
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(W, H);
+    ctx.lineTo(0, H);
+    ctx.closePath();
+    ctx.fillStyle = `rgba(${5 + layer * 3},${15 + layer * 5},${30 + layer * 8},0.6)`;
+    ctx.fill();
+  }
+
+  // Lighthouse base (island / cliff)
+  const baseX = W / 2, baseY = oceanTop;
+  ctx.beginPath();
+  ctx.moveTo(baseX - 50, baseY);
+  ctx.lineTo(baseX - 30, baseY - 60);
+  ctx.lineTo(baseX + 30, baseY - 60);
+  ctx.lineTo(baseX + 50, baseY);
+  ctx.closePath();
+  ctx.fillStyle = '#0d1520';
+  ctx.fill();
+
+  // Lighthouse tower
+  const towerTop = baseY - 180;
+  ctx.beginPath();
+  ctx.moveTo(baseX - 18, baseY - 60);
+  ctx.lineTo(baseX - 10, towerTop);
+  ctx.lineTo(baseX + 10, towerTop);
+  ctx.lineTo(baseX + 18, baseY - 60);
+  ctx.closePath();
+  const towerGrad = ctx.createLinearGradient(baseX, baseY - 60, baseX, towerTop);
+  towerGrad.addColorStop(0, '#1a2535');
+  towerGrad.addColorStop(1, '#2a3a50');
+  ctx.fillStyle = towerGrad;
+  ctx.fill();
+
+  // Stripe details
+  for (let i = 0; i < 4; i++) {
+    const t = (i + 1) / 5;
+    const y = baseY - 60 - (baseY - 60 - towerTop) * t;
+    const w = 18 - 8 * t;
+    ctx.beginPath();
+    ctx.moveTo(baseX - w, y);
+    ctx.lineTo(baseX + w, y);
+    ctx.strokeStyle = 'rgba(80,140,200,0.15)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  // Light room
+  ctx.beginPath();
+  ctx.arc(baseX, towerTop, 14, 0, Math.PI * 2);
+  const glowColor = beamAlpha > 0.1 ? 'rgba(255,240,200,' : 'rgba(255,220,150,';
+  ctx.fillStyle = glowColor + (0.4 + beamAlpha * 0.6) + ')';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(120,200,255,0.4)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Light glow halo
+  const haloGrad = ctx.createRadialGradient(baseX, towerTop, 0, baseX, towerTop, 50 + beamAlpha * 30);
+  haloGrad.addColorStop(0, `rgba(255,240,200,${0.3 + beamAlpha * 0.5})`);
+  haloGrad.addColorStop(1, 'rgba(255,200,100,0)');
+  ctx.fillStyle = haloGrad;
+  ctx.beginPath();
+  ctx.arc(baseX, towerTop, 80, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Beam (cone)
+  if (beamAlpha > 0.01) {
+    const beamLen = Math.max(W, H);
+    const spread = 0.18;
+    const angle = lighthouseAngle;
+    const tipX = baseX + Math.cos(angle) * beamLen;
+    const tipY = towerTop + Math.sin(angle) * beamLen;
+    const perpX = Math.cos(angle + Math.PI / 2) * beamLen * spread;
+    const perpY = Math.sin(angle + Math.PI / 2) * beamLen * spread;
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const beamGrad = ctx.createLinearGradient(baseX, towerTop, tipX, tipY);
+    beamGrad.addColorStop(0, `rgba(255,240,210,${beamAlpha * 0.7})`);
+    beamGrad.addColorStop(0.3, `rgba(255,220,160,${beamAlpha * 0.4})`);
+    beamGrad.addColorStop(1, 'rgba(255,200,100,0)');
+    ctx.fillStyle = beamGrad;
+    ctx.beginPath();
+    ctx.moveTo(baseX, towerTop);
+    ctx.lineTo(tipX + perpX, tipY + perpY);
+    ctx.lineTo(tipX - perpX, tipY - perpY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Thin beam core
+    const coreGrad = ctx.createLinearGradient(baseX, towerTop, tipX, tipY);
+    coreGrad.addColorStop(0, `rgba(255,255,240,${beamAlpha * 0.9})`);
+    coreGrad.addColorStop(0.5, `rgba(255,250,220,${beamAlpha * 0.3})`);
+    coreGrad.addColorStop(1, 'rgba(255,240,200,0)');
+    ctx.fillStyle = coreGrad;
+    ctx.beginPath();
+    ctx.moveTo(baseX, towerTop);
+    ctx.lineTo(tipX + perpX * 0.2, tipY + perpY * 0.2);
+    ctx.lineTo(tipX - perpX * 0.2, tipY - perpY * 0.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Beam particles on water
+    if (flash > 0 && Math.random() > 0.5) {
+      const hitY = oceanTop + 20 + Math.random() * (H - oceanTop - 40);
+      spawnParticle(baseX + (Math.random() - 0.5) * 200, hitY,
+        (Math.random() - 0.5) * 20, -Math.random() * 10 - 5, 1.2, '#ffe8a0');
+    }
+  }
+
+  // Slow lighthouse sweep
+  lighthouseAngle += dt * 0.35;
+  if (lighthouseAngle > Math.PI * 1.5) lighthouseAngle = -Math.PI / 2;
+
+  // Decay flash
+  if (flash > 0) flash = Math.max(0, flash - dt * 3);
+
+  // Particles
+  particles = particles.filter(p => {
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.life -= dt;
+    const a = Math.max(0, p.life / p.maxLife);
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r * a, 0, Math.PI * 2);
+    ctx.fillStyle = p.color.replace('1)', `${a})`).replace('rgb', 'rgba');
+    if (p.color.startsWith('#')) {
+      const hex = p.color;
+      const rr = parseInt(hex.slice(1,3),16), gg = parseInt(hex.slice(3,5),16), bb = parseInt(hex.slice(5,7),16);
+      ctx.fillStyle = `rgba(${rr},${gg},${bb},${a})`;
+    }
+    ctx.fill();
+    return p.life > 0;
+  });
+
+  // Ambient water sparkles
+  for (let i = 0; i < 2; i++) {
+    const sx = Math.random() * W;
+    const sy = oceanTop + 10 + Math.random() * (H - oceanTop - 20);
+    const sa = Math.random() * 0.4;
+    ctx.beginPath();
+    ctx.arc(sx, sy, Math.random() * 1.2, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(150,220,255,${sa})`;
+    ctx.fill();
+  }
+
+  requestAnimationFrame(draw);
+}
+
+// ============ CONTROLS ============
+const msgInput = document.getElementById('msg');
+const sendBtn = document.getElementById('send');
+
+function sendMessage() {
+  const text = msgInput.value.trim();
+  if (!text) return;
+  msgInput.value = '';
+  document.getElementById('morse-display').innerHTML = '';
+  transmit(text);
+}
+
+sendBtn.addEventListener('click', sendMessage);
+msgInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter') sendMessage();
+});
+
+// Click on canvas = SOS
+canvas.addEventListener('click', e => {
+  if (transmitting) return;
+  playClick();
+  // spawn particles at click
+  for (let i = 0; i < 15; i++) {
+    spawnParticle(e.clientX, e.clientY,
+      (Math.random() - 0.5) * 60, (Math.random() - 0.5) * 60, 1.5, '#ffe8a0');
+  }
+  transmit('SOS');
+});
+
+// Spacebar for SOS
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space' && document.activeElement !== msgInput) {
+    e.preventDefault();
+    if (!transmitting) transmit('SOS');
+  }
+});
+
+// Start animation
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
