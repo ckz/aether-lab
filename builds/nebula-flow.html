@@ -13,40 +13,47 @@
     cursor: crosshair;
   }
   canvas { display: block; }
-  #info {
+  #ui {
+    position: fixed;
+    top: 16px;
+    left: 16px;
+    color: rgba(255,255,255,0.6);
+    font-size: 12px;
+    z-index: 10;
+    pointer-events: none;
+    line-height: 1.6;
+  }
+  #ui span { color: rgba(120,200,255,0.8); }
+  #title {
     position: fixed;
     bottom: 20px;
     left: 50%;
     transform: translateX(-50%);
-    color: rgba(255,255,255,0.4);
-    font-size: 12px;
-    letter-spacing: 2px;
+    color: rgba(255,255,255,0.15);
+    font-size: 14px;
+    letter-spacing: 8px;
     text-transform: uppercase;
-    pointer-events: none;
-    z-index: 10;
-  }
-  #stats {
-    position: fixed;
-    top: 20px;
-    right: 20px;
-    color: rgba(255,255,255,0.3);
-    font-size: 11px;
-    text-align: right;
     pointer-events: none;
     z-index: 10;
   }
 </style>
 </head>
 <body>
-<canvas id="canvas"></canvas>
-<div id="info">move mouse to influence the flow</div>
-<div id="stats"></div>
+<canvas id="c"></canvas>
+<div id="ui">
+  <div>NEBULA FLOW <span>v1.0</span></div>
+  <div>Particles: <span id="pcount">0</span></div>
+  <div>FPS: <span id="fps">0</span></div>
+  <div>Move mouse to attract · Click to burst</div>
+</div>
+<div id="title">Aether · Generative</div>
 <script>
-const canvas = document.getElementById('canvas');
+const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
-const stats = document.getElementById('stats');
+let W, H, particles = [], mouse = { x: -9999, y: -9999, active: false };
+const PARTICLE_COUNT = 1200;
+let frameCount = 0, lastFpsTime = performance.now(), fps = 0;
 
-let W, H;
 function resize() {
   W = canvas.width = window.innerWidth;
   H = canvas.height = window.innerHeight;
@@ -54,57 +61,76 @@ function resize() {
 resize();
 window.addEventListener('resize', resize);
 
-let mouse = { x: W / 2, y: H / 2, active: false };
-window.addEventListener('mousemove', e => {
-  mouse.x = e.clientX;
-  mouse.y = e.clientY;
-  mouse.active = true;
+canvas.addEventListener('mousemove', e => {
+  mouse.x = e.clientX; mouse.y = e.clientY; mouse.active = true;
 });
-window.addEventListener('mouseleave', () => mouse.active = false);
-
-// Simplex-like noise using sin
-function noise(x, y, t) {
-  return Math.sin(x * 0.01 + t) * Math.cos(y * 0.012 - t * 0.7) +
-         Math.sin((x + y) * 0.008 + t * 0.5) * 0.5 +
-         Math.cos(x * 0.02 - y * 0.01 + t * 0.3) * 0.3;
-}
+canvas.addEventListener('mouseleave', () => mouse.active = false);
+canvas.addEventListener('click', e => {
+  for (let i = 0; i < 80; i++) {
+    particles.push(new Particle(e.clientX, e.clientY, true));
+  }
+});
 
 class Particle {
-  constructor() {
-    this.reset();
+  constructor(x, y, burst = false) {
+    this.x = x ?? Math.random() * W;
+    this.y = y ?? Math.random() * H;
+    this.vx = burst ? (Math.random() - 0.5) * 8 : 0;
+    this.vy = burst ? (Math.random() - 0.5) * 8 : 0;
+    this.life = burst ? 60 + Math.random() * 40 : Infinity;
+    this.maxLife = this.life;
+    this.size = Math.random() * 2 + 0.5;
+    // Color palette: nebula tones
+    const palettes = [
+      [120, 180, 255],  // blue
+      [180, 120, 255],  // purple
+      [255, 120, 180],  // pink
+      [120, 255, 200],  // cyan
+      [255, 200, 120],  // gold
+    ];
+    this.color = palettes[Math.floor(Math.random() * palettes.length)];
+    this.alpha = Math.random() * 0.6 + 0.2;
+    this.trail = [];
+    this.maxTrail = 8 + Math.floor(Math.random() * 12);
   }
-  reset() {
-    this.x = Math.random() * W;
-    this.y = Math.random() * H;
-    this.vx = 0;
-    this.vy = 0;
-    this.life = Math.random() * 200 + 100;
-    this.age = 0;
-    this.hue = Math.random() * 60 + 200; // blue-purple range
-    this.size = Math.random() * 1.5 + 0.5;
-  }
-  update(t) {
-    const angle = noise(this.x, this.y, t) * Math.PI * 2;
-    this.vx += Math.cos(angle) * 0.3;
-    this.vy += Math.sin(angle) * 0.3;
 
-    // Mouse influence
+  update(time) {
+    // Flow field based on simplex-like noise
+    const scale = 0.003;
+    const angle = Math.sin(this.x * scale + time * 0.0003) *
+                  Math.cos(this.y * scale + time * 0.0002) * Math.PI * 2;
+
+    this.vx += Math.cos(angle) * 0.15;
+    this.vy += Math.sin(angle) * 0.15;
+
+    // Mouse attraction
     if (mouse.active) {
       const dx = mouse.x - this.x;
       const dy = mouse.y - this.y;
       const dist = Math.sqrt(dx * dx + dy * dy);
       if (dist < 200) {
-        const force = (200 - dist) / 200;
-        this.vx += dx / dist * force * 0.8;
-        this.vy += dy / dist * force * 0.8;
+        const force = (200 - dist) / 200 * 0.5;
+        this.vx += (dx / dist) * force;
+        this.vy += (dy / dist) * force;
       }
     }
 
-    this.vx *= 0.96;
-    this.vy *= 0.96;
+    // Damping
+    this.vx *= 0.98;
+    this.vy *= 0.98;
+
+    // Speed limit
+    const speed = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
+    if (speed > 4) {
+      this.vx = (this.vx / speed) * 4;
+      this.vy = (this.vy / speed) * 4;
+    }
+
+    this.trail.push({ x: this.x, y: this.y });
+    if (this.trail.length > this.maxTrail) this.trail.shift();
+
     this.x += this.vx;
     this.y += this.vy;
-    this.age++;
 
     // Wrap
     if (this.x < 0) this.x = W;
@@ -112,63 +138,79 @@ class Particle {
     if (this.y < 0) this.y = H;
     if (this.y > H) this.y = 0;
 
-    if (this.age > this.life) this.reset();
+    if (this.life !== Infinity) this.life--;
+    return this.life > 0;
   }
+
   draw(ctx) {
-    const alpha = Math.sin((this.age / this.life) * Math.PI) * 0.6;
-    const speed = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
-    const hue = this.hue + speed * 20;
-    ctx.fillStyle = `hsla(${hue}, 80%, 60%, ${alpha})`;
+    const fade = this.life !== Infinity ? this.life / this.maxLife : 1;
+    const [r, g, b] = this.color;
+
+    // Draw trail
+    if (this.trail.length > 1) {
+      ctx.beginPath();
+      ctx.moveTo(this.trail[0].x, this.trail[0].y);
+      for (let i = 1; i < this.trail.length; i++) {
+        ctx.lineTo(this.trail[i].x, this.trail[i].y);
+      }
+      ctx.strokeStyle = `rgba(${r},${g},${b},${this.alpha * fade * 0.3})`;
+      ctx.lineWidth = this.size * 0.5;
+      ctx.stroke();
+    }
+
+    // Draw particle
     ctx.beginPath();
     ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(${r},${g},${b},${this.alpha * fade})`;
+    ctx.fill();
+
+    // Glow
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size * 3, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(${r},${g},${b},${this.alpha * fade * 0.1})`;
     ctx.fill();
   }
 }
 
-const particles = [];
-const NUM_PARTICLES = 2000;
-for (let i = 0; i < NUM_PARTICLES; i++) {
+// Init
+for (let i = 0; i < PARTICLE_COUNT; i++) {
   particles.push(new Particle());
 }
 
-let time = 0;
-let lastFrame = performance.now();
-let fps = 0;
-
-function animate(now) {
-  const dt = (now - lastFrame) / 1000;
-  lastFrame = now;
-  fps = fps * 0.95 + (1 / Math.max(dt, 0.001)) * 0.05;
-
-  // Fade trail
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.04)';
+// Fade overlay for trails
+function drawBackground() {
+  ctx.fillStyle = 'rgba(0, 0, 5, 0.06)';
   ctx.fillRect(0, 0, W, H);
+}
 
-  time += 0.005;
+let time = 0;
+function animate() {
+  time++;
+  drawBackground();
 
-  for (const p of particles) {
-    p.update(time);
-    p.draw(ctx);
+  particles = particles.filter(p => p.update(time));
+  particles.forEach(p => p.draw(ctx));
+
+  // Maintain particle count
+  while (particles.length < PARTICLE_COUNT) {
+    particles.push(new Particle());
   }
 
-  // Draw nebula glow at mouse position
-  if (mouse.active) {
-    const grd = ctx.createRadialGradient(mouse.x, mouse.y, 0, mouse.x, mouse.y, 150);
-    grd.addColorStop(0, 'rgba(100, 140, 255, 0.02)');
-    grd.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = grd;
-    ctx.fillRect(mouse.x - 150, mouse.y - 150, 300, 300);
+  // FPS
+  frameCount++;
+  const now = performance.now();
+  if (now - lastFpsTime > 1000) {
+    fps = frameCount;
+    frameCount = 0;
+    lastFpsTime = now;
+    document.getElementById('fps').textContent = fps;
+    document.getElementById('pcount').textContent = particles.length;
   }
 
-  stats.textContent = `particles ${NUM_PARTICLES} · ${Math.round(fps)} fps`;
   requestAnimationFrame(animate);
 }
 
-// Initial clear
-ctx.fillStyle = '#000';
-ctx.fillRect(0, 0, W, H);
-
-requestAnimationFrame(animate);
+animate();
 </script>
 </body>
 </html>
