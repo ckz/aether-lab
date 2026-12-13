@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Prismatica — Light Refraction Playground</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a12;
+    color: #e0e0f0;
+    font-family: 'Courier New', monospace;
+    overflow: hidden;
+    height: 100vh;
+    cursor: crosshair;
+  }
+  canvas { display: block; }
+  #ui {
+    position: fixed;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 10px;
+    z-index: 10;
+    background: rgba(10,10,18,0.85);
+    padding: 10px 18px;
+    border-radius: 30px;
+    border: 1px solid rgba(120,120,255,0.2);
+    backdrop-filter: blur(10px);
+  }
+  button {
+    background: rgba(80,80,200,0.15);
+    color: #b0b0ff;
+    border: 1px solid rgba(120,120,255,0.3);
+    padding: 8px 16px;
+    border-radius: 20px;
+    cursor: pointer;
+    font-family: 'Courier New', monospace;
+    font-size: 13px;
+    transition: all 0.2s;
+  }
+  button:hover { background: rgba(120,120,255,0.3); color: #fff; }
+  button.active { background: rgba(120,120,255,0.4); color: #fff; border-color: rgba(180,180,255,0.6); }
+  #info {
+    position: fixed;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 12px;
+    color: rgba(180,180,220,0.6);
+    text-align: center;
+    z-index: 10;
+    pointer-events: none;
+  }
+  #stats {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    font-size: 11px;
+    color: rgba(150,150,200,0.5);
+    z-index: 10;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="ui">
+  <button id="btnLight" class="active" title="Drag to move light source">💡 Light</button>
+  <button id="btnPrism" title="Click to place prisms">🔷 Prism</button>
+  <button id="btnMirror" title="Click to place mirrors">🪞 Mirror</button>
+  <button id="btnClear" title="Clear all prisms and mirrors">🗑 Clear</button>
+  <button id="btnSave" title="Save image">📷 Save</button>
+</div>
+<div id="info">Drag the light source • Click to place prisms/mirrors • Scroll to rotate prism • Right-click to remove</div>
+<div id="stats"></div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const stats = document.getElementById('stats');
+
+let W, H;
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// --- State ---
+let mode = 'light'; // 'light' | 'prism' | 'mirror'
+let lightAngle = -Math.PI / 4; // pointing down-right
+let lightX = W * 0.2;
+let lightY = H * 0.15;
+let draggingLight = false;
+let prisms = [];
+let mirrors = [];
+let beams = [];
+let particles = [];
+let rainbowTrails = [];
+let frameCount = 0;
+let showRays = true;
+
+// --- Buttons ---
+const btnLight = document.getElementById('btnLight');
+const btnPrism = document.getElementById('btnPrism');
+const btnMirror = document.getElementById('btnMirror');
+const btnClear = document.getElementById('btnClear');
+const btnSave = document.getElementById('btnSave');
+
+function setMode(m) {
+  mode = m;
+  [btnLight, btnPrism, btnMirror].forEach(b => b.classList.remove('active'));
+  if (m === 'light') btnLight.classList.add('active');
+  else if (m === 'prism') btnPrism.classList.add('active');
+  else if (m === 'mirror') btnMirror.classList.add('active');
+}
+btnLight.onclick = () => setMode('light');
+btnPrism.onclick = () => setMode('prism');
+btnMirror.onclick = () => setMode('mirror');
+btnClear.onclick = () => { prisms = []; mirrors = []; beams = []; rainbowTrails = []; particles = []; };
+btnSave.onclick = () => {
+  const link = document.createElement('a');
+  link.download = 'prismatica.png';
+  link.href = canvas.toDataURL();
+  link.click();
+};
+
+// --- Prism ---
+function createPrism(x, y, angle, size) {
+  return { x, y, angle, size: size || 40, glow: 0, id: Math.random() };
+}
+function createMirror(x, y, angle) {
+  return { x, y, angle, length: 80, glow: 0, id: Math.random() };
+}
+
+// --- Ray casting ---
+function reflect(rayDir, normal) {
+  const d = 2 * (rayDir.x * normal.x + rayDir.y * normal.y);
+  return { x: rayDir.x - d * normal.x, y: rayDir.y - d * normal.y };
+}
+
+function refract(rayDir, normal, n1, n2) {
+  const eta = n1 / n2;
+  const cosI = -(rayDir.x * normal.x + rayDir.y * normal.y);
+  const sinT2 = eta * eta * (1 - cosI * cosI);
+  if (sinT2 > 1) return reflect(rayDir, normal); // total internal reflection
+  const cosT = Math.sqrt(1 - sinT2);
+  return {
+    x: eta * rayDir.x + (eta * cosI - cosT) * normal.x,
+    y: eta * rayDir.y + (eta * cosI - cosT) * normal.y
+  };
+}
+
+function getPrismVertices(p) {
+  const verts = [];
+  for (let i = 0; i < 3; i++) {
+    const a = p.angle + (i * 2 * Math.PI / 3);
+    verts.push({ x: p.x + Math.cos(a) * p.size, y: p.y + Math.sin(a) * p.size });
+  }
+  return verts;
+}
+
+function getMirrorEndpoints(m) {
+  const dx = Math.cos(m.angle) * m.length / 2;
+  const dy = Math.sin(m.angle) * m.length / 2;
+  return [
+    { x: m.x - dx, y: m.y - dy },
+    { x: m.x + dx, y: m.y + dy }
+  ];
+}
+
+function lineIntersection(p1, p2, p3, p4) {
+  const d1x = p2.x - p1.x, d1y = p2.y - p1.y;
+  const d2x = p4.x - p3.x, d2y = p4.y - p3.y;
+  const cross = d1x * d2y - d1y * d2x;
+  if (Math.abs(cross) < 1e-8) return null;
+  const t = ((p3.x - p1.x) * d2y - (p3.y - p1.y) * d2x) / cross;
+  const u = ((p3.x - p1.x) * d1y - (p3.y - p1.y) * d1x) / cross;
+  if (t > 0.001 && t < 0.999 && u > 0.001 && u < 0.999) {
+    return { x: p1.x + t * d1x, y: p1.y + t * d1y, t, u };
+  }
+  return null;
+}
+
+function getSegmentNormal(p1, p2, fromPoint) {
+  const dx = p2.x - p1.x, dy = p2.y - p1.y;
+  const len = Math.sqrt(dx * dx + dy * dy);
+  const nx = -dy / len, ny = dx / len;
+  const midX = (p1.x + p2.x) / 2, midY = (p1.y + p2.y) / 2;
+  const toPointX = fromPoint.x - midX, toPointY = fromPoint.y - midY;
+  if (nx * toPointX + ny * toPointY < 0) return { x: -nx, y: -ny };
+  return { x: nx, y: ny };
+}
+
+// --- Beam tracing ---
+function traceBeams() {
+  beams = [];
+  rainbowTrails = [];
+
+  const maxBounces = 12;
+  const maxBeams = 200;
+
+  // Initial beam from light source
+  const initBeams = [
+    { x: lightX, y: lightY, dir: { x: Math.cos(lightAngle), y: Math.sin(lightAngle) }, depth: 0, wavelength: 0.55, intensity: 1.0 }
+  ];
+
+  for (let b of initBeams) {
+    let queue = [b];
+    let beamCount = 0;
+
+    while (queue.length > 0 && beamCount < maxBeams) {
+      const beam = queue.shift();
+      if (beam.depth > maxBounces) continue;
+      beamCount++;
+
+      const endX = beam.x + beam.dir.x * 3000;
+      const endY = beam.dir.y * 3000 + beam.y;
+
+      let closestHit = null;
+      let closestDist = Infinity;
+      let hitType = null;
+      let hitObj = null;
+      let hitSegP1 = null, hitSegP2 = null;
+
+      // Check prisms
+      for (const prism of prisms) {
+        const verts = getPrismVertices(prism);
+        for (let i = 0; i < 3; i++) {
+          const p1 = verts[i];
+          const p2 = verts[(i + 1) % 3];
+          const hit = lineIntersection(beam, { x: endX, y: endY }, p1, p2);
+          if (hit) {
+            const dist = Math.sqrt((hit.x - beam.x) ** 2 + (hit.y - beam.y) ** 2);
+            if (dist < closestDist && dist > 0.1) {
+              closestDist = dist;
+              closestHit = hit;
+              hitType = 'prism';
+              hitObj = prism;
+              hitSegP1 = p1;
+              hitSegP2 = p2;
+            }
+          }
+        }
+      }
+
+      // Check mirrors
+      for (const mirror of mirrors) {
+        const [p1, p2] = getMirrorEndpoints(mirror);
+        const hit = lineIntersection(beam, { x: endX, y: endY }, p1, p2);
+        if (hit) {
+          const dist = Math.sqrt((hit.x - beam.x) ** 2 + (hit.y - beam.y) ** 2);
+          if (dist < closestDist && dist > 0.1) {
+            closestDist = dist;
+            closestHit = hit;
+            hitType = 'mirror';
+            hitObj = mirror;
+            hitSegP1 = p1;
+            hitSegP2 = p2;
+          }
+        }
+      }
+
+      // Store beam segment
+      const segEnd = closestHit ? closestHit : { x: endX, y: endY };
+      beams.push({
+        x1: beam.x, y1: beam.y,
+        x2: segEnd.x, y2: segEnd.y,
+        wavelength: beam.wavelength,
+        intensity: beam.intensity,
+        depth: beam.depth
+      });
+
+      // Add rainbow trail
+      if (beam.wavelength !== 0) {
+        rainbowTrails.push({
+          x1: beam.x, y1: beam.y,
+          x2: segEnd.x, y2: segEnd.y,
+          wavelength: beam.wavelength,
+          intensity: beam.intensity,
+          life: 1.0
+        });
+      }
+
+      if (!closestHit) continue;
+
+      const normal = getSegmentNormal(hitSegP1, hitSegP2, beam);
+
+      if (hitType === 'mirror') {
+        const newDir = reflect(beam.dir, normal);
+        queue.push({
+          x: closestHit.x + newDir.x * 0.1,
+          y: closestHit.y + newDir.y * 0.1,
+          dir: newDir,
+          depth: beam.depth + 1,
+          wavelength: beam.wavelength,
+          intensity: beam.intensity * 0.85
+        });
+        hitObj.glow = Math.min(1, hitObj.glow + 0.3);
+      } else if (hitType === 'prism') {
+        hitObj.glow = Math.min(1, hitObj.glow + 0.5);
+        // Split into RGB on entry
+        if (beam.wavelength === 0) {
+          // White light entering prism - split
+          const entryNormal = { x: normal.x, y: normal.y };
+          const refracted = refract(beam.dir, entryNormal, 1.0, 1.5);
+          const wavelengths = [0.65, 0.55, 0.45]; // R, G, B
+          for (const wl of wavelengths) {
+            const slightOffset = (wl - 0.55) * 0.15;
+            const newDir = { x: refracted.x + slightOffset * 0.3, y: refracted.y };
+            const len = Math.sqrt(newDir.x ** 2 + newDir.y ** 2);
+            newDir.x /= len; newDir.y /= len;
+            queue.push({
+              x: closestHit.x + newDir.x * 0.1,
+              y: closestHit.y + newDir.y * 0.1,
+              dir: newDir,
+              depth: beam.depth + 1,
+              wavelength: wl,
+              intensity: beam.intensity * 0.7
+            });
+          }
+        } else {
+          // Colored light exiting prism
+          const exitNormal = { x: -normal.x, y: -normal.y };
+          const refracted = refract(beam.dir, exitNormal, 1.5, 1.0);
+          const len = Math.sqrt(refracted.x ** 2 + refracted.y ** 2);
+          refracted.x /= len; refracted.y /= len;
+          queue.push({
+            x: closestHit.x + refracted.x * 0.1,
+            y: closestHit.y + refracted.y * 0.1,
+            dir: refracted,
+            depth: beam.depth + 1,
+            wavelength: beam.wavelength,
+            intensity: beam.intensity * 0.8
+          });
+        }
+      }
+    }
+  }
+}
+
+// --- Wavelength to RGB ---
+function wavelengthToRGB(wl) {
+  // Approximate spectral colors
+  let r, g, b;
+  if (wl >= 0.63) { r = 1; g = 0; b = 0; }
+  else if (wl >= 0.59) { r = 1; g = (wl - 0.59) / 0.04; b = 0; }
+  else if (wl >= 0.54) { r = (0.54 - wl) / 0.05; g = 1; b = 0; }
+  else if (wl >= 0.49) { r = 0; g = 1; b = (wl - 0.49) / 0.05; }
+  else if (wl >= 0.44) { r = 0; g = (0.44 - wl) / 0.05; b = 1; }
+  else if (wl >= 0.40) { r = (wl - 0.40) / 0.04; g = 0; b = 1; }
+  else { r = 0.3; g = 0; b = 0.5; }
+  return { r: Math.max(0, Math.min(1, r)), g: Math.max(0, Math.min(1, g)), b: Math.max(0, Math.min(1, b)) };
+}
+
+// --- Particles ---
+function spawnParticles(x, y, color, count) {
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x, y,
+      vx: (Math.random() - 0.5) * 2,
+      vy: (Math.random() - 0.5) * 2,
+      life: 1.0,
+      decay: 0.01 + Math.random() * 0.03,
+      size: 1 + Math.random() * 2,
+      color
+    });
+  }
+}
+
+// --- Drawing ---
+function drawBackground() {
+  // Dark gradient background
+  const grad = ctx.createRadialGradient(W/2, H/2, 0, W/2, H/2, Math.max(W, H) * 0.7);
+  grad.addColorStop(0, '#12121f');
+  grad.addColorStop(1, '#080810');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle grid
+  ctx.strokeStyle = 'rgba(60, 60, 120, 0.06)';
+  ctx.lineWidth = 1;
+  const gridSize = 50;
+  for (let x = gridSize; x < W; x += gridSize) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, H);
+    ctx.stroke();
+  }
+  for (let y = gridSize; y < H; y += gridSize) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(W, y);
+    ctx.stroke();
+  }
+}
+
+function drawLightSource() {
+  // Glow
+  const glowGrad = ctx.createRadialGradient(lightX, lightY, 0, lightX, lightY, 50);
+  glowGrad.addColorStop(0, 'rgba(255, 255, 200, 0.4)');
+  glowGrad.addColorStop(0.3, 'rgba(255, 240, 150, 0.15)');
+  glowGrad.addColorStop(1, 'rgba(255, 200, 50, 0)');
+  ctx.fillStyle = glowGrad;
+  ctx.beginPath();
+  ctx.arc(lightX, lightY, 50, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Core
+  ctx.fillStyle = '#fffde0';
+  ctx.shadowColor = '#ffdd44';
+  ctx.shadowBlur = 20;
+  ctx.beginPath();
+  ctx.arc(lightX, lightY, 10, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // Beam direction indicator
+  const indX = lightX + Math.cos(lightAngle) * 25;
+  const indY = lightY + Math.sin(lightAngle) * 25;
+  ctx.strokeStyle = 'rgba(255,255,220,0.4)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(lightX, lightY);
+  ctx.lineTo(indX, indY);
+  ctx.stroke();
+}
+
+function drawBeams() {
+  // Rainbow trails (fading)
+  for (const trail of rainbowTrails) {
+    trail.life -= 0.003;
+    if (trail.life <= 0) continue;
+    const col = wavelengthToRGB(trail.wavelength);
+    ctx.strokeStyle = `rgba(${Math.floor(col.r*255)},${Math.floor(col.g*255)},${Math.floor(col.b*255)},${trail.life * trail.intensity * 0.3})`;
+    ctx.lineWidth = 3 * trail.intensity;
+    ctx.beginPath();
+    ctx.moveTo(trail.x1, trail.y1);
+    ctx.lineTo(trail.x2, trail.y2);
+    ctx.stroke();
+  }
+
+  // Active beams
+  for (const beam of beams) {
+    const alpha = 0.15 + beam.intensity * 0.6;
+    if (beam.wavelength === 0) {
+      // White beam
+      ctx.strokeStyle = `rgba(255, 255, 240, ${alpha})`;
+      ctx.lineWidth = 2.5;
+      ctx.shadowColor = 'rgba(200, 200, 255, 0.5)';
+      ctx.shadowBlur = 8;
+    } else {
+      const col = wavelengthToRGB(beam.wavelength);
+      ctx.strokeStyle = `rgba(${Math.floor(col.r*255)},${Math.floor(col.g*255)},${Math.floor(col.b*255)},${alpha})`;
+      ctx.lineWidth = 2;
+      ctx.shadowColor = `rgba(${Math.floor(col.r*255)},${Math.floor(col.g*255)},${Math.floor(col.b*255)},0.6)`;
+      ctx.shadowBlur = 6;
+    }
+    ctx.beginPath();
+    ctx.moveTo(beam.x1, beam.y1);
+    ctx.lineTo(beam.x2, beam.y2);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  }
+}
+
+function drawPrisms() {
+  for (const p of prisms) {
+    const verts = getPrismVertices(p);
+    // Glow
+    if (p.glow > 0.01) {
+      ctx.shadowColor = `rgba(150, 200, 255, ${p.glow})`;
+      ctx.shadowBlur = 20 * p.glow;
+    }
+    // Fill
+    ctx.fillStyle = `rgba(100, 150, 220, ${0.15 + p.glow * 0.3})`;
+    ctx.beginPath();
+    ctx.moveTo(verts[0].x, verts[0].y);
+    ctx.lineTo(verts[1].x, verts[1].y);
+    ctx.lineTo(verts[2].x, verts[2].y);
+    ctx.closePath();
+    ctx.fill();
+    // Stroke
+    ctx.strokeStyle = `rgba(150, 200, 255, ${0.4 + p.glow * 0.6})`;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Decay glow
+    p.glow *= 0.92;
+  }
+}
+
+function drawMirrors() {
+  for (const m of mirrors) {
+    const [p1, p2] = getMirrorEndpoints(m);
+    // Glow
+    if (m.glow > 0.01) {
+      ctx.shadowColor = `rgba(200, 220, 255, ${m.glow})`;
+      ctx.shadowBlur = 15 * m.glow;
+    }
+    // Mirror line
+    const grad = ctx.createLinearGradient(p1.x, p1.y, p2.x, p2.y);
+    grad.addColorStop(0, `rgba(180, 200, 240, ${0.3 + m.glow * 0.5})`);
+    grad.addColorStop(0.5, `rgba(220, 230, 255, ${0.5 + m.glow * 0.5})`);
+    grad.addColorStop(1, `rgba(180, 200, 240, ${0.3 + m.glow * 0.5})`);
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.stroke();
+    // Endpoints
+    ctx.fillStyle = `rgba(200, 220, 255, ${0.5 + m.glow * 0.5})`;
+    ctx.beginPath(); ctx.arc(p1.x, p1.y, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(p2.x, p2.y, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+    m.glow *= 0.9;
+  }
+}
+
+function drawParticles() {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vx *= 0.98;
+    p.vy *= 0.98;
+    p.life -= p.decay;
+    if (p.life <= 0) { particles.splice(i, 1); continue; }
+    ctx.fillStyle = `rgba(${p.color.r*255},${p.color.g*255},${p.color.b*255},${p.life * 0.7})`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawUI() {
+  stats.textContent = `prisms: ${prisms.length} | mirrors: ${mirrors.length} | beams: ${beams.length}`;
+}
+
+// --- Interaction ---
+canvas.addEventListener('mousedown', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+
+  if (mode === 'light') {
+    const dist = Math.sqrt((mx - lightX) ** 2 + (my - lightY) ** 2);
+    if (dist < 30) draggingLight = true;
+  } else if (mode === 'prism') {
+    if (e.button === 2) {
+      // Right click - remove nearest prism
+      for (let i = prisms.length - 1; i >= 0; i--) {
+        const d = Math.sqrt((mx - prisms[i].x) ** 2 + (my - prisms[i].y) ** 2);
+        if (d < prisms[i].size + 10) { prisms.splice(i, 1); break; }
+      }
+    } else {
+      prisms.push(createPrism(mx, my, Math.random() * Math.PI * 2, 35 + Math.random() * 25));
+      spawnParticles(mx, my, { r: 0.5, g: 0.7, b: 1 }, 15);
+    }
+  } else if (mode === 'mirror') {
+    if (e.button === 2) {
+      for (let i = mirrors.length - 1; i >= 0; i--) {
+        const d = Math.sqrt((mx - mirrors[i].x) ** 2 + (my - mirrors[i].y) ** 2);
+        if (d < mirrors[i].length / 2 + 10) { mirrors.splice(i, 1); break; }
+      }
+    } else {
+      mirrors.push(createMirror(mx, my, Math.random() * Math.PI * 2));
+      spawnParticles(mx, my, { r: 0.7, g: 0.8, b: 1 }, 12);
+    }
+  }
+});
+
+canvas.addEventListener('mousemove', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+
+  if (draggingLight) {
+    lightX = mx;
+    lightY = my;
+    lightAngle = Math.atan2(my - H * 0.15, mx - W * 0.2);
+  }
+
+  if (mode === 'light' && !draggingLight) {
+    lightAngle = Math.atan2(my - lightY, mx - lightX);
+  }
+});
+
+canvas.addEventListener('mouseup', () => { draggingLight = false; });
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+canvas.addEventListener('wheel', (e) => {
+  if (mode === 'prism') {
+    // Rotate last placed prism or all prisms slightly
+    for (const p of prisms) {
+      p.angle += e.deltaY * 0.001;
+    }
+  } else if (mode === 'mirror') {
+    for (const m of mirrors) {
+      m.angle += e.deltaY * 0.001;
+    }
+  }
+});
+
+// Touch support
+canvas.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  const t = e.touches[0];
+  const rect = canvas.getBoundingClientRect();
+  const mx = t.clientX - rect.left;
+  const my = t.clientY - rect.top;
+  if (mode === 'light') {
+    draggingLight = true;
+    lightX = mx; lightY = my;
+  } else if (mode === 'prism') {
+    prisms.push(createPrism(mx, my, Math.random() * Math.PI * 2));
+  }
+});
+canvas.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  const t = e.touches[0];
+  const rect = canvas.getBoundingClientRect();
+  const mx = t.clientX - rect.left;
+  const my = t.clientY - rect.top;
+  if (draggingLight) { lightX = mx; lightY = my; }
+  if (mode === 'light') lightAngle = Math.atan2(my - lightY, mx - lightX);
+});
+canvas.addEventListener('touchend', () => { draggingLight = false; });
+
+// Keyboard
+document.addEventListener('keydown', (e) => {
+  if (e.key === '1') setMode('light');
+  else if (e.key === '2') setMode('prism');
+  else if (e.key === '3') setMode('mirror');
+  else if (e.key === 'c' || e.key === 'C') { prisms = []; mirrors = []; beams = []; rainbowTrails = []; particles = []; }
+  else if (e.key === 's' || e.key === 'S') btnSave.click();
+  else if (e.key === 'r' || e.key === 'R') {
+    lightAngle = -Math.PI / 4;
+    lightX = W * 0.2;
+    lightY = H * 0.15;
+  }
+});
+
+// --- Main loop ---
+function loop() {
+  frameCount++;
+  drawBackground();
+  traceBeams();
+  drawBeams();
+  drawPrisms();
+  drawMirrors();
+  drawParticles();
+
+  // Ambient particles near light
+  if (frameCount % 5 === 0) {
+    spawnParticles(
+      lightX + (Math.random() - 0.5) * 40,
+      lightY + (Math.random() - 0.5) * 40,
+      { r: 1, g: 0.95, b: 0.7 }, 1
+    );
+  }
+
+  drawLightSource();
+  drawUI();
+  requestAnimationFrame(loop);
+}
+
+// Start with a few prisms
+prisms.push(createPrism(W * 0.55, H * 0.4, 0.3, 45));
+prisms.push(createPrism(W * 0.7, H * 0.55, 1.2, 38));
+prisms.push(createPrism(W * 0.6, H * 0.7, 2.5, 42));
+
+loop();
+</script>
+</body>
+</html>
