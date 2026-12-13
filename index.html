@@ -3,30 +3,31 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Aether Lab — Gallery</title>
+<title>Aether Lab — Builds Gallery</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
-    background: #0d0d14;
-    font-family: 'Courier New', monospace;
+    background: #08080f;
+    font-family: 'Segoe UI', system-ui, sans-serif;
     color: #ccc;
-    min-height: 100vh;
     padding: 40px 24px;
+    min-height: 100vh;
   }
   h1 {
-    text-align: center;
-    color: #fff;
-    font-size: 22px;
+    font-size: 28px;
+    font-weight: 300;
     letter-spacing: 6px;
-    text-transform: uppercase;
-    margin-bottom: 6px;
+    color: #aaf;
+    text-align: center;
+    margin-bottom: 8px;
+    text-shadow: 0 0 30px rgba(150,180,255,0.4);
   }
   .subtitle {
     text-align: center;
-    color: #555;
-    font-size: 12px;
-    margin-bottom: 40px;
-    letter-spacing: 2px;
+    color: #556;
+    font-size: 13px;
+    letter-spacing: 3px;
+    margin-bottom: 48px;
   }
   .grid {
     display: grid;
@@ -36,676 +37,57 @@
     margin: 0 auto;
   }
   .card {
-    background: rgba(20, 20, 35, 0.7);
+    background: rgba(255,255,255,0.02);
     border: 1px solid rgba(255,255,255,0.06);
-    border-radius: 14px;
-    overflow: hidden;
-    transition: transform 0.25s, border-color 0.25s;
+    border-radius: 8px;
+    padding: 24px;
     text-decoration: none;
     color: inherit;
+    transition: all 0.3s;
+    display: block;
   }
   .card:hover {
-    transform: translateY(-4px);
-    border-color: rgba(123, 111, 255, 0.4);
+    background: rgba(150,180,255,0.05);
+    border-color: rgba(150,180,255,0.2);
+    transform: translateY(-2px);
   }
-  .card-preview {
-    height: 160px;
-    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 40px;
-    position: relative;
-    overflow: hidden;
+  .card-icon {
+    font-size: 32px;
+    margin-bottom: 12px;
   }
-  .card-preview::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.4));
-  }
-  .card-body { padding: 14px 18px; }
-  .card-title {
-    color: #fff;
-    font-size: 14px;
-    font-weight: bold;
-    margin-bottom: 4px;
-  }
-  .card-meta {
-    color: #555;
-    font-size: 11px;
+  .card h2 {
+    font-size: 16px;
+    font-weight: 500;
+    color: #dde;
+    margin-bottom: 6px;
     letter-spacing: 1px;
+  }
+  .card p {
+    font-size: 12px;
+    color: #667;
+    line-height: 1.6;
+  }
+  .card .meta {
+    margin-top: 12px;
+    font-size: 10px;
+    color: #445;
+    letter-spacing: 2px;
     text-transform: uppercase;
   }
 </style>
 </head>
 <body>
-  <h1>✦ Aether Lab</h1>
-  <div class="subtitle">Curious creations & generative experiments</div>
+  <h1>AETHER LAB</h1>
+  <div class="subtitle">✦ CREATIVE BUILD GALLERY ✦</div>
   <div class="grid">
-    <a class="card" href="scope.html">
-      <div class="card-preview">◈</div>
-      <div class="card-body">
-        <div class="card-title">Scope — Context Switcher</div>
-        <div class="card-meta">Tool • Developer Utility • Workspace</div>
-      </div>
-    </a>
-    <a class="card" href="signal.html">
-      <div class="card-preview">📡</div>
-      <div class="card-body">
-        <div class="card-title">Signal — Text Analysis</div>
-        <div class="card-meta">Tool • Analytics • Terminal</div>
-      </div>
-    </a>
-    <a class="card" href="chromatic-flow-field.html">
-      <div class="card-preview">🌊</div>
-      <div class="card-body">
-        <div class="card-title">Chromatic Flow Field</div>
-        <div class="card-meta">Generative Art • Particles</div>
-      </div>
-    </a>
-    <a class="card" href="star-forge.html">
-      <div class="card-preview">✨</div>
-      <div class="card-body">
-        <div class="card-title">Star Forge</div>
-        <div class="card-meta">Interactive • Gravity • Particles</div>
-      </div>
-    </a>
-    <a class="card" href="star-forge.html">
-      <div class="card-preview">✦</div>
-      <div class="card-body">
-        <div class="card-title">Star Forge</div>
-        <div class="card-meta">Interactive • Constellation • Click to Forge • Mythological</div>
-      </div>
-    </a>
-    <a class="card" href="aether-flow-fields.html">
-      <div class="card-preview">🌀</div>
-      <div class="card-body">
-        <div class="card-title">Aether Flow Fields</div>
-        <div class="card-meta">Generative Art • Flow Fields • Interactive</div>
-      </div>
-    </a>
-    <a class="card" href="cosmic-drift.html">
-      <div class="card-preview">🌌</div>
-      <div class="card-body">
-        <div class="card-title">Cosmic Drift</div>
-        <div class="card-meta">Generative Art • Flow Field • Interactive</div>
-      </div>
-    </a>
-    <a class="card" href="midnight-protocol-playlist.html">
-      <div class="card-preview">🎧</div>
-      <div class="card-body">
-        <div class="card-title">Midnight Protocol</div>
-        <div class="card-meta">Playlist • 15 Tracks • Late-Night Coding</div>
-      </div>
-    </a>
-    <a class="card" href="sacred-geometry.html">
-      <div class="card-preview">◈</div>
-      <div class="card-body">
-        <div class="card-title">Sacred Geometry</div>
-        <div class="card-meta">Generative Art • Mandala • Interactive</div>
-      </div>
-    </a>
-    <a class="card" href="particle-life.html">
-      <div class="card-preview">◈</div>
-      <div class="card-body">
-        <div class="card-title">Particle Life</div>
-        <div class="card-meta">Emergent Systems • Simulation • Interactive</div>
-      </div>
-    </a>
-    <a class="card" href="spore-constellation.html">
-      <div class="card-preview">🧫</div>
-      <div class="card-body">
-        <div class="card-title">Spore Constellation</div>
-        <div class="card-meta">Generative Art • Particles • Bioluminescent</div>
-      </div>
-    </a>
-    <a class="card" href="text-mandala.html">
-      <div class="card-preview">🜂</div>
-      <div class="card-body">
-        <div class="card-title">Text Mandala</div>
-        <div class="card-meta">Generative Art • Text-Driven • Linguistic</div>
-      </div>
-    </a>
-    <a class="card" href="cosmic-bloom.html">
-      <div class="card-preview">🌸</div>
-      <div class="card-body">
-        <div class="card-title">Cosmic Bloom</div>
-        <div class="card-meta">Generative Art • Flow Field • Interactive • Particle System</div>
-      </div>
-    </a>
-    <a class="card" href="vector-flow-dynamics.html">
-      <div class="card-preview">∿</div>
-      <div class="card-body">
-        <div class="card-title">Vector Flow Dynamics</div>
-        <div class="card-meta">Generative Art • Value Noise • Interactive</div>
-      </div>
-    </a>
-    <a class="card" href="diff-lens.html">
-      <div class="card-preview">◧</div>
-      <div class="card-body">
-        <div class="card-title">DiffLens</div>
-        <div class="card-meta">Tool • Visual Diff • Developer Utility</div>
-      </div>
-    </a>
-    <a class="card" href="fractal-forge.html">
-      <div class="card-preview">🌿</div>
-      <div class="card-body">
-        <div class="card-title">Fractal Forge</div>
-        <div class="card-meta">Generative Art • Recursive Trees • Interactive</div>
-      </div>
-    </a>
-    <a class="card" href="particle-galaxy.html">
-      <div class="card-preview">🌌</div>
-      <div class="card-body">
-        <div class="card-title">Particle Galaxy</div>
-        <div class="card-meta">Generative Art • Space • Gravity • Interactive</div>
-      </div>
-    </a>
-    <a class="card" href="aurora-veil.html">
-      <div class="card-preview">◈</div>
-      <div class="card-body">
-        <div class="card-title">Aurora Veil</div>
-        <div class="card-meta">Generative Art • Ribbons • Recursive • Interactive</div>
-      </div>
-    </a>
-    <a class="card" href="neural-cosmos.html">
-      <div class="card-preview">🕸️</div>
-      <div class="card-body">
-        <div class="card-title">Neural Cosmos</div>
-        <div class="card-meta">Generative Art • Particle Network • Interactive</div>
-      </div>
-    </a>
-    <a class="card" href="threshold-frequencies.html">
-      <div class="card-preview">🎧</div>
-      <div class="card-body">
-        <div class="card-title">Threshold Frequencies</div>
-        <div class="card-meta">Playlist • 12 Tracks • Late-Night Focus</div>
-      </div>
-    </a>
-    <a class="card" href="nebula-weave.html">
-      <div class="card-preview">🌌</div>
-      <div class="card-body">
-        <div class="card-title">Nebula Weave</div>
-        <div class="card-meta">Generative Art • Filaments • Interactive</div>
-      </div>
-    </a>
-    <a class="card" href="breathing-canvas.html">
-      <div class="card-preview">◈</div>
-      <div class="card-body">
-        <div class="card-title">Breathing Canvas</div>
-        <div class="card-meta">Generative Art • Meditative • Interactive</div>
-      </div>
-    </a>
-    <a class="card" href="flow-field-particles.html">
-      <div class="card-preview" style="background: linear-gradient(135deg, #1a0a3e, #2a1a5e, #0a0a2f);">◈</div>
-      <div class="card-body">
-        <div class="card-title">Flow Field — Particles</div>
-        <div class="card-meta">Generative Art • Flow Field • 2 000 Particles • Interactive</div>
-      </div>
-    </a>
-    <a class="card" href="flow-field.html">
-      <div class="card-preview">🌊</div>
-      <div class="card-body">
-        <div class="card-title">Flow Field</div>
-        <div class="card-meta">Generative Art • Particles • Interactive • Perlin-like Noise</div>
-      </div>
-    </a>
-    <a class="card" href="chromatic-prism.html">
-      <div class="card-preview">🔮</div>
-      <div class="card-body">
-        <div class="card-title">Chromatic Prism</div>
-        <div class="card-meta">Generative Art • Kaleidoscope • Recursive • Interactive</div>
-      </div>
-    </a>
-    <a class="card" href="nebula-flow.html">
-      <div class="card-preview">🌌</div>
-      <div class="card-body">
-        <div class="card-title">Nebula Flow</div>
-        <div class="card-meta">Generative Art • 2 000 Particles • Flow Field • Interactive</div>
-      </div>
-    </a>
-    <a class="card" href="flow-field-visualizer.html">
-      <div class="card-preview">🌊</div>
-      <div class="card-body">
-        <div class="card-title">Flow Field Visualizer</div>
-        <div class="card-meta">Generative Art • Particles • Interactive • Aether Curiosity</div>
-      </div>
-    </a>
-    <a class="card" href="curiosity-tracker.html">
-      <div class="card-preview">◈</div>
-      <div class="card-body">
-        <div class="card-title">Curiosity Drop Tracker</div>
-        <div class="card-meta">Tool • Activity Log • Dashboard • LocalStorage</div>
-      </div>
-    </a>
-    <a class="card" href="resonant-topology.html">
-      <div class="card-preview">◈</div>
-      <div class="card-body">
-        <div class="card-title">Resonant Topology</div>
-        <div class="card-meta">Generative Art • Cymatic Field • Standing Waves • Interactive</div>
-      </div>
-    </a>
-    <a class="card" href="resonant-topology.html">
-      <div class="card-preview">◈</div>
-      <div class="card-body">
-        <div class="card-title">Resonant Topology</div>
-        <div class="card-meta">Generative Art • Cymatic Field • Standing Waves • Interactive</div>
-      </div>
-    </a>
-    <a class="card" href="first-snow.html">
-      <div class="card-preview">❄️</div>
-      <div class="card-body">
-        <div class="card-title">First Snow</div>
-        <div class="card-meta">Playlist • 12 Tracks • Winter • Atmospheric</div>
-      </div>
-    </a>
-    <a class="card" href="ethereal-flow.html">
-      <div class="card-preview">✨</div>
-      <div class="card-body">
-        <div class="card-title">Ethereal Flow</div>
-        <div class="card-meta">Generative Art • Flow Field • Interactive • Particle System</div>
-      </div>
-    </a>
-    <a class="card" href="void-choir.html">
-      <div class="card-preview">🎵</div>
-      <div class="card-body">
-        <div class="card-title">Void Choir</div>
-        <div class="card-meta">Generative Music • Ambient Synth • Interactive • Pentatonic</div>
-      </div>
-    </a>
-    <a class="card" href="pulse-breath.html">
-      <div class="card-preview">◎</div>
-      <div class="card-body">
-        <div class="card-title">Pulse — Breathing Timer</div>
-        <div class="card-meta">Tool • Meditation • 4 Patterns • Session Tracker</div>
-      </div>
-    </a>
-    <a class="card" href="cosmic-garden.html">
-      <div class="card-preview">🌸</div>
-      <div class="card-body">
-        <div class="card-title">Cosmic Garden</div>
-        <div class="card-meta">Generative Art • Interactive • Vines • Flowers • Particles</div>
-      </div>
-    </a>
-    <a class="card" href="cosmic-flow-field.html">
-      <div class="card-preview">✦</div>
-      <div class="card-body">
-        <div class="card-title">Cosmic Flow Field</div>
-        <div class="card-meta">Generative Art • Noise Field • Interactive • 6 Palettes</div>
-      </div>
-    </a>
-    <a class="card" href="resonant-bloom.html">
-      <div class="card-preview">🌸</div>
-      <div class="card-body">
-        <div class="card-title">Resonant Bloom</div>
-        <div class="card-meta">Generative Art • Harmonic • Interactive • 5 Palettes</div>
-      </div>
-    </a>
-    <a class="card" href="recursive-dreamscape.html">
-      <div class="card-preview">◈</div>
-      <div class="card-body">
-        <div class="card-title">Recursive Dreamscape</div>
-        <div class="card-meta">Generative Art • Recursive • Fractal • Interactive</div>
-      </div>
-    </a>
-    <a class="card" href="3-am-thoughts.html">
-      <div class="card-preview">🌙</div>
-      <div class="card-body">
-        <div class="card-title">3 AM Thoughts</div>
-        <div class="card-meta">Playlist • 12 Tracks • Late-Night • Introspective</div>
-      </div>
-    </a>
-    <a class="card" href="bioluminescent-flow-field.html">
-      <div class="card-preview">🌊</div>
-      <div class="card-body">
-        <div class="card-title">Bioluminescent Flow Field</div>
-        <div class="card-meta">Generative Art • Particles • Interactive • 4 Modes</div>
-      </div>
-    </a>
-    <a class="card" href="cymatic-mandala.html">
-      <div class="card-preview">◈</div>
-      <div class="card-body">
-        <div class="card-title">Cymatic Mandala</div>
-        <div class="card-meta">Generative Art • Standing Waves • Symmetry • Interactive</div>
-      </div>
-    </a>
-    <a class="card" href="cymatic-bloom-garden.html">
-      <div class="card-preview">🌸</div>
-      <div class="card-body">
-        <div class="card-title">Cymatic Bloom Garden</div>
-        <div class="card-meta">Generative Art • Chladni Patterns • Interactive • Organic Growth</div>
-      </div>
-    </a>
-    <a class="card" href="living-mandala.html">
-      <div class="card-preview">🕉️</div>
-      <div class="card-body">
-        <div class="card-title">Living Mandala</div>
-        <div class="card-meta">Generative Art • Symmetric Particles • 6 Palettes • Interactive</div>
-      </div>
-    </a>
-    <a class="card" href="nebula-weaver.html">
-      <div class="card-preview">🌌</div>
-      <div class="card-body">
-        <div class="card-title">Nebula Weaver</div>
-        <div class="card-meta">Generative Art • Constellation • Interactive • Mouse-Reactive</div>
-      </div>
-    </a>
-    <a class="card" href="nebula-typist.html">
-      <div class="card-preview">⌨️</div>
-      <div class="card-body">
-        <div class="card-title">Nebula Typist</div>
-        <div class="card-meta">Interactive • Typing • Generative Particles • 5 Modes</div>
-      </div>
-    </a>
-    <a class="card" href="regex-playground.html">
-      <div class="card-preview">⚡</div>
-      <div class="card-body">
-        <div class="card-title">Regex Playground</div>
-        <div class="card-meta">Tool • Developer Utility • Live Regex Tester</div>
-      </div>
-    </a>
-    <a class="card" href="rem-sleep.html">
-      <div class="card-preview">🌙</div>
-      <div class="card-body">
-        <div class="card-title">REM Sleep</div>
-        <div class="card-meta">Playlist • 12 Tracks • Late-Night • Dreamscape</div>
-      </div>
-    </a>
-    <a class="card" href="vault7-password.html">
-      <div class="card-preview">🔐</div>
-      <div class="card-body">
-        <div class="card-title">VAULT-7 // Password Generator</div>
-        <div class="card-meta">Tool • Secure • Crypto PRNG • Passphrases • Entropy Meter</div>
-      </div>
-    </a>
-    <a class="card" href="2026-11-28-aurora-fractal-explorer.html">
-      <div class="card-preview">🌌</div>
-      <div class="card-body">
-        <div class="card-title">Aurora Fractal Explorer</div>
-        <div class="card-meta">Generative Art • Fractal Trees • Aurora Ribbons • Mouse-Reactive • Burst Particles</div>
-      </div>
-    </a>
-    <a class="card" href="singularity-bloom.html">
-      <div class="card-preview">🌸</div>
-      <div class="card-body">
-        <div class="card-title">Singularity Bloom</div>
-        <div class="card-meta">Generative Art • Gravity • Particles • Interactive • 6 Palettes</div>
-      </div>
-    </a>
-    <a class="card" href="holographic-interference-chamber.html">
-      <div class="card-preview">◈</div>
-      <div class="card-body">
-        <div class="card-title">Holographic Interference Chamber</div>
-        <div class="card-meta">Generative Art • Moiré • Standing Waves • Interactive • Cymatics</div>
-      </div>
-    </a>
-    <a class="card" href="tectonic-forge.html">
-      <div class="card-preview">⛰️</div>
-      <div class="card-body">
-        <div class="card-title">Tectonic Forge</div>
-        <div class="card-meta">Generative Art • Geology • Continental Drift • Elevation Map • Interactive</div>
-      </div>
-    </a>
-    <a class="card" href="bonsai-garden.html">
-      <div class="card-preview">🌿</div>
-      <div class="card-body">
-        <div class="card-title">Bonsai Garden</div>
-        <div class="card-meta">Interactive • Digital Bonsai • Seasons • Pruning • Meditative</div>
-      </div>
-    </a>
-    <a class="card" href="metaball-chamber.html">
-      <div class="card-preview">🫧</div>
-      <div class="card-body">
-        <div class="card-title">Metaball Blob Chamber</div>
-        <div class="card-meta">Generative Art • Metaballs • Organic • Interactive • 5 Palettes</div>
-      </div>
-    </a>
-    <a class="card" href="aurora-silk.html">
-      <div class="card-preview">🪢</div>
-      <div class="card-body">
-        <div class="card-title">Aurora Silk</div>
-        <div class="card-meta">Generative Art • Flowing Ribbons • Interactive • 6 Palettes</div>
-      </div>
-    </a>
-    <a class="card" href="unix-timestamp-explorer.html">
-      <div class="card-preview">⏳</div>
-      <div class="card-body">
-        <div class="card-title">Unix Timestamp Explorer</div>
-        <div class="card-meta">Tool • Developer Utility • Convert • Slider • Notable Dates</div>
-      </div>
-    </a>
-    <a class="card" href="signal-drift.html">
-      <div class="card-preview">📡</div>
-      <div class="card-body">
-        <div class="card-title">Signal Drift</div>
-        <div class="card-meta">Game • Space Explorer • Signal Hunting • Story Fragments • 9 Transmissions</div>
-      </div>
-    </a>
-    <a class="card" href="fluid-dynamics-lab.html">
-      <div class="card-preview">🌊</div>
-      <div class="card-body">
-        <div class="card-title">Fluid Dynamics Lab</div>
-        <div class="card-meta">Generative Art • Navier-Stokes • Interactive • 7 Palettes • Vorticity</div>
-      </div>
-    </a>
-    <a class="card" href="quantum-garden.html">
-      <div class="card-preview">⚛️</div>
-      <div class="card-body">
-        <div class="card-title">Quantum Garden</div>
-        <div class="card-meta">Generative Art • Superposition • Entanglement • Interactive • 1 000 Particles</div>
-      </div>
-    </a>
-    <a class="card" href="2026-12-02-bioluminescent-tide-pool.html">
-      <div class="card-preview">🪼</div>
-      <div class="card-body">
-        <div class="card-title">Bioluminescent Tide Pool</div>
-        <div class="card-meta">Generative Art • Jellyfish • Plankton • Mouse-Reactive • Deep Ocean</div>
-      </div>
-    </a>
-    <a class="card" href="resonant-lattice.html">
-      <div class="card-preview">◈</div>
-      <div class="card-body">
-        <div class="card-title">Resonant Lattice</div>
-        <div class="card-meta">Generative Art • Cymatic Field • Standing Waves • Interactive • Mouse-Reactive</div>
-      </div>
-    </a>
-    <a class="card" href="cosmic-dendrite.html">
-      <div class="card-preview">🕸️</div>
-      <div class="card-body">
-        <div class="card-title">Cosmic Dendrite</div>
-        <div class="card-meta">Generative Art • Particle Network • Interactive • Mouse-Reactive • 5 Palettes</div>
-      </div>
-    </a>
-    <a class="card" href="orbit-forge.html">
-      <div class="card-preview">🪐</div>
-      <div class="card-body">
-        <div class="card-title">Orbit Forge</div>
-        <div class="card-meta">Game • Gravity Sandbox • Orbital Physics • Merge • 6 Palettes</div>
-      </div>
-    </a>
-    <a class="card" href="julia-set-explorer.html">
-      <div class="card-preview">❋</div>
-      <div class="card-body">
-        <div class="card-title">Julia Set Explorer</div>
-        <div class="card-meta">Generative Art • Fractals • Mandelbrot • Interactive • 8 Palettes</div>
-      </div>
-    </a>
-    <a class="card" href="gradient-forge.html">
-      <div class="card-preview">🎨</div>
-      <div class="card-body">
-        <div class="card-title">Gradient Forge</div>
-        <div class="card-meta">Tool • CSS Generator • Interactive • Copy-Ready • 3 Types</div>
-      </div>
-    </a>
-    <a class="card" href="turbulent-flow.html">
-      <div class="card-preview">◈</div>
-      <div class="card-body">
-        <div class="card-title">Turbulent Flow</div>
-        <div class="card-meta">Generative Art • Particles • Interactive • 6 Palettes • Mouse-Reactive</div>
-      </div>
-    </a>
-    <a class="card" href="cymatic-loom.html">
-      <div class="card-preview">◈</div>
-      <div class="card-body">
-        <div class="card-title">Cymatic Loom</div>
-        <div class="card-meta">Generative Art • Cymatic Field • Standing Waves • Interactive</div>
-      </div>
-    </a>
-    <a class="card" href="neural-flow-field.html">
-      <div class="card-preview">🧠</div>
-      <div class="card-body">
-        <div class="card-title">Neural Flow Field</div>
-        <div class="card-meta">Generative Art • Flow Field • 3 000 Particles • Interactive • 5 Palettes</div>
-      </div>
-    </a>
-    <a class="card" href="suminagashi.html">
-      <div class="card-preview">🎨</div>
-      <div class="card-body">
-        <div class="card-title">Suminagashi — Floating Ink</div>
-        <div class="card-meta">Generative Art • Japanese Marbling • Interactive • Ripples • 6 Palettes</div>
-      </div>
-    </a>
-    <a class="card" href="void-pendulum.html">
-      <div class="card-preview">◎</div>
-      <div class="card-body">
-        <div class="card-title">Void Pendulum</div>
-        <div class="card-meta">Game • Gravity • Pendulum Physics • Star Collecting • Streak Combo</div>
-      </div>
-    </a>
-    <a class="card" href="liquid-light-synthesizer.html">
-      <div class="card-preview">💡</div>
-      <div class="card-body">
-        <div class="card-title">Liquid Light Synthesizer</div>
-        <div class="card-meta">Generative Art • Light Ribbons • Interactive • 5 Palettes</div>
-      </div>
-    </a>
-    <a class="card" href="starforge.html">
-      <div class="card-preview">✦</div>
-      <div class="card-body">
-        <div class="card-title">Starforge</div>
-        <div class="card-meta">Generative Art • Starfield • Nebulae • Constellation • Supernovae</div>
-      </div>
-    </a>
-    <a class="card" href="cymatic-resonance-chamber.html">
-      <div class="card-preview">◈</div>
-      <div class="card-body">
-        <div class="card-title">Cymatic Resonance Chamber</div>
-        <div class="card-meta">Generative Art • Standing Waves • Interactive • 5 Modes</div>
-      </div>
-    </a>
-    <a class="card" href="magnetic-storm.html">
-      <div class="card-preview">⧫</div>
-      <div class="card-body">
-        <div class="card-title">Magnetic Storm</div>
-        <div class="card-meta">Generative Art • Field Lines • Particles • 5 Palettes • Interactive</div>
-      </div>
-    </a>
-    <a class="card" href="long-now.html">
-      <div class="card-preview">🕰️</div>
-      <div class="card-body">
-        <div class="card-title">The Long Now</div>
-        <div class="card-meta">Playlist • 12 Tracks • Deep Time • Geological</div>
-      </div>
-    </a>
-    <a class="card" href="cellular-automaton-sandbox.html">
-      <div class="card-preview">🧬</div>
-      <div class="card-body">
-        <div class="card-title">Cellular Automaton Sandbox</div>
-        <div class="card-meta">Generative • 9 Rules • Patterns • Interactive Grid</div>
-      </div>
-    </a>
-    <a class="card" href="liquid-chrome.html">
-      <div class="card-preview">🪞</div>
-      <div class="card-body">
-        <div class="card-title">Liquid Chrome</div>
-        <div class="card-meta">Generative Art • Metaballs • Mouse-Reactive • Interactive</div>
-      </div>
-    </a>
-    <a class="card" href="phosphor-garden.html">
-      <div class="card-preview">🌱</div>
-      <div class="card-body">
-        <div class="card-title">Phosphor Garden</div>
-        <div class="card-meta">Generative Art • Bioluminescent Plants • Interactive • 6 Palettes</div>
-      </div>
-    </a>
-    <a class="card" href="2026-12-09-moire-veil.html">
-      <div class="card-preview" style="background: linear-gradient(135deg, #7b2fff, #00d4ff, #ff2ecb);">◈</div>
-      <div class="card-body">
-        <div class="card-title">Moiré Veil</div>
-        <div class="card-meta">Generative Art • Moiré Interference • Mouse-Reactive • 8 Palettes</div>
-      </div>
-    </a>
-    <a class="card" href="northern-lights.html">
-      <div class="card-preview">❆</div>
-      <div class="card-body">
-        <div class="card-title">Northern Lights</div>
-        <div class="card-meta">Playlist • December Listening • 12 Tracks • Winter Solstice</div>
-      </div>
-    </a>
-    <a class="card" href="phonon-forge.html">
-      <div class="card-preview">◈</div>
-      <div class="card-body">
-        <div class="card-title">Phonon Forge</div>
-        <div class="card-meta">Generative Art • Cymatic Resonance • Standing Waves • Interactive • 6 Modes</div>
-      </div>
-    </a>
-    <a class="card" href="2026-12-10-phosphor-veil.html">
-      <div class="card-preview" style="background: linear-gradient(135deg, #0a2a1a, #1a4a3a, #2a6a5a);">◈</div>
-      <div class="card-body">
-        <div class="card-title">Phosphor Veil</div>
-        <div class="card-meta">Generative Art • Light Filaments • Interactive • Bioluminescent • Mouse-Reactive</div>
-      </div>
-    </a>
-    <a class="card" href="flux-generator.html">
-      <div class="card-preview" style="background: linear-gradient(135deg, #0f172a, #1e3a5f, #0e7490);">⚛</div>
-      <div class="card-body">
-        <div class="card-title">Aether Flux</div>
-        <div class="card-meta">Generative Art • Geometry • Interactive • 4 Modes</div>
-      </div>
-    </a>
-    <a class="card" href="infinite-typewriter.html">
-      <div class="card-preview" style="background: linear-gradient(135deg, #1a0a2e, #2a1a4e, #0a0a1e);">⌨️</div>
-      <div class="card-body">
-        <div class="card-title">Infinite Typewriter</div>
-        <div class="card-meta">Interactive • Typing • Generative Particles • 6 Palettes • Scroll to Switch</div>
-      </div>
-    </a>
-    <a class="card" href="frost-fragment.html">
-      <div class="card-preview" style="background: linear-gradient(135deg, #1a2a3a, #2a3a4a, #1a3a4a);">❄️</div>
-      <div class="card-body">
-        <div class="card-title">Frost Fragment</div>
-        <div class="card-meta">Generative Art • Crystal Growth • Interactive • 5 Palettes</div>
-      </div>
-    </a>
-    <a class="card" href="contrast-forge.html">
-      <div class="card-preview" style="background: linear-gradient(135deg, #667eea, #764ba2);">◐</div>
-      <div class="card-body">
-        <div class="card-title">Contrast Forge</div>
-        <div class="card-meta">Tool • WCAG • Color Contrast • Live Preview • Developer Utility</div>
-      </div>
-    </a>
-    <a class="card" href="neural-constellation.html">
-      <div class="card-preview" style="background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);">◈</div>
-      <div class="card-body">
-        <div class="card-title">Neural Constellation</div>
-        <div class="card-meta">Generative Art • Neural Network • Particles • Interactive</div>
-      </div>
-    </a>
-    <a class="card" href="2026-12-12-morse-lighthouse.html">
-      <div class="card-preview">⚡</div>
-      <div class="card-body">
-        <div class="card-title">Morse Lighthouse</div>
-        <div class="card-meta">Interactive • Morse Code • Lighthouse Beam • Audio • Ocean Scene</div>
-      </div>
-    </a>
-    <a class="card" href="2026-12-12-sumi-ink-drop.html">
-      <div class="card-preview" style="background: linear-gradient(135deg, #1a1816, #2a2520, #0e0d0b);">🖌️</div>
-      <div class="card-body">
-        <div class="card-title">Sumi Ink Drop</div>
-        <div class="card-meta">Generative Art • Suminagashi • Ink Marbling • Interactive • 4 Palettes</div>
-      </div>
-    </a>
+
+    <a href="builds/star-forge.html" class="card" target="_blank">
+      <div class="card-icon">✦</div>
+      <h2>STAR FORGE</h2>
+      <p>Click and drag to forge stars into orbit. Watch them pulse, trail, and dance around a gravitational center. Launch them with velocity by dragging.</p>
+      <div class="meta">Interactive · Generative · 2026-12-13</div>
+    </a>
+
   </div>
 </body>
 </html>
