@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cymatic Resonance Chamber</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a0f;
+    overflow: hidden;
+    font-family: 'Courier New', monospace;
+    color: #8af;
+    cursor: crosshair;
+  }
+  canvas { display: block; }
+  #ui {
+    position: fixed;
+    top: 20px;
+    left: 20px;
+    z-index: 10;
+    background: rgba(10,10,20,0.85);
+    border: 1px solid rgba(100,180,255,0.3);
+    padding: 16px 20px;
+    border-radius: 8px;
+    font-size: 12px;
+    line-height: 1.8;
+    backdrop-filter: blur(10px);
+    min-width: 240px;
+  }
+  #ui h2 {
+    font-size: 14px;
+    letter-spacing: 3px;
+    color: #6df;
+    margin-bottom: 8px;
+    text-transform: uppercase;
+    border-bottom: 1px solid rgba(100,180,255,0.2);
+    padding-bottom: 6px;
+  }
+  #ui .param { display: flex; justify-content: space-between; gap: 12px; }
+  #ui .label { color: #888; }
+  #ui .val { color: #aef; font-weight: bold; }
+  #ui .slider { width: 100%; margin: 4px 0 10px; accent-color: #6af; }
+  #hint {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 11px;
+    color: rgba(100,180,255,0.5);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    pointer-events: none;
+  }
+  #title {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    font-size: 11px;
+    letter-spacing: 4px;
+    color: rgba(100,180,255,0.4);
+    text-transform: uppercase;
+    text-align: right;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<div id="ui">
+  <h2>Resonance Chamber</h2>
+  <div class="param"><span class="label">Frequency</span><span class="val" id="freqVal">220 Hz</span></div>
+  <input type="range" class="slider" id="freq" min="60" max="880" value="220">
+  <div class="param"><span class="label">Harmonics</span><span class="val" id="harmVal">5</span></div>
+  <input type="range" class="slider" id="harmonics" min="1" max="12" value="5">
+  <div class="param"><span class="label">Damping</span><span class="val" id="dampVal">0.92</span></div>
+  <input type="range" class="slider" id="damping" min="80" max="99" value="92">
+  <div class="param"><span class="label">Mode</span><span class="val" id="modeVal">chladni</span></div>
+  <div style="margin-top:10px;">
+    <button id="modeBtn" style="background:rgba(100,180,255,0.15);border:1px solid rgba(100,180,255,0.3);color:#8af;padding:4px 12px;cursor:pointer;font-family:inherit;font-size:11px;border-radius:4px;">Cycle Mode</button>
+  </div>
+</div>
+<div id="title">Cymatic Resonance<br>v1.0</div>
+<div id="hint">click to excite · drag to sculpt · scroll to tune</div>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H;
+function resize() {
+  W = canvas.width = innerWidth;
+  H = canvas.height = innerHeight;
+}
+resize();
+addEventListener('resize', resize);
+
+let freq = 220, harmonics = 5, damping = 0.92;
+let mode = 0;
+const modes = ['chladni', 'wave', 'lissajous', 'mandala'];
+let mouse = { x: W/2, y: H/2, active: false, clicking: false };
+let time = 0;
+let excitations = [];
+let particles = [];
+
+class Particle {
+  constructor(x, y, amp) {
+    this.x = x; this.y = y;
+    this.ox = x; this.oy = y;
+    this.vx = 0; this.vy = 0;
+    this.amp = amp || 1;
+    this.life = 1;
+    this.decay = 0.003 + Math.random() * 0.008;
+    this.hue = 190 + Math.random() * 60;
+  }
+  update() {
+    const fx = (this.x - W/2) / (W/2);
+    const fy = (this.y - H/2) / (H/2);
+    let force = 0, angle = 0;
+    const m = modes[mode];
+    if (m === 'chladni') {
+      for (let h = 1; h <= harmonics; h++) {
+        const k = h * freq * 0.008;
+        force += Math.sin(k * fx * Math.PI) * Math.sin(k * fy * Math.PI) / h;
+      }
+      force *= 30 * this.amp;
+      angle = Math.atan2(fy, fx) + force * 0.05;
+    } else if (m === 'wave') {
+      for (let h = 1; h <= harmonics; h++) {
+        const k = h * freq * 0.005;
+        force += Math.sin(k * (fx + fy) + time * 2) / h;
+      }
+      force *= 20 * this.amp;
+      angle = force * 0.3;
+    } else if (m === 'lissajous') {
+      const a = freq * 0.01, b = freq * 0.013;
+      force = Math.sin(a * time + Math.atan2(fy, fx)) * Math.cos(b * time);
+      force *= 25 * this.amp;
+      angle = time * 0.5;
+    } else {
+      const k = freq * 0.006;
+      for (let h = 1; h <= harmonics; h++) {
+        const r = Math.sqrt(fx*fx + fy*fy);
+        force += Math.sin(k * h * r * 4 - time * h * 0.5) / (h * r + 0.5);
+      }
+      force *= 20 * this.amp;
+      angle = Math.atan2(fy, fx) + time;
+    }
+    this.vx += Math.cos(angle) * force * 0.1;
+    this.vy += Math.sin(angle) * force * 0.1;
+    this.vx *= damping; this.vy *= damping;
+    this.x += this.vx; this.y += this.vy;
+    this.life -= this.decay;
+  }
+  draw() {
+    const a = this.life * 0.8;
+    const sz = 1 + this.amp * 2.5;
+    ctx.fillStyle = `hsla(${this.hue}, 80%, 65%, ${a})`;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, sz, 0, Math.PI * 2);
+    ctx.fill();
+    if (this.amp > 0.5) {
+      ctx.strokeStyle = `hsla(${this.hue + 20}, 90%, 75%, ${a * 0.3})`;
+      ctx.lineWidth = 0.5;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, sz * 3, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+}
+
+class Excitation {
+  constructor(x, y, strength) {
+    this.x = x; this.y = y;
+    this.strength = strength || 1;
+    this.radius = 0;
+    this.maxRadius = 150 + Math.random() * 100;
+    this.life = 1;
+  }
+  update() {
+    this.radius += 3;
+    this.life = 1 - this.radius / this.maxRadius;
+    if (this.life > 0) {
+      const count = Math.floor(8 * this.strength);
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = this.radius * (0.5 + Math.random() * 0.5);
+        particles.push(new Particle(
+          this.x + Math.cos(a) * r,
+          this.y + Math.sin(a) * r,
+          this.strength * this.life * 0.8
+        ));
+      }
+    }
+  }
+}
+
+// Audio
+let audioCtx, oscs = [], gainNode;
+function initAudio() {
+  if (audioCtx) return;
+  audioCtx = new (AudioContext || webkitAudioContext)();
+  gainNode = audioCtx.createGain();
+  gainNode.gain.value = 0.03;
+  gainNode.connect(audioCtx.destination);
+}
+function playTone(f) {
+  if (!audioCtx) return;
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type = 'sine';
+  o.frequency.value = f;
+  g.gain.value = 0.02;
+  g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 1.5);
+  o.connect(g); g.connect(gainNode);
+  o.start(); o.stop(audioCtx.currentTime + 1.5);
+}
+
+// Input
+canvas.addEventListener('mousedown', e => {
+  mouse.clicking = true;
+  initAudio();
+  for (let h = 1; h <= harmonics; h++) playTone(freq * h);
+  excitations.push(new Excitation(e.clientX, e.clientY, 1.2));
+});
+canvas.addEventListener('mouseup', () => mouse.clicking = false);
+canvas.addEventListener('mousemove', e => {
+  mouse.x = e.clientX; mouse.y = e.clientY;
+  mouse.active = true;
+  if (mouse.clicking && Math.random() < 0.3) {
+    excitations.push(new Excitation(e.clientX, e.clientY, 0.4));
+  }
+});
+canvas.addEventListener('wheel', e => {
+  freq = Math.max(60, Math.min(880, freq - e.deltaY * 0.5));
+  document.getElementById('freq').value = freq;
+  document.getElementById('freqVal').textContent = Math.round(freq) + ' Hz';
+  initAudio(); playTone(freq);
+});
+
+// Touch
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault(); initAudio();
+  for (let h = 1; h <= harmonics; h++) playTone(freq * h);
+  const t = e.touches[0];
+  excitations.push(new Excitation(t.clientX, t.clientY, 1.2));
+}, { passive: false });
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  const t = e.touches[0];
+  mouse.x = t.clientX; mouse.y = t.clientY;
+  if (Math.random() < 0.3) excitations.push(new Excitation(t.clientX, t.clientY, 0.4));
+}, { passive: false });
+
+// UI
+document.getElementById('freq').oninput = e => {
+  freq = +e.target.value;
+  document.getElementById('freqVal').textContent = Math.round(freq) + ' Hz';
+};
+document.getElementById('harmonics').oninput = e => {
+  harmonics = +e.target.value;
+  document.getElementById('harmVal').textContent = harmonics;
+};
+document.getElementById('damping').oninput = e => {
+  damping = +e.target.value / 100;
+  document.getElementById('dampVal').textContent = damping.toFixed(2);
+};
+document.getElementById('modeBtn').onclick = () => {
+  mode = (mode + 1) % modes.length;
+  document.getElementById('modeVal').textContent = modes[mode];
+};
+
+// Ambient
+setInterval(() => {
+  if (particles.length < 400) {
+    const x = Math.random() * W, y = Math.random() * H;
+    particles.push(new Particle(x, y, 0.3 + Math.random() * 0.3));
+  }
+}, 200);
+
+setInterval(() => {
+  if (Math.random() < 0.4) {
+    excitations.push(new Excitation(Math.random() * W, Math.random() * H, 0.6));
+  }
+}, 2000);
+
+// Render loop
+function draw() {
+  time += 0.016;
+  // Fade trail
+  ctx.fillStyle = `rgba(10, 10, 18, ${mode === 'wave' ? 0.06 : 0.12})`;
+  ctx.fillRect(0, 0, W, H);
+
+  // Grid lines (subtle)
+  ctx.strokeStyle = 'rgba(60, 120, 200, 0.03)';
+  ctx.lineWidth = 1;
+  const gs = 60;
+  for (let x = gs; x < W; x += gs) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+  }
+  for (let y = gs; y < H; y += gs) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+
+  // Center circle (Chladni plate outline)
+  ctx.strokeStyle = 'rgba(80, 160, 255, 0.08)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(W/2, H/2, Math.min(W, H) * 0.35, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Mouse influence glow
+  if (mouse.active) {
+    const grd = ctx.createRadialGradient(mouse.x, mouse.y, 0, mouse.x, mouse.y, 120);
+    grd.addColorStop(0, 'rgba(100, 180, 255, 0.05)');
+    grd.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = grd;
+    ctx.fillRect(mouse.x - 120, mouse.y - 120, 240, 240);
+  }
+
+  // Update & draw excitations
+  excitations = excitations.filter(e => e.life > 0);
+  excitations.forEach(e => e.update());
+
+  // Update & draw particles
+  particles = particles.filter(p => p.life > 0 && p.x > -50 && p.x < W+50 && p.y > -50 && p.y < H+50);
+  if (particles.length > 2000) particles.splice(0, particles.length - 2000);
+  particles.forEach(p => { p.update(); p.draw(); });
+
+  // Connect nearby particles
+  ctx.strokeStyle = 'rgba(80, 160, 255, 0.04)';
+  ctx.lineWidth = 0.5;
+  for (let i = 0; i < particles.length; i += 3) {
+    for (let j = i + 1; j < particles.length; j += 3) {
+      const dx = particles[i].x - particles[j].x;
+      const dy = particles[i].y - particles[j].y;
+      const d = dx*dx + dy*dy;
+      if (d < 1800) {
+        const a = (1 - d / 1800) * 0.06 * Math.min(particles[i].life, particles[j].life);
+        ctx.strokeStyle = `rgba(80, 160, 255, ${a})`;
+        ctx.beginPath();
+        ctx.moveTo(particles[i].x, particles[i].y);
+        ctx.lineTo(particles[j].x, particles[j].y);
+        ctx.stroke();
+      }
+    }
+  }
+
+  // Frequency waveform at bottom
+  ctx.strokeStyle = 'rgba(100, 200, 255, 0.15)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = 0; x < W; x += 3) {
+    const t = x / W;
+    const y = H - 30 + Math.sin(t * freq * 0.1 + time * 3) * 15 * Math.sin(t * Math.PI);
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + 1, y);
+  }
+  ctx.stroke();
+
+  requestAnimationFrame(draw);
+}
+draw();
+</script>
+</body>
+</html>
