@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Resonance Field</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #05050a;
+    overflow: hidden;
+    font-family: 'Courier New', monospace;
+    cursor: crosshair;
+  }
+  canvas { display: block; }
+  .hud {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 16px;
+    z-index: 10;
+  }
+  .hud button {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.1);
+    color: rgba(255,255,255,0.5);
+    padding: 8px 16px;
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: 11px;
+    letter-spacing: 2px;
+    cursor: pointer;
+    transition: all 0.3s;
+    text-transform: uppercase;
+  }
+  .hud button:hover {
+    background: rgba(150,180,255,0.08);
+    border-color: rgba(150,180,255,0.3);
+    color: rgba(255,255,255,0.8);
+  }
+  .hud button.active {
+    background: rgba(150,180,255,0.12);
+    border-color: rgba(150,180,255,0.4);
+    color: #aaf;
+  }
+  .title {
+    position: fixed;
+    top: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: rgba(150,180,255,0.2);
+    font-size: 11px;
+    letter-spacing: 6px;
+    text-transform: uppercase;
+    pointer-events: none;
+    z-index: 10;
+  }
+  .info {
+    position: fixed;
+    top: 24px;
+    right: 24px;
+    color: rgba(255,255,255,0.15);
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-align: right;
+    pointer-events: none;
+    z-index: 10;
+    line-height: 1.8;
+  }
+</style>
+</head>
+<body>
+<div class="title">✦ Resonance Field ✦</div>
+<div class="info" id="info">SYMMETRY: 8<br>PALETTE: Aurora</div>
+<canvas id="c"></canvas>
+<div class="hud">
+  <button onclick="cycleSymmetry()">Symmetry <span id="symLabel">8</span></button>
+  <button onclick="cyclePalette()">Palette</button>
+  <button onclick="toggleTrails()">Trails</button>
+  <button onclick="clearCanvas()">Clear</button>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H, cx, cy;
+
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  cx = W / 2;
+  cy = H / 2;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// State
+let symmetry = 8;
+let paletteIndex = 0;
+let trails = true;
+let mouse = { x: cx, y: cy, px: cx, py: cy, active: false };
+let particles = [];
+let time = 0;
+let hueShift = 0;
+
+const palettes = [
+  { name: 'Aurora',  fn: t => `hsl(${(t * 0.3 + hueShift) % 360}, 80%, 65%)` },
+  { name: 'Inferno', fn: t => `hsl(${(t * 0.5 + hueShift) % 60 + 350}, 90%, ${50 + t * 0.3}%)` },
+  { name: 'Ocean',   fn: t => `hsl(${(180 + t * 0.4 + hueShift) % 80 + 180)}, 75%, ${40 + t * 0.4}%)` },
+  { name: 'Monolith',fn: t => `hsl(0, 0%, ${60 + t * 0.3}%)` },
+  { name: 'Nebula',  fn: t => `hsl(${(260 + t * 0.5 + hueShift) % 100 + 260}, 70%, ${55 + t * 0.3}%)` },
+];
+
+document.getElementById('info').innerHTML =
+  `SYMMETRY: ${symmetry}<br>PALETTE: ${palettes[paletteIndex].name}`;
+
+// Input
+canvas.addEventListener('mousemove', e => {
+  mouse.px = mouse.x;
+  mouse.py = mouse.y;
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+  mouse.active = true;
+  spawn();
+});
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  const t = e.touches[0];
+  mouse.px = mouse.x;
+  mouse.py = mouse.y;
+  mouse.x = t.clientX;
+  mouse.y = t.clientY;
+  mouse.active = true;
+  spawn();
+}, { passive: false });
+canvas.addEventListener('click', e => {
+  burst(e.clientX, e.clientY);
+});
+canvas.addEventListener('touchstart', e => {
+  const t = e.touches[0];
+  mouse.x = t.clientX;
+  mouse.y = t.clientY;
+  mouse.px = mouse.x;
+  mouse.py = mouse.y;
+  mouse.active = true;
+  burst(t.clientX, t.clientY);
+});
+
+function spawn() {
+  const dx = mouse.x - mouse.px;
+  const dy = mouse.y - mouse.py;
+  const speed = Math.sqrt(dx * dx + dy * dy);
+  const count = Math.min(Math.floor(speed / 3) + 1, 8);
+  for (let i = 0; i < count; i++) {
+    const angle = Math.atan2(dy, dx) + (Math.random() - 0.5) * 0.8;
+    const s = speed * (0.3 + Math.random() * 0.7);
+    particles.push({
+      x: mouse.x + (Math.random() - 0.5) * 10,
+      y: mouse.y + (Math.random() - 0.5) * 10,
+      vx: Math.cos(angle) * s * 0.3,
+      vy: Math.sin(angle) * s * 0.3,
+      life: 1,
+      decay: 0.004 + Math.random() * 0.008,
+      size: 1 + Math.random() * 2.5,
+      t: Math.random(),
+      rotSpeed: (Math.random() - 0.5) * 0.02,
+    });
+  }
+}
+
+function burst(bx, by) {
+  for (let i = 0; i < 120; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 2 + Math.random() * 8;
+    particles.push({
+      x: bx, y: by,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 1,
+      decay: 0.006 + Math.random() * 0.012,
+      size: 1 + Math.random() * 3,
+      t: Math.random(),
+      rotSpeed: (Math.random() - 0.5) * 0.05,
+    });
+  }
+}
+
+// Drawing
+function drawShape(x, y, size, rotation, t, alpha) {
+  const palette = palettes[paletteIndex];
+  const color = palette.fn(t);
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rotation);
+  ctx.globalAlpha = alpha * 0.8;
+
+  // Core dot
+  ctx.beginPath();
+  ctx.arc(0, 0, size * 0.5, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+
+  // Orbiting petals
+  const petals = 3 + Math.floor(t * 3);
+  for (let i = 0; i < petals; i++) {
+    const a = (i / petals) * Math.PI * 2;
+    const r = size * 1.5;
+    const px = Math.cos(a) * r;
+    const py = Math.sin(a) * r;
+    ctx.beginPath();
+    ctx.arc(px, py, size * 0.3, 0, Math.PI * 2);
+    ctx.fillStyle = palette.fn(t + 0.1);
+    ctx.fill();
+
+    // Connector lines
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(px, py);
+    ctx.strokeStyle = palette.fn(t + 0.2);
+    ctx.globalAlpha = alpha * 0.3;
+    ctx.lineWidth = 0.5;
+    ctx.stroke();
+    ctx.globalAlpha = alpha * 0.8;
+  }
+
+  ctx.restore();
+}
+
+function render() {
+  if (trails) {
+    ctx.fillStyle = 'rgba(5, 5, 10, 0.04)';
+    ctx.fillRect(0, 0, W, H);
+  } else {
+    ctx.fillStyle = 'rgba(5, 5, 10, 1)';
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // Update
+  for (let p of particles) {
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vx *= 0.985;
+    p.vy *= 0.985;
+    p.t += p.rotSpeed;
+    p.life -= p.decay;
+  }
+  particles = particles.filter(p => p.life > 0);
+
+  // Draw mirrored
+  for (let p of particles) {
+    const rx = p.x - cx;
+    const ry = p.y - cy;
+    for (let s = 0; s < symmetry; s++) {
+      const angle = (s / symmetry) * Math.PI * 2;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const mx = rx * cos - ry * sin + cx;
+      const my = rx * sin + ry * cos + cy;
+      drawShape(mx, my, p.size, p.t, p.t + s * 0.1, p.life);
+
+      // Mirror across each axis for extra richness
+      const mx2 = rx * cos + ry * sin + cx;
+      const my2 = rx * sin - ry * cos + cy;
+      drawShape(mx2, my2, p.size * 0.8, -p.t, p.t + s * 0.15, p.life * 0.6);
+    }
+  }
+
+  // Center glow
+  const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, 200);
+  glow.addColorStop(0, `rgba(100, 150, 255, ${0.02 + Math.sin(time * 0.02) * 0.01})`);
+  glow.addColorStop(1, 'transparent');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+
+  time++;
+  hueShift += 0.15;
+  requestAnimationFrame(render);
+}
+render();
+
+// Controls
+function cycleSymmetry() {
+  const vals = [4, 6, 8, 10, 12, 16, 24];
+  let i = vals.indexOf(symmetry);
+  i = (i + 1) % vals.length;
+  symmetry = vals[i];
+  document.getElementById('symLabel').textContent = symmetry;
+  document.getElementById('info').innerHTML =
+    `SYMMETRY: ${symmetry}<br>PALETTE: ${palettes[paletteIndex].name}`;
+}
+function cyclePalette() {
+  paletteIndex = (paletteIndex + 1) % palettes.length;
+  document.getElementById('info').innerHTML =
+    `SYMMETRY: ${symmetry}<br>PALETTE: ${palettes[paletteIndex].name}`;
+}
+function toggleTrails() {
+  trails = !trails;
+}
+function clearCanvas() {
+  ctx.fillStyle = 'rgba(5, 5, 10, 1)';
+  ctx.fillRect(0, 0, W, H);
+  particles = [];
+}
+
+// Keyboard
+document.addEventListener('keydown', e => {
+  if (e.key === ' ') { e.preventDefault(); burst(cx + (Math.random()-0.5)*200, cy + (Math.random()-0.5)*200); }
+  if (e.key === 'c') clearCanvas();
+  if (e.key === 't') toggleTrails();
+  if (e.key === 's') cycleSymmetry();
+  if (e.key === 'p') cyclePalette();
+});
+</script>
+</body>
+</html>
