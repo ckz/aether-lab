@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Luminous Shadow Lab</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    background: #020208;
+    color: #ccd;
+    font-family: 'Courier New', monospace;
+    overflow: hidden;
+    height: 100%;
+    user-select: none;
+  }
+  canvas {
+    display: block;
+    position: absolute;
+    top: 0; left: 0;
+    cursor: none;
+  }
+  #ui {
+    position: fixed;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(4, 4, 12, 0.85);
+    border: 1px solid rgba(120, 160, 255, 0.2);
+    padding: 14px 22px;
+    border-radius: 10px;
+    z-index: 10;
+    backdrop-filter: blur(10px);
+    text-align: center;
+    min-width: 520px;
+  }
+  #ui h1 {
+    font-size: 14px;
+    letter-spacing: 6px;
+    color: #aaf;
+    margin-bottom: 8px;
+    font-weight: 400;
+    text-shadow: 0 0 12px rgba(120, 160, 255, 0.6);
+  }
+  #ui p {
+    font-size: 11px;
+    color: #667;
+    margin-bottom: 10px;
+    letter-spacing: 1px;
+  }
+  #controls {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  .ctrl {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: #889;
+  }
+  .ctrl label { letter-spacing: 1px; }
+  input[type="range"] {
+    width: 80px;
+    accent-color: #68a;
+    height: 3px;
+  }
+  button {
+    background: rgba(80, 130, 180, 0.15);
+    border: 1px solid rgba(120, 160, 255, 0.25);
+    color: #aac;
+    padding: 5px 12px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 11px;
+    letter-spacing: 2px;
+    transition: all 0.2s;
+  }
+  button:hover {
+    background: rgba(80, 130, 180, 0.3);
+    border-color: rgba(120, 160, 255, 0.5);
+    color: #ccf;
+  }
+  .color-dot {
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.3);
+    cursor: pointer;
+    transition: transform 0.2s;
+  }
+  .color-dot:hover { transform: scale(1.2); }
+  .color-dot.active { border-color: #fff; box-shadow: 0 0 8px currentColor; }
+  #hint {
+    position: fixed;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 10px;
+    color: #445;
+    letter-spacing: 2px;
+    z-index: 10;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui">
+  <h1>LUMINOUS SHADOW LAB</h1>
+  <p>Move your light. Click to place obstacles. Right-click to remove.</p>
+  <div id="controls">
+    <div class="ctrl">
+      <label>LIGHTS</label>
+      <input type="range" id="lightCount" min="1" max="5" value="1">
+    </div>
+    <div class="ctrl">
+      <label>RADIUS</label>
+      <input type="range" id="lightRadius" min="80" max="400" value="200">
+    </div>
+    <div class="ctrl">
+      <label>INTENSITY</label>
+      <input type="range" id="lightIntensity" min="50" max="100" value="85">
+    </div>
+    <div class="ctrl">
+      <label>SHAPES</label>
+      <button id="addShape">+</button>
+      <button id="clearShapes">CLEAR</button>
+    </div>
+    <div class="ctrl" id="colorPalette"></div>
+  </div>
+</div>
+<div id="hint">DRAG SHAPES TO MOVE · SCROLL TO RESIZE · 1-5 KEYS TO TOGGLE LIGHTS</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H;
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// --- State ---
+const lights = [
+  { x: W/2, y: H/2, radius: 200, color: [255, 240, 200], intensity: 0.85, active: true },
+];
+let numLights = 1;
+let globalRadius = 200;
+let globalIntensity = 0.85;
+
+const shapes = [];
+const PALETTES = [
+  { name: 'Warm', colors: [[255, 220, 160], [255, 180, 100], [255, 140, 60]] },
+  { name: 'Cool', colors: [[160, 200, 255], [100, 160, 255], [60, 120, 255]] },
+  { name: 'Neon', colors: [[255, 80, 180], [80, 255, 200], [200, 120, 255]] },
+  { name: 'Ghost', colors: [[200, 220, 255], [180, 200, 240], [160, 190, 230]] },
+  { name: 'Lava', colors: [[255, 60, 20], [255, 160, 20], [255, 220, 60]] },
+];
+let paletteIdx = 0;
+let currentPalette = PALETTES[0];
+
+// --- Shape generation ---
+function randomShape() {
+  const type = Math.random() < 0.5 ? 'circle' : 'rect';
+  const cx = 100 + Math.random() * (W - 200);
+  const cy = 150 + Math.random() * (H - 300);
+  if (type === 'circle') {
+    return { type, cx, cy, r: 20 + Math.random() * 50 };
+  } else {
+    const w = 30 + Math.random() * 80;
+    const h = 30 + Math.random() * 80;
+    const rot = Math.random() * Math.PI * 2;
+    return { type, cx, cy, w, h, rot };
+  }
+}
+// Seed some initial shapes
+for (let i = 0; i < 12; i++) shapes.push(randomShape());
+
+// --- Interaction ---
+let drag = null; // { shape, offsetX, offsetY }
+let mouse = { x: W/2, y: H/2 };
+
+canvas.addEventListener('mousemove', e => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+  lights[0].x = e.clientX;
+  lights[0].y = e.clientY;
+  if (drag) {
+    drag.shape.cx = e.clientX - drag.offsetX;
+    drag.shape.cy = e.clientY - drag.offsetY;
+  }
+});
+
+canvas.addEventListener('mousedown', e => {
+  if (e.button === 0) {
+    // Check if clicking a shape
+    for (let i = shapes.length - 1; i >= 0; i--) {
+      const s = shapes[i];
+      if (s.type === 'circle' && Math.hypot(e.clientX - s.cx, e.clientY - s.cy) < s.r) {
+        drag = { shape: s, offsetX: e.clientX - s.cx, offsetY: e.clientY - s.cy };
+        return;
+      }
+      if (s.type === 'rect') {
+        // Simplified hit test
+        const dx = Math.abs(e.clientX - s.cx);
+        const dy = Math.abs(e.clientY - s.cy);
+        if (dx < s.w/2 + 5 && dy < s.h/2 + 5) {
+          drag = { shape: s, offsetX: e.clientX - s.cx, offsetY: e.clientY - s.cy };
+          return;
+        }
+      }
+    }
+    // Place new shape
+    shapes.push(randomShape());
+    shapes[shapes.length - 1].cx = e.clientX;
+    shapes[shapes.length - 1].cy = e.clientY;
+  }
+});
+
+canvas.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  for (let i = shapes.length - 1; i >= 0; i--) {
+    const s = shapes[i];
+    let hit = false;
+    if (s.type === 'circle') hit = Math.hypot(e.clientX - s.cx, e.clientY - s.cy) < s.r;
+    if (s.type === 'rect') {
+      const dx = Math.abs(e.clientX - s.cx);
+      const dy = Math.abs(e.clientY - s.cy);
+      hit = dx < s.w/2 + 5 && dy < s.h/2 + 5;
+    }
+    if (hit) { shapes.splice(i, 1); return; }
+  }
+});
+
+canvas.addEventListener('wheel', e => {
+  for (let i = shapes.length - 1; i >= 0; i--) {
+    const s = shapes[i];
+    let hit = false;
+    if (s.type === 'circle') hit = Math.hypot(e.clientX - s.cx, e.clientY - s.cy) < s.r;
+    if (s.type === 'rect') {
+      const dx = Math.abs(e.clientX - s.cx);
+      const dy = Math.abs(e.clientY - s.cy);
+      hit = dx < s.w/2 + 5 && dy < s.h/2 + 5;
+    }
+    if (hit) {
+      const factor = e.deltaY > 0 ? 0.9 : 1.1;
+      if (s.type === 'circle') s.r = Math.max(10, Math.min(120, s.r * factor));
+      else { s.w *= factor; s.h *= factor; s.w = Math.max(15, Math.min(150, s.w)); s.h = Math.max(15, Math.min(150, s.h)); }
+      return;
+    }
+  }
+});
+
+document.addEventListener('mouseup', () => drag = null);
+
+// --- UI ---
+document.getElementById('lightCount').addEventListener('input', e => {
+  numLights = parseInt(e.target.value);
+  while (lights.length < numLights) {
+    lights.push({
+      x: W * (0.2 + Math.random() * 0.6),
+      y: H * (0.2 + Math.random() * 0.6),
+      radius: globalRadius,
+      color: currentPalette.colors[lights.length % currentPalette.colors.length],
+      intensity: globalIntensity,
+      active: true
+    });
+  }
+  for (let i = 0; i < lights.length; i++) lights[i].active = i < numLights;
+});
+
+document.getElementById('lightRadius').addEventListener('input', e => {
+  globalRadius = parseInt(e.target.value);
+  lights.forEach(l => l.radius = globalRadius);
+});
+
+document.getElementById('lightIntensity').addEventListener('input', e => {
+  globalIntensity = parseInt(e.target.value) / 100;
+  lights.forEach(l => l.intensity = globalIntensity);
+});
+
+document.getElementById('addShape').addEventListener('click', () => {
+  const s = randomShape();
+  shapes.push(s);
+});
+
+document.getElementById('clearShapes').addEventListener('click', () => shapes.length = 0);
+
+// Color palette
+const paletteEl = document.getElementById('colorPalette');
+PALETTES.forEach((p, i) => {
+  const dot = document.createElement('div');
+  dot.className = 'color-dot' + (i === 0 ? ' active' : '');
+  dot.style.background = `rgb(${p.colors[0].join(',')})`;
+  dot.title = p.name;
+  dot.addEventListener('click', () => {
+    paletteIdx = i;
+    currentPalette = p;
+    document.querySelectorAll('.color-dot').forEach(d => d.classList.remove('active'));
+    dot.classList.add('active');
+    // Update non-primary lights
+    for (let j = 1; j < lights.length; j++) {
+      lights[j].color = p.colors[j % p.colors.length];
+    }
+  });
+  paletteEl.appendChild(dot);
+});
+
+// Keyboard
+document.addEventListener('keydown', e => {
+  if (e.key >= '1' && e.key <= '5') {
+    const idx = parseInt(e.key) - 1;
+    if (idx < lights.length) lights[idx].active = !lights[idx].active;
+  }
+});
+
+// --- Ray casting ---
+function castRay(ox, oy, angle, maxDist, shapes) {
+  let minDist = maxDist;
+  let hitShape = null;
+  let hitNormal = null;
+
+  for (const s of shapes) {
+    if (s.type === 'circle') {
+      // Ray-circle intersection
+      const dx = Math.cos(angle), dy = Math.sin(angle);
+      const fx = ox - s.cx, fy = oy - s.cy;
+      const a = dx*dx + dy*dy;
+      const b = 2*(fx*dx + fy*dy);
+      const c = fx*fx + fy*fy - s.r*s.r;
+      const disc = b*b - 4*a*c;
+      if (disc >= 0) {
+        const sqrtD = Math.sqrt(disc);
+        let t = (-b - sqrtD) / (2*a);
+        if (t < 0) t = (-b + sqrtD) / (2*a);
+        if (t > 0 && t < minDist) {
+          minDist = t;
+          hitShape = s;
+          const hx = ox + dx*t, hy = oy + dy*t;
+          hitNormal = { x: (hx - s.cx)/s.r, y: (hy - s.cy)/s.r };
+        }
+      }
+    } else if (s.type === 'rect') {
+      // Ray-AABB intersection (axis-aligned for simplicity, with rotation)
+      // Transform ray to local space
+      const cos = Math.cos(-s.rot), sin = Math.sin(-s.rot);
+      const lox = cos*(ox - s.cx) - sin*(oy - s.cy);
+      const loy = sin*(ox - s.cx) + cos*(oy - s.cy);
+      const ldx = Math.cos(-s.rot)*Math.cos(angle) - Math.sin(-s.rot)*Math.sin(angle);
+      const ldy = Math.sin(-s.rot)*Math.cos(angle) + Math.cos(-s.rot)*Math.sin(angle);
+      const hw = s.w/2, hh = s.h/2;
+
+      let tmin = -Infinity, tmax = Infinity, tEnter = -1;
+      const eps = 0.0001;
+      if (Math.abs(ldx) > eps) {
+        let t1 = (-hw - lox)/ldx, t2 = (hw - lox)/ldx;
+        if (t1 > t2) [t1, t2] = [t2, t1];
+        tmin = Math.max(tmin, t1);
+        tmax = Math.min(tmax, t2);
+        if (t1 > tEnter && t1 > 0) { tEnter = t1; }
+      } else if (lox < -hw || lox > hw) continue;
+      if (Math.abs(ldy) > eps) {
+        let t1 = (-hh - loy)/ldy, t2 = (hh - loy)/ldy;
+        if (t1 > t2) [t1, t2] = [t2, t1];
+        tmin = Math.max(tmin, t1);
+        tmax = Math.min(tmax, t2);
+        if (t1 > tEnter && t1 > 0) tEnter = t1;
+      } else if (loy < -hh || loy > hh) continue;
+
+      if (tmax >= tmin && tEnter > 0 && tEnter < minDist) {
+        minDist = tEnter;
+        hitShape = s;
+        // Compute normal in world space
+        const hx = ox + Math.cos(angle)*tEnter, hy = oy + Math.sin(angle)*tEnter;
+        const wx = Math.cos(s.rot)*(hx - s.cx) + Math.sin(s.rot)*(hy - s.cy);
+        const wy = -Math.sin(s.rot)*(hx - s.cx) + Math.cos(s.rot)*(hy - s.cy);
+        const halfW = hw, halfH = hh;
+        const nx = Math.abs(wx/halfW), ny = Math.abs(wy/halfH);
+        if (nx > ny) hitNormal = { x: Math.sign(wx)*Math.cos(s.rot), y: Math.sign(wx)*Math.sin(s.rot) };
+        else hitNormal = { x: -Math.sign(wy)*Math.sin(s.rot), y: Math.sign(wy)*Math.cos(s.rot) };
+      }
+    }
+  }
+  return { dist: minDist, shape: hitShape, normal: hitNormal };
+}
+
+// --- Render ---
+let time = 0;
+function draw() {
+  time += 0.016;
+  // Clear
+  ctx.fillStyle = '#020208';
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle grid
+  ctx.strokeStyle = 'rgba(255,255,255,0.012)';
+  ctx.lineWidth = 1;
+  const gridSize = 50;
+  for (let x = gridSize; x < W; x += gridSize) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+  }
+  for (let y = gridSize; y < H; y += gridSize) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+
+  // Build light map
+  const imgData = ctx.getImageData(0, 0, W, H);
+  const data = imgData.data;
+  const raysPerLight = 360;
+  const rayStep = (Math.PI * 2) / raysPerLight;
+
+  for (const light of lights) {
+    if (!light.active) continue;
+    const [lr, lg, lb] = light.color;
+    const radius = light.radius;
+
+    for (let i = 0; i < raysPerLight; i++) {
+      const angle = i * rayStep;
+      const result = castRay(light.x, light.y, angle, radius, shapes);
+      const dist = result.dist;
+
+      // Fill the triangle wedge with light
+      const nextAngle = angle + rayStep;
+      const nextResult = castRay(light.x, light.y, nextAngle, radius, shapes);
+      const nextDist = nextResult.dist;
+
+      // Draw as small triangle fan segments
+      const x1 = light.x + Math.cos(angle) * dist;
+      const y1 = light.y + Math.sin(angle) * dist;
+      const x2 = light.x + Math.cos(nextAngle) * nextDist;
+      const y2 = light.y + Math.sin(nextAngle) * nextDist;
+
+      // Intensity falloff
+      const falloff = 1 - (dist / radius);
+      const glow = falloff * falloff * light.intensity;
+
+      if (glow > 0.001) {
+        ctx.fillStyle = `rgba(${lr},${lg},${lb},${glow * 0.08})`;
+        ctx.beginPath();
+        ctx.moveTo(light.x, light.y);
+        ctx.lineTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // Soft glow at light source
+    const grad = ctx.createRadialGradient(light.x, light.y, 0, light.x, light.y, 30);
+    grad.addColorStop(0, `rgba(${lr},${lg},${lb},${light.intensity * 0.9})`);
+    grad.addColorStop(0.5, `rgba(${lr},${lg},${lb},${light.intensity * 0.2})`);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(light.x, light.y, 30, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Draw shapes with subtle edge glow
+  for (const s of shapes) {
+    ctx.save();
+    if (s.type === 'circle') {
+      // Shadow fill
+      ctx.fillStyle = 'rgba(6,6,14,0.95)';
+      ctx.beginPath();
+      ctx.arc(s.cx, s.cy, s.r, 0, Math.PI * 2);
+      ctx.fill();
+      // Edge glow
+      ctx.strokeStyle = 'rgba(120,160,255,0.25)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(s.cx, s.cy, s.r, 0, Math.PI * 2);
+      ctx.stroke();
+      // Inner subtle fill
+      const g = ctx.createRadialGradient(s.cx, s.cy, 0, s.cx, s.cy, s.r);
+      g.addColorStop(0, 'rgba(20,25,40,0.5)');
+      g.addColorStop(1, 'rgba(6,6,14,0.95)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(s.cx, s.cy, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.translate(s.cx, s.cy);
+      ctx.rotate(s.rot);
+      ctx.fillStyle = 'rgba(6,6,14,0.95)';
+      ctx.fillRect(-s.w/2, -s.h/2, s.w, s.h);
+      ctx.strokeStyle = 'rgba(120,160,255,0.25)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(-s.w/2, -s.h/2, s.w, s.h);
+      const g = ctx.createLinearGradient(-s.w/2, -s.h/2, s.w/2, s.h/2);
+      g.addColorStop(0, 'rgba(20,25,40,0.5)');
+      g.addColorStop(1, 'rgba(6,6,14,0.95)');
+      ctx.fillStyle = g;
+      ctx.fillRect(-s.w/2, -s.h/2, s.w, s.h);
+      ctx.restore();
+    }
+  }
+
+  // Subtle vignette
+  const vgrad = ctx.createRadialGradient(W/2, H/2, Math.min(W,H)*0.3, W/2, H/2, Math.max(W,H)*0.8);
+  vgrad.addColorStop(0, 'rgba(0,0,0,0)');
+  vgrad.addColorStop(1, 'rgba(0,0,0,0.6)');
+  ctx.fillStyle = vgrad;
+  ctx.fillRect(0, 0, W, H);
+
+  requestAnimationFrame(draw);
+}
+draw();
+</script>
+</body>
+</html>
