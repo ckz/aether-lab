@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Singularity Sandbox</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #000;
+    overflow: hidden;
+    font-family: 'Courier New', monospace;
+    color: #aef;
+    user-select: none;
+  }
+  canvas { display: block; cursor: crosshair; }
+  .overlay {
+    position: fixed;
+    top: 20px;
+    left: 20px;
+    background: rgba(0,0,0,0.6);
+    border: 1px solid rgba(100,200,255,0.2);
+    padding: 16px 20px;
+    border-radius: 8px;
+    font-size: 12px;
+    line-height: 1.8;
+    backdrop-filter: blur(10px);
+    max-width: 280px;
+  }
+  .overlay h1 {
+    font-size: 14px;
+    letter-spacing: 4px;
+    color: #aef;
+    margin-bottom: 8px;
+    text-shadow: 0 0 20px rgba(100,200,255,0.6);
+  }
+  .key { color: #f8a; }
+  .stat { color: #8f8; }
+  .hint { color: #667; font-style: italic; margin-top: 8px; }
+  .controls {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 10px;
+    background: rgba(0,0,0,0.6);
+    padding: 10px 16px;
+    border-radius: 20px;
+    border: 1px solid rgba(100,200,255,0.15);
+    backdrop-filter: blur(10px);
+  }
+  .btn {
+    background: rgba(100,200,255,0.1);
+    border: 1px solid rgba(100,200,255,0.3);
+    color: #aef;
+    padding: 6px 14px;
+    border-radius: 12px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 11px;
+    letter-spacing: 2px;
+    transition: all 0.2s;
+  }
+  .btn:hover {
+    background: rgba(100,200,255,0.25);
+    border-color: rgba(100,200,255,0.6);
+    box-shadow: 0 0 20px rgba(100,200,255,0.3);
+  }
+  .btn.active {
+    background: rgba(100,200,255,0.3);
+    border-color: #aef;
+    box-shadow: 0 0 25px rgba(100,200,255,0.5);
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="overlay">
+  <h1>◉ SINGULARITY SANDBOX</h1>
+  <div><span class="key">CLICK</span> Spawn singularity</div>
+  <div><span class="key">DRAG</span> Launch particles</div>
+  <div><span class="key">SPACE</span> Big bang reset</div>
+  <div><span class="key">G</span> Toggle gravity</div>
+  <div><span class="key">C</span> Clear singularities</div>
+  <div><span class="key">P</span> Pause / Play</div>
+  <div class="stat" id="stats">PARTICLES: 0 | BLACK HOLES: 0</div>
+  <div class="hint">Drag fast = high velocity launch</div>
+</div>
+<div class="controls">
+  <button class="btn active" id="btnGravity">GRAVITY ON</button>
+  <button class="btn" id="btnTrails">TRAILS</button>
+  <button class="btn" id="btnPause">PAUSE</button>
+  <button class="btn" id="btnReset">RESET</button>
+</div>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H;
+function resize() {
+  W = canvas.width = innerWidth;
+  H = canvas.height = innerHeight;
+}
+resize();
+addEventListener('resize', resize);
+
+let particles = [];
+let singularities = [];
+let gravity = true;
+let trails = true;
+let paused = false;
+let dragging = false;
+let dragStart = null;
+let dragCurrent = null;
+
+const MAX_PARTICLES = 3000;
+const COLORS = [
+  '#ff6b9d', '#c084fc', '#60a5fa', '#34d399',
+  '#fbbf24', '#f87171', '#a78bfa', '#22d3ee'
+];
+
+class Particle {
+  constructor(x, y, vx, vy) {
+    this.x = x; this.y = y;
+    this.vx = vx; this.vy = vy;
+    this.life = 1;
+    this.decay = 0.0002 + Math.random() * 0.0008;
+    this.radius = 0.8 + Math.random() * 1.8;
+    this.color = COLORS[Math.floor(Math.random() * COLORS.length)];
+    this.trail = [];
+    this.maxTrail = 8 + Math.floor(Math.random() * 12);
+  }
+  update() {
+    if (gravity) {
+      for (let s of singularities) {
+        const dx = s.x - this.x;
+        const dy = s.y - this.y;
+        const dist = Math.sqrt(dx*dx + dy*dy) || 1;
+        const force = (s.mass * 800) / (dist * dist);
+        const nx = dx / dist;
+        const ny = dy / dist;
+        this.vx += nx * force * 0.016;
+        this.vy += ny * force * 0.016;
+
+        // Lensing visual offset near event horizon
+        if (dist < s.mass * 3) {
+          this.vx += (Math.random() - 0.5) * force * 0.3;
+          this.vy += (Math.random() - 0.5) * force * 0.3;
+        }
+
+        // Consumed?
+        if (dist < s.mass * 0.6) {
+          this.life = 0;
+          s.pulse = 1;
+        }
+      }
+    }
+    this.x += this.vx;
+    this.y += this.vy;
+    this.life -= this.decay;
+    this.trail.push({ x: this.x, y: this.y });
+    if (this.trail.length > this.maxTrail) this.trail.shift();
+  }
+  draw() {
+    const alpha = this.life * 0.9;
+    // Trail
+    if (trails && this.trail.length > 1) {
+      ctx.beginPath();
+      ctx.moveTo(this.trail[0].x, this.trail[0].y);
+      for (let i = 1; i < this.trail.length; i++) {
+        ctx.lineTo(this.trail[i].x, this.trail[i].y);
+      }
+      ctx.strokeStyle = this.color + Math.floor(alpha * 80).toString(16).padStart(2,'0');
+      ctx.lineWidth = this.radius * 0.5;
+      ctx.stroke();
+    }
+    // Particle
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+    ctx.fillStyle = this.color + Math.floor(alpha * 255).toString(16).padStart(2,'0');
+    ctx.fill();
+    // Glow
+    if (this.life > 0.5) {
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.radius * 2.5, 0, Math.PI * 2);
+      ctx.fillStyle = this.color + Math.floor(alpha * 40).toString(16).padStart(2,'0');
+      ctx.fill();
+    }
+  }
+}
+
+class Singularity {
+  constructor(x, y) {
+    this.x = x; this.y = y;
+    this.mass = 15 + Math.random() * 25;
+    this.pulse = 0;
+    this.birth = Date.now();
+    this.rings = [];
+    for (let i = 0; i < 3; i++) {
+      this.rings.push({
+        radius: this.mass * (0.8 + i * 0.4),
+        alpha: 0.6 - i * 0.15,
+        rot: Math.random() * Math.PI * 2,
+        speed: 0.01 + Math.random() * 0.02
+      });
+    }
+  }
+  draw() {
+    const age = (Date.now() - this.birth) / 1000;
+    const wobble = Math.sin(age * 2) * 2;
+    this.pulse *= 0.92;
+
+    // Accretion disk
+    for (let ring of this.rings) {
+      ring.rot += ring.speed;
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      ctx.rotate(ring.rot);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, ring.radius + wobble, ring.radius * 0.35, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(200, 160, 255, ${ring.alpha * (0.7 + this.pulse * 0.3)})`;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Event horizon glow
+    const grd = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.mass * 2.5);
+    grd.addColorStop(0, 'rgba(0,0,0,1)');
+    grd.addColorStop(0.3, `rgba(80, 40, 160, ${0.4 + this.pulse * 0.6})`);
+    grd.addColorStop(0.6, 'rgba(160, 80, 220, 0.1)');
+    grd.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.mass * 2.5, 0, Math.PI * 2);
+    ctx.fillStyle = grd;
+    ctx.fill();
+
+    // Core
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.mass * 0.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#000';
+    ctx.fill();
+    ctx.strokeStyle = `rgba(200, 150, 255, ${0.6 + this.pulse * 0.4})`;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+}
+
+function spawnParticles(x, y, count, vx = 0, vy = 0) {
+  for (let i = 0; i < count; i++) {
+    if (particles.length >= MAX_PARTICLES) break;
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 0.5 + Math.random() * 2;
+    particles.push(new Particle(
+      x + (Math.random() - 0.5) * 20,
+      y + (Math.random() - 0.5) * 20,
+      vx + Math.cos(angle) * speed,
+      vy + Math.sin(angle) * speed
+    ));
+  }
+}
+
+// Initial nebula
+function bigBang() {
+  particles = [];
+  singularities = [];
+  const cx = W / 2, cy = H / 2;
+  for (let i = 0; i < 1500; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const dist = 100 + Math.random() * Math.min(W, H) * 0.4;
+    const speed = 0.3 + Math.random() * 1.2;
+    particles.push(new Particle(
+      cx + Math.cos(angle) * dist,
+      cy + Math.sin(angle) * dist,
+      -Math.cos(angle) * speed + (Math.random() - 0.5) * 0.5,
+      -Math.sin(angle) * speed + (Math.random() - 0.5) * 0.5
+    ));
+  }
+}
+bigBang();
+
+canvas.addEventListener('mousedown', e => {
+  dragging = true;
+  dragStart = { x: e.clientX, y: e.clientY };
+  dragCurrent = { x: e.clientX, y: e.clientY };
+});
+canvas.addEventListener('mousemove', e => {
+  if (dragging) dragCurrent = { x: e.clientX, y: e.clientY };
+});
+canvas.addEventListener('mouseup', e => {
+  if (dragging && dragStart) {
+    const dx = e.clientX - dragStart.x;
+    const dy = e.clientY - dragStart.y;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    if (dist < 5) {
+      // Spawn singularity
+      singularities.push(new Singularity(e.clientX, e.clientY));
+      spawnParticles(e.clientX, e.clientY, 200);
+    } else {
+      // Launch particles
+      const vx = dx * 0.15;
+      const vy = dy * 0.15;
+      spawnParticles(dragStart.x, dragStart.y, 150, vx, vy);
+    }
+  }
+  dragging = false;
+  dragStart = null;
+  dragCurrent = null;
+});
+
+addEventListener('keydown', e => {
+  if (e.code === 'Space') { e.preventDefault(); bigBang(); }
+  if (e.code === 'KeyG') {
+    gravity = !gravity;
+    document.getElementById('btnGravity').classList.toggle('active', gravity);
+    document.getElementById('btnGravity').textContent = gravity ? 'GRAVITY ON' : 'GRAVITY OFF';
+  }
+  if (e.code === 'KeyC') singularities = [];
+  if (e.code === 'KeyP') {
+    paused = !paused;
+    document.getElementById('btnPause').classList.toggle('active', paused);
+    document.getElementById('btnPause').textContent = paused ? 'PLAY' : 'PAUSE';
+  }
+});
+
+document.getElementById('btnGravity').onclick = () => {
+  gravity = !gravity;
+  document.getElementById('btnGravity').classList.toggle('active', gravity);
+  document.getElementById('btnGravity').textContent = gravity ? 'GRAVITY ON' : 'GRAVITY OFF';
+};
+document.getElementById('btnTrails').onclick = function() {
+  trails = !trails;
+  this.classList.toggle('active', trails);
+};
+document.getElementById('btnPause').onclick = () => {
+  paused = !paused;
+  document.getElementById('btnPause').classList.toggle('active', paused);
+  document.getElementById('btnPause').textContent = paused ? 'PLAY' : 'PAUSE';
+};
+document.getElementById('btnReset').onclick = bigBang;
+
+// Touch support
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  const t = e.touches[0];
+  dragging = true;
+  dragStart = { x: t.clientX, y: t.clientY };
+  dragCurrent = { x: t.clientX, y: t.clientY };
+});
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (dragging) {
+    const t = e.touches[0];
+    dragCurrent = { x: t.clientX, y: t.clientY };
+  }
+});
+canvas.addEventListener('touchend', e => {
+  if (dragging && dragStart && dragCurrent) {
+    const dx = dragCurrent.x - dragStart.x;
+    const dy = dragCurrent.y - dragStart.y;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    if (dist < 5) {
+      singularities.push(new Singularity(dragCurrent.x, dragCurrent.y));
+      spawnParticles(dragCurrent.x, dragCurrent.y, 200);
+    } else {
+      spawnParticles(dragStart.x, dragStart.y, 150, dx * 0.15, dy * 0.15);
+    }
+  }
+  dragging = false;
+  dragStart = null;
+  dragCurrent = null;
+});
+
+function animate() {
+  if (!paused) {
+    // Subtle fade for motion blur
+    ctx.fillStyle = 'rgba(0,0,0,0.12)';
+    ctx.fillRect(0, 0, W, H);
+
+    for (let s of singularities) s.draw();
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.update();
+      p.draw();
+      if (p.life <= 0 || p.x < -200 || p.x > W + 200 || p.y < -200 || p.y > H + 200) {
+        particles.splice(i, 1);
+      }
+    }
+
+    // Maintain ambient particles
+    if (particles.length < 400 && !paused) {
+      const edge = Math.floor(Math.random() * 4);
+      let x, y;
+      if (edge === 0) { x = Math.random() * W; y = 0; }
+      else if (edge === 1) { x = W; y = Math.random() * H; }
+      else if (edge === 2) { x = Math.random() * W; y = H; }
+      else { x = 0; y = Math.random() * H; }
+      spawnParticles(x, y, 2);
+    }
+
+    document.getElementById('stats').textContent =
+      `PARTICLES: ${particles.length} | BLACK HOLES: ${singularities.length}`;
+  }
+  requestAnimationFrame(animate);
+}
+animate();
+</script>
+</body>
+</html>
