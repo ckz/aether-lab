@@ -6,333 +6,306 @@
 <title>Aether Flow Field</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body {
-    width: 100%; height: 100%;
-    background: #0a0a0f;
+  body {
+    background: #0a0a12;
     overflow: hidden;
     font-family: 'Courier New', monospace;
     cursor: crosshair;
   }
   canvas { display: block; }
-  #overlay {
+  #ui {
     position: fixed;
-    top: 24px; left: 24px;
-    color: rgba(255,255,255,0.7);
-    font-size: 13px;
-    letter-spacing: 0.5px;
+    top: 20px;
+    left: 20px;
+    color: #4a9eff;
+    font-size: 12px;
+    opacity: 0.7;
     pointer-events: none;
     z-index: 10;
-    text-shadow: 0 0 10px rgba(0,0,0,0.8);
   }
-  #overlay h1 {
-    font-size: 18px;
-    margin-bottom: 6px;
-    background: linear-gradient(90deg, #7eb8ff, #c084fc);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
+  #info {
+    position: fixed;
+    bottom: 20px;
+    left: 20px;
+    color: #4a9eff;
+    font-size: 11px;
+    opacity: 0.5;
+    pointer-events: none;
+    z-index: 10;
   }
-  #overlay p { opacity: 0.5; font-size: 11px; }
   #controls {
     position: fixed;
-    bottom: 24px; right: 24px;
-    display: flex;
-    gap: 8px;
-    z-index: 10;
-  }
-  #controls button {
-    background: rgba(255,255,255,0.08);
-    border: 1px solid rgba(255,255,255,0.15);
-    color: rgba(255,255,255,0.7);
-    padding: 8px 16px;
-    border-radius: 20px;
-    cursor: pointer;
-    font-size: 12px;
-    font-family: 'Courier New', monospace;
-    transition: all 0.3s ease;
-    backdrop-filter: blur(10px);
-  }
-  #controls button:hover {
-    background: rgba(255,255,255,0.15);
-    color: white;
-    border-color: rgba(255,255,255,0.3);
-  }
-  #stats {
-    position: fixed;
-    bottom: 24px; left: 24px;
-    color: rgba(255,255,255,0.3);
+    top: 20px;
+    right: 20px;
+    background: rgba(10, 10, 18, 0.8);
+    border: 1px solid #1e3a5f;
+    border-radius: 4px;
+    padding: 15px;
+    color: #4a9eff;
     font-size: 11px;
     z-index: 10;
-    pointer-events: none;
+    min-width: 180px;
+  }
+  #controls label {
+    display: block;
+    margin: 8px 0 3px;
+  }
+  #controls input[type="range"] {
+    width: 100%;
+    margin-bottom: 5px;
+  }
+  #controls button {
+    background: #1e3a5f;
+    color: #4a9eff;
+    border: 1px solid #4a9eff;
+    padding: 5px 10px;
+    cursor: pointer;
+    margin-top: 8px;
+    width: 100%;
+    font-family: 'Courier New', monospace;
+  }
+  #controls button:hover {
+    background: #4a9eff;
+    color: #0a0a12;
   }
 </style>
 </head>
 <body>
-<div id="overlay">
-  <h1>✦ Aether Flow Field</h1>
-  <p>Move your mouse to shape the flow</p>
-  <p>Click to burst particles</p>
-</div>
-<div id="stats"></div>
-<div id="controls">
-  <button onclick="togglePalette()">◐ Palette</button>
-  <button onclick="resetField()">↻ Reset</button>
-  <button onclick="toggleTrails()">≡ Trails</button>
-</div>
 <canvas id="canvas"></canvas>
+<div id="ui">
+  <div>AETHER FLOW FIELD</div>
+  <div id="stats"></div>
+</div>
+<div id="info">
+  Click to attract · Move to repel · Space to pause<br>
+  Particles: <span id="pcount">0</span> · FPS: <span id="fps">0</span>
+</div>
+<div id="controls">
+  <label>Particle Count: <span id="countVal">2000</span></label>
+  <input type="range" id="count" min="100" max="5000" value="2000" step="100">
+  
+  <label>Flow Speed: <span id="speedVal">1.0</span></label>
+  <input type="range" id="speed" min="0.1" max="3" value="1" step="0.1">
+  
+  <label>Trail Length: <span id="trailVal">0.02</span></label>
+  <input type="range" id="trail" min="0.005" max="0.1" value="0.02" step="0.005">
+  
+  <label>Color Mode</label>
+  <select id="colorMode" style="width:100%;background:#0a0a12;color:#4a9eff;border:1px solid #1e3a5f;padding:4px;">
+    <option value="ocean">Ocean</option>
+    <option value="fire">Fire</option>
+    <option value="aurora">Aurora</option>
+    <option value="mono">Monochrome</option>
+    <option value="rainbow">Rainbow</option>
+  </select>
+  
+  <button onclick="resetField()">Reset Field</button>
+  <button onclick="togglePause()">Pause / Play</button>
+</div>
 
 <script>
 const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
-
 let W, H;
+let particles = [];
+let mouse = { x: -1000, y: -1000, active: false };
+let time = 0;
+let paused = false;
+let frameCount = 0;
+let lastFpsUpdate = performance.now();
+let currentFps = 0;
+
+const config = {
+  count: 2000,
+  speed: 1.0,
+  trail: 0.02,
+  colorMode: 'ocean'
+};
+
+const colorModes = {
+  ocean: (i, t) => `hsl(${200 + Math.sin(t * 0.5 + i * 0.01) * 40}, 80%, 60%)`,
+  fire: (i, t) => `hsl(${0 + Math.sin(t + i * 0.02) * 30}, 90%, ${50 + Math.sin(t + i) * 20}%)`,
+  aurora: (i, t) => `hsl(${120 + Math.sin(t * 0.3 + i * 0.01) * 60}, 70%, 55%)`,
+  mono: (i, t) => `hsla(200, 80%, ${30 + Math.sin(t + i * 0.01) * 30}%, 0.6)`,
+  rainbow: (i, t) => `hsl(${(t * 20 + i * 0.5) % 360}, 80%, 60%)`
+};
+
 function resize() {
   W = canvas.width = window.innerWidth;
   H = canvas.height = window.innerHeight;
+  ctx.fillStyle = '#0a0a12';
+  ctx.fillRect(0, 0, W, H);
 }
-resize();
 window.addEventListener('resize', resize);
+resize();
 
 // Simplex-like noise approximation
-class Noise {
-  constructor() {
-    this.perm = new Uint8Array(512);
-    const p = new Uint8Array(256);
-    for (let i = 0; i < 256; i++) p[i] = i;
-    for (let i = 255; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [p[i], p[j]] = [p[j], p[i]];
-    }
-    for (let i = 0; i < 512; i++) this.perm[i] = p[i & 255];
-  }
-  fade(t) { return t * t * t * (t * (t * 6 - 15) + 10); }
-  lerp(a, b, t) { return a + t * (b - a); }
-  grad(hash, x, y, z) {
-    const h = hash & 15;
-    const u = h < 8 ? x : y;
-    const v = h < 4 ? y : h === 12 || h === 14 ? x : z;
-    return ((h & 1) ? -u : u) + ((h & 2) ? -v : v);
-  }
-  noise3(x, y, z) {
-    const X = Math.floor(x) & 255, Y = Math.floor(y) & 255, Z = Math.floor(z) & 255;
-    x -= Math.floor(x); y -= Math.floor(y); z -= Math.floor(z);
-    const u = this.fade(x), v = this.fade(y), w = this.fade(z);
-    const p = this.perm;
-    const A = p[X] + Y, AA = p[A] + Z, AB = p[A + 1] + Z;
-    const B = p[X + 1] + Y, BA = p[B] + Z, BB = p[B + 1] + Z;
-    return this.lerp(
-      this.lerp(this.lerp(this.grad(p[AA], x, y, z), this.grad(p[BA], x-1, y, z), u),
-                this.lerp(this.grad(p[AB], x, y-1, z), this.grad(p[BB], x-1, y-1, z), u), v),
-      this.lerp(this.lerp(this.grad(p[AA+1], x, y, z-1), this.grad(p[BA+1], x-1, y, z-1), u),
-                this.lerp(this.grad(p[AB+1], x, y-1, z-1), this.grad(p[BB+1], x-1, y-1, z-1), u), v), w);
-  }
+function noise(x, y, z) {
+  const X = Math.floor(x) & 255;
+  const Y = Math.floor(y) & 255;
+  const Z = Math.floor(z) & 255;
+  x -= Math.floor(x);
+  y -= Math.floor(y);
+  z -= Math.floor(z);
+  const u = x * x * (3 - 2 * x);
+  const v = y * y * (3 - 2 * y);
+  const w = z * z * (3 - 2 * z);
+  const a = (X + Y * 57 + Z * 131) * 0.01745329;
+  const b = (X + 1 + Y * 57 + Z * 131) * 0.01745329;
+  const c = (X + (Y + 1) * 57 + Z * 131) * 0.01745329;
+  const d = (X + 1 + (Y + 1) * 57 + Z * 131) * 0.01745329;
+  return Math.sin(a + u * (Math.sin(b) - Math.sin(a))) * 
+         Math.cos(c + v * (Math.sin(d) - Math.sin(c))) * 
+         (1 - w) + w * Math.sin(z);
 }
 
-const noise = new Noise();
-
-// Palettes
-const palettes = [
-  { name: 'Aurora',  colors: ['#7eb8ff','#c084fc','#f472b6','#38bdf8','#a78bfa'] },
-  { name: 'Ember',   colors: ['#ff6b35','#f7931e','#ffcc02','#ff4444','#ff8a5c'] },
-  { name: 'Ocean',   colors: ['#0ea5e9','#06b6d4','#10b981','#3b82f6','#6366f1'] },
-  { name: 'Monochrome', colors: ['#ffffff','#aaaaaa','#666666','#cccccc','#888888'] },
-  { name: 'Neon',    colors: ['#ff00ff','#00ffff','#ff0080','#80ff00','#ffff00'] },
-];
-let paletteIdx = 0;
-
-let particles = [];
-const PARTICLE_COUNT = 2000;
-const NOISE_SCALE = 0.003;
-const TIME_SPEED = 0.0003;
-
-let mouse = { x: W / 2, y: H / 2, active: false, radius: 200 };
-let time = 0;
-let trails = true;
-let burstParticles = [];
+function getFlowAngle(x, y, t) {
+  const scale = 0.003;
+  const n = noise(x * scale, y * scale, t * 0.0003);
+  return n * Math.PI * 4;
+}
 
 class Particle {
-  constructor(x, y, burst = false) {
-    this.x = x || Math.random() * W;
-    this.y = y || Math.random() * H;
-    this.prevX = this.x;
-    this.prevY = this.y;
-    this.speed = burst ? Math.random() * 3 + 2 : Math.random() * 1.5 + 0.5;
-    this.life = burst ? 60 + Math.random() * 60 : Infinity;
-    this.age = 0;
-    this.burst = burst;
-    const pal = palettes[paletteIdx].colors;
-    this.color = pal[Math.floor(Math.random() * pal.length)];
-    this.size = Math.random() * 1.5 + 0.5;
+  constructor() {
+    this.reset();
   }
-  update() {
+  reset() {
+    this.x = Math.random() * W;
+    this.y = Math.random() * H;
     this.prevX = this.x;
     this.prevY = this.y;
-
-    // Base flow from noise
-    const n = noise.noise3(this.x * NOISE_SCALE, this.y * NOISE_SCALE, time);
-    let angle = n * Math.PI * 4;
-
-    // Mouse influence
+    this.speed = 0.5 + Math.random() * 1.5;
+    this.life = 0.5 + Math.random() * 0.5;
+  }
+  update(t) {
+    this.prevX = this.x;
+    this.prevY = this.y;
+    
+    const angle = getFlowAngle(this.x, this.y, t);
+    this.x += Math.cos(angle) * this.speed * config.speed;
+    this.y += Math.sin(angle) * this.speed * config.speed;
+    
+    // Mouse interaction
     if (mouse.active) {
       const dx = this.x - mouse.x;
       const dy = this.y - mouse.y;
       const dist = Math.sqrt(dx * dx + dy * dy);
-      if (dist < mouse.radius) {
-        const force = (1 - dist / mouse.radius);
-        const mouseAngle = Math.atan2(dy, dx) + Math.PI * 0.5;
-        angle += (mouseAngle - angle) * force * 0.8;
-        this.speed += force * 2;
+      const radius = 150;
+      if (dist < radius) {
+        const force = (radius - dist) / radius;
+        const attract = Math.sin(t * 0.01) > 0 ? 1 : -1;
+        this.x += (dx / dist) * force * 5 * attract * config.speed;
+        this.y += (dy / dist) * force * 5 * attract * config.speed;
       }
     }
-
-    this.x += Math.cos(angle) * this.speed;
-    this.y += Math.sin(angle) * this.speed;
-    this.speed *= 0.99;
-
-    // Burst particles age out
-    if (this.burst) {
-      this.age++;
-      this.life--;
-      if (this.life < 20) this.size *= 0.95;
-    }
-
-    // Wrap around
-    if (this.x < 0) this.x = W;
-    if (this.x > W) this.x = 0;
-    if (this.y < 0) this.y = H;
-    if (this.y > H) this.y = 0;
-
-    // Reset if burst particle died
-    if (this.burst && this.life <= 0) {
-      this.x = Math.random() * W;
-      this.y = Math.random() * H;
-      this.prevX = this.x;
-      this.prevY = this.y;
-      this.life = Infinity;
-      this.burst = false;
-      this.size = Math.random() * 1.5 + 0.5;
-    }
-  }
-  draw() {
-    let alpha = this.burst ? Math.min(1, this.life / 60) : 0.6;
-    if (this.burst && this.life < 20) alpha *= this.life / 20;
     
+    // Wrap around edges
+    if (this.x < 0) { this.x = W; this.prevX = W; }
+    if (this.x > W) { this.x = 0; this.prevX = 0; }
+    if (this.y < 0) { this.y = H; this.prevY = H; }
+    if (this.y > H) { this.y = 0; this.prevY = 0; }
+    
+    this.life -= 0.0005;
+    if (this.life <= 0) this.reset();
+  }
+  draw(t, i) {
+    const colorFn = colorModes[config.colorMode];
+    ctx.strokeStyle = colorFn(i, t);
+    ctx.lineWidth = 0.5 * this.life;
     ctx.beginPath();
     ctx.moveTo(this.prevX, this.prevY);
     ctx.lineTo(this.x, this.y);
-    ctx.strokeStyle = this.color;
-    ctx.globalAlpha = alpha;
-    ctx.lineWidth = this.size;
     ctx.stroke();
-    ctx.globalAlpha = 1;
   }
 }
 
-// Initialize particles
-for (let i = 0; i < PARTICLE_COUNT; i++) {
-  particles.push(new Particle());
+function initParticles() {
+  particles = [];
+  for (let i = 0; i < config.count; i++) {
+    particles.push(new Particle());
+  }
+  document.getElementById('pcount').textContent = particles.length;
 }
 
-// Mouse events
-canvas.addEventListener('mousemove', (e) => {
+function animate() {
+  if (!paused) {
+    ctx.fillStyle = `rgba(10, 10, 18, ${config.trail})`;
+    ctx.fillRect(0, 0, W, H);
+    
+    particles.forEach((p, i) => {
+      p.update(time);
+      p.draw(time, i);
+    });
+    
+    time++;
+    frameCount++;
+  }
+  
+  // FPS calculation
+  const now = performance.now();
+  if (now - lastFpsUpdate > 500) {
+    currentFps = Math.round(frameCount * 1000 / (now - lastFpsUpdate));
+    document.getElementById('fps').textContent = currentFps;
+    frameCount = 0;
+    lastFpsUpdate = now;
+  }
+  
+  requestAnimationFrame(animate);
+}
+
+// Event listeners
+canvas.addEventListener('mousemove', e => {
   mouse.x = e.clientX;
   mouse.y = e.clientY;
   mouse.active = true;
 });
-canvas.addEventListener('mouseleave', () => { mouse.active = false; });
-canvas.addEventListener('click', (e) => {
-  for (let i = 0; i < 200; i++) {
-    const angle = Math.random() * Math.PI * 2;
-    const speed = Math.random() * 5 + 2;
-    const p = new Particle(e.clientX + Math.cos(angle) * 10, e.clientY + Math.sin(angle) * 10, true);
-    p.vx = Math.cos(angle) * speed;
-    p.vy = Math.sin(angle) * speed;
-    burstParticles.push(p);
-  }
+canvas.addEventListener('mouseleave', () => {
+  mouse.active = false;
 });
-canvas.addEventListener('touchmove', (e) => {
-  e.preventDefault();
-  mouse.x = e.touches[0].clientX;
-  mouse.y = e.touches[0].clientY;
+canvas.addEventListener('click', e => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
   mouse.active = true;
-}, { passive: false });
-canvas.addEventListener('touchstart', (e) => {
-  mouse.x = e.touches[0].clientX;
-  mouse.y = e.touches[0].clientY;
-  mouse.active = true;
+  setTimeout(() => mouse.active = false, 2000);
+});
+
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    togglePause();
+  }
 });
 
 // Controls
-function togglePalette() {
-  paletteIdx = (paletteIdx + 1) % palettes.length;
-  // Update existing particles
-  const pal = palettes[paletteIdx].colors;
-  particles.forEach(p => {
-    p.color = pal[Math.floor(Math.random() * pal.length)];
-  });
-  document.getElementById('overlay').querySelector('h1').textContent = 
-    '✦ ' + palettes[paletteIdx].name + ' Flow';
-}
+document.getElementById('count').addEventListener('input', e => {
+  config.count = parseInt(e.target.value);
+  document.getElementById('countVal').textContent = config.count;
+  initParticles();
+});
+document.getElementById('speed').addEventListener('input', e => {
+  config.speed = parseFloat(e.target.value);
+  document.getElementById('speedVal').textContent = config.speed.toFixed(1);
+});
+document.getElementById('trail').addEventListener('input', e => {
+  config.trail = parseFloat(e.target.value);
+  document.getElementById('trailVal').textContent = config.trail;
+});
+document.getElementById('colorMode').addEventListener('change', e => {
+  config.colorMode = e.target.value;
+});
 
 function resetField() {
-  particles.forEach(p => {
-    p.x = Math.random() * W;
-    p.y = Math.random() * H;
-    p.prevX = p.x;
-    p.prevY = p.y;
-    p.speed = Math.random() * 1.5 + 0.5;
-  });
-  time = Math.random() * 1000;
+  ctx.fillStyle = '#0a0a12';
+  ctx.fillRect(0, 0, W, H);
+  initParticles();
+}
+function togglePause() {
+  paused = !paused;
 }
 
-function toggleTrails() {
-  trails = !trails;
-}
-
-// Animation loop
-let lastFrame = performance.now();
-let fps = 60;
-
-function animate(now) {
-  const dt = now - lastFrame;
-  lastFrame = now;
-  fps = fps * 0.95 + (1000 / Math.max(dt, 1)) * 0.05;
-
-  if (trails) {
-    ctx.fillStyle = 'rgba(10, 10, 15, 0.04)';
-    ctx.fillRect(0, 0, W, H);
-  } else {
-    ctx.clearRect(0, 0, W, H);
-    ctx.fillStyle = '#0a0a0f';
-    ctx.fillRect(0, 0, W, H);
-  }
-
-  time += TIME_SPEED * dt;
-
-  // Update and draw particles
-  particles.forEach(p => {
-    p.update();
-    p.draw();
-  });
-
-  // Update and draw burst particles
-  burstParticles = burstParticles.filter(p => p.life > 0);
-  burstParticles.forEach(p => {
-    p.x += (p.vx || 0) * 0.95;
-    p.y += (p.vy || 0) * 0.95;
-    p.vx *= 0.97;
-    p.vy *= 0.97;
-    p.update();
-    p.draw();
-  });
-
-  document.getElementById('stats').textContent = 
-    `${palettes[paletteIdx].name} · ${PARTICLE_COUNT + burstParticles.length} particles · ${Math.round(fps)} fps`;
-
-  requestAnimationFrame(animate);
-}
-
-requestAnimationFrame(animate);
+// Start
+initParticles();
+animate();
 </script>
 </body>
 </html>
