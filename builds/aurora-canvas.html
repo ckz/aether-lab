@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aurora Canvas — Generative Light</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    background: #020208;
+    color: #aef;
+    font-family: 'Courier New', monospace;
+    overflow: hidden;
+    height: 100%;
+    cursor: crosshair;
+  }
+  canvas {
+    display: block;
+    position: fixed;
+    top: 0;
+    left: 0;
+  }
+  #ui {
+    position: fixed;
+    top: 20px;
+    left: 20px;
+    z-index: 10;
+    pointer-events: none;
+    text-shadow: 0 0 10px rgba(170,200,255,0.5);
+  }
+  #ui h1 {
+    font-size: 14px;
+    letter-spacing: 6px;
+    color: #9cf;
+    margin-bottom: 8px;
+    font-weight: normal;
+  }
+  #ui .controls {
+    font-size: 10px;
+    color: #577;
+    line-height: 1.8;
+    letter-spacing: 2px;
+  }
+  #ui .controls span {
+    color: #acf;
+  }
+  #palette {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+    display: flex;
+    gap: 8px;
+    background: rgba(2,2,8,0.6);
+    padding: 8px 16px;
+    border-radius: 20px;
+    border: 1px solid rgba(100,140,220,0.15);
+    backdrop-filter: blur(10px);
+  }
+  .palette-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.1);
+    cursor: pointer;
+    transition: all 0.3s;
+    pointer-events: all;
+  }
+  .palette-btn:hover, .palette-btn.active {
+    border-color: #fff;
+    transform: scale(1.2);
+    box-shadow: 0 0 15px currentColor;
+  }
+  #stats {
+    position: fixed;
+    bottom: 60px;
+    left: 20px;
+    font-size: 10px;
+    color: #345;
+    letter-spacing: 2px;
+    z-index: 10;
+  }
+  #hint {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 12px;
+    color: rgba(150,180,255,0.3);
+    letter-spacing: 4px;
+    z-index: 10;
+    pointer-events: none;
+    transition: opacity 2s;
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="ui">
+  <h1>AURORA CANVAS</h1>
+  <div class="controls">
+    <span>[MOUSE]</span> attract light<br>
+    <span>[CLICK]</span> burst<br>
+    <span>[SCROLL]</span> wind force<br>
+    <span>[SPACE]</span> pause<br>
+    <span>[C]</span> clear<br>
+    <span>[P]</span> palette
+  </div>
+</div>
+<div id="palette"></div>
+<div id="stats"></div>
+<div id="hint">MOVE TO PAINT WITH LIGHT</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let W, H;
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+const PALETTES = {
+  aurora:  ['#00ff87','#60efff','#0061ff','#a200ff','#ff00e5'],
+  ember:   ['#ff4500','#ff6b00','#ff8c00','#ffb700','#ffe100'],
+  ocean:   ['#001a33','#003366','#0066cc','#00aaff','#80e0ff'],
+  sakura:  ['#ffb7c5','#ff69b4','#c71585','#db7093','#fff0f5'],
+  mono:    ['#ffffff','#cccccc','#999999','#666666','#333333'],
+  plasma:  ['#ff00ff','#00ffff','#ffff00','#ff0080','#80ff00']
+};
+
+let currentPalette = 'aurora';
+let paused = false;
+let mouse = { x: W/2, y: H/2, active: false };
+let windForce = 0;
+let particles = [];
+let curtainCount = 8;
+let curtains = [];
+
+class Particle {
+  constructor(x, y, burst = false) {
+    this.x = x || Math.random() * W;
+    this.y = y || Math.random() * H;
+    this.vx = burst ? (Math.random() - 0.5) * 8 : (Math.random() - 0.5) * 2;
+    this.vy = burst ? (Math.random() - 0.5) * 8 : (Math.random() - 0.5) * 0.5;
+    this.life = 1;
+    this.decay = 0.001 + Math.random() * 0.004;
+    this.size = 1 + Math.random() * 3;
+    this.color = this.pickColor();
+    this.trail = [];
+    this.maxTrail = 15 + Math.floor(Math.random() * 20);
+  }
+  pickColor() {
+    const p = PALETTES[currentPalette];
+    return p[Math.floor(Math.random() * p.length)];
+  }
+  update() {
+    this.trail.push({ x: this.x, y: this.y });
+    if (this.trail.length > this.maxTrail) this.trail.shift();
+
+    // Aurora wind (curtain-like drift)
+    this.vx += (Math.sin(this.y * 0.003 + Date.now() * 0.0005) * 0.05) + windForce * 0.01;
+    this.vy += Math.cos(this.x * 0.003 + Date.now() * 0.0003) * 0.02;
+
+    // Mouse attraction
+    if (mouse.active) {
+      const dx = mouse.x - this.x;
+      const dy = mouse.y - this.y;
+      const dist = Math.sqrt(dx*dx + dy*dy) + 1;
+      const force = 200 / dist;
+      this.vx += (dx / dist) * force * 0.01;
+      this.vy += (dy / dist) * force * 0.01;
+    }
+
+    // Damping
+    this.vx *= 0.99;
+    this.vy *= 0.99;
+
+    this.x += this.vx;
+    this.y += this.vy;
+
+    this.life -= this.decay;
+
+    // Wrap edges softly
+    if (this.x < -50) this.x = W + 50;
+    if (this.x > W + 50) this.x = -50;
+    if (this.y < -50) this.y = H + 50;
+    if (this.y > H + 50) this.y = -50;
+  }
+  draw(ctx) {
+    // Trail
+    if (this.trail.length > 2) {
+      ctx.beginPath();
+      ctx.moveTo(this.trail[0].x, this.trail[0].y);
+      for (let i = 1; i < this.trail.length; i++) {
+        ctx.lineTo(this.trail[i].x, this.trail[i].y);
+      }
+      ctx.strokeStyle = this.color + Math.floor(this.life * 60).toString(16).padStart(2,'0');
+      ctx.lineWidth = this.size * this.life * 0.5;
+      ctx.stroke();
+    }
+    // Head glow
+    const alpha = this.life * 0.8;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size * this.life, 0, Math.PI * 2);
+    ctx.fillStyle = this.color;
+    ctx.globalAlpha = alpha;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+}
+
+class Curtain {
+  constructor(y) {
+    this.y = y;
+    this.speed = 0.3 + Math.random() * 0.7;
+    this.amplitude = 30 + Math.random() * 80;
+    this.frequency = 0.002 + Math.random() * 0.004;
+    this.phase = Math.random() * Math.PI * 2;
+    this.color = this.pickColor();
+    this.opacity = 0.02 + Math.random() * 0.04;
+    this.points = [];
+    this.segments = 60;
+  }
+  pickColor() {
+    const p = PALETTES[currentPalette];
+    return p[Math.floor(Math.random() * p.length)];
+  }
+  update(t) {
+    this.points = [];
+    for (let i = 0; i <= this.segments; i++) {
+      const x = (W / this.segments) * i;
+      const wave1 = Math.sin(x * this.frequency + t * this.speed + this.phase);
+      const wave2 = Math.sin(x * this.frequency * 2.3 + t * this.speed * 0.7) * 0.5;
+      const mouseInfluence = mouse.active ?
+        Math.sin((x - mouse.x) * 0.01) * 30 / (1 + Math.abs(x - mouse.x) * 0.05) : 0;
+      const y = this.y + (wave1 + wave2) * this.amplitude + mouseInfluence;
+      this.points.push({ x, y });
+    }
+  }
+  draw(ctx) {
+    if (this.points.length < 2) return;
+    ctx.beginPath();
+    ctx.moveTo(this.points[0].x, this.points[0].y);
+    for (let i = 1; i < this.points.length - 2; i++) {
+      const xc = (this.points[i].x + this.points[i+1].x) / 2;
+      const yc = (this.points[i].y + this.points[i+1].y) / 2;
+      ctx.quadraticCurveTo(this.points[i].x, this.points[i].y, xc, yc);
+    }
+    ctx.strokeStyle = this.color;
+    ctx.globalAlpha = this.opacity;
+    ctx.lineWidth = 2;
+    ctx.shadowBlur = 20;
+    ctx.shadowColor = this.color;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha = 1;
+  }
+}
+
+// Initialize curtains
+function initCurtains() {
+  curtains = [];
+  const spacing = H / curtainCount;
+  for (let i = 0; i < curtainCount; i++) {
+    curtains.push(new Curtain(spacing * i + spacing * 0.3));
+  }
+}
+initCurtains();
+
+// Build palette UI
+const paletteEl = document.getElementById('palette');
+Object.keys(PALETTES).forEach(name => {
+  const btn = document.createElement('div');
+  btn.className = 'palette-btn' + (name === currentPalette ? ' active' : '');
+  btn.style.background = `linear-gradient(135deg, ${PALETTES[name][0]}, ${PALETTES[name][2]})`;
+  btn.title = name;
+  btn.onclick = () => {
+    currentPalette = name;
+    document.querySelectorAll('.palette-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    initCurtains();
+  };
+  paletteEl.appendChild(btn);
+});
+
+// Mouse events
+canvas.addEventListener('mousemove', e => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+  mouse.active = true;
+  document.getElementById('hint').style.opacity = '0';
+});
+canvas.addEventListener('mouseleave', () => { mouse.active = false; });
+canvas.addEventListener('click', e => {
+  for (let i = 0; i < 80; i++) particles.push(new Particle(e.clientX, e.clientY, true));
+});
+canvas.addEventListener('wheel', e => {
+  windForce += (e.deltaY > 0 ? 1 : -1) * 0.5;
+  windForce = Math.max(-5, Math.min(5, windForce));
+});
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space') { paused = !paused; e.preventDefault(); }
+  if (e.code === 'KeyC') { particles = []; ctx.fillStyle = '#020208'; ctx.fillRect(0,0,W,H); }
+  if (e.code === 'KeyP') {
+    const keys = Object.keys(PALETTES);
+    const idx = (keys.indexOf(currentPalette) + 1) % keys.length;
+    currentPalette = keys[idx];
+    document.querySelectorAll('.palette-btn').forEach((b,i) => b.classList.toggle('active', i === idx));
+    initCurtains();
+  }
+});
+
+// Ambient spawn
+function spawnAmbient() {
+  if (particles.length < 400 && Math.random() < 0.3) {
+    particles.push(new Particle());
+  }
+}
+
+// Main loop
+let t = 0;
+let frameCount = 0;
+function loop() {
+  requestAnimationFrame(loop);
+  if (paused) return;
+
+  // Soft trail persistence
+  ctx.fillStyle = 'rgba(2,2,8,0.08)';
+  ctx.fillRect(0, 0, W, H);
+
+  t += 0.01;
+  frameCount++;
+
+  // Update curtains
+  curtains.forEach(c => { c.update(t); c.draw(ctx); });
+
+  // Spawn ambient particles
+  spawnAmbient();
+
+  // Update & draw particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    particles[i].update();
+    particles[i].draw(ctx);
+    if (particles[i].life <= 0) particles.splice(i, 1);
+  }
+
+  // Stats
+  if (frameCount % 30 === 0) {
+    document.getElementById('stats').textContent =
+      `PARTICLES: ${particles.length} | WIND: ${windForce.toFixed(1)} | ${currentPalette.toUpperCase()}`;
+  }
+}
+loop();
+</script>
+</body>
+</html>
