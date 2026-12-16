@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chrono Bloom</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #05050a;
+    color: #cce;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    overflow: hidden;
+    height: 100vh;
+    cursor: crosshair;
+  }
+  canvas { display: block; }
+  .overlay {
+    position: fixed;
+    top: 20px;
+    left: 24px;
+    z-index: 10;
+    pointer-events: none;
+    text-shadow: 0 0 10px rgba(0,0,0,0.9);
+  }
+  .overlay h1 {
+    font-size: 14px;
+    letter-spacing: 6px;
+    color: #99f;
+    font-weight: 300;
+    margin-bottom: 4px;
+  }
+  .overlay .time {
+    font-size: 11px;
+    color: #667;
+    letter-spacing: 2px;
+    font-family: 'Courier New', monospace;
+  }
+  .controls {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 12px;
+    z-index: 10;
+    background: rgba(5,5,10,0.7);
+    padding: 8px 16px;
+    border-radius: 20px;
+    border: 1px solid rgba(150,150,255,0.15);
+    backdrop-filter: blur(10px);
+  }
+  .controls button {
+    background: rgba(150,150,255,0.08);
+    border: 1px solid rgba(150,150,255,0.2);
+    color: #aac;
+    padding: 6px 14px;
+    border-radius: 12px;
+    font-size: 11px;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: all 0.3s;
+    font-family: inherit;
+  }
+  .controls button:hover {
+    background: rgba(150,150,255,0.2);
+    color: #fff;
+    border-color: rgba(150,150,255,0.5);
+  }
+  .controls button.active {
+    background: rgba(150,150,255,0.25);
+    color: #fff;
+    border-color: rgba(150,150,255,0.6);
+  }
+  .hint {
+    position: fixed;
+    bottom: 60px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 10px;
+    color: #445;
+    letter-spacing: 2px;
+    z-index: 10;
+    pointer-events: none;
+    opacity: 0.7;
+  }
+</style>
+</head>
+<body>
+<div class="overlay">
+  <h1>CHRONO BLOOM</h1>
+  <div class="time" id="clock">00:00:00</div>
+</div>
+<div class="hint">CLICK TO PLANT · SCROLL TO GROW · 1-5 SPECIES · SPACE TO BURST</div>
+<div class="controls">
+  <button id="btn-clear">CLEAR</button>
+  <button id="btn-save">SAVE</button>
+  <button class="active" data-species="1">🌸 1</button>
+  <button data-species="2">🌿 2</button>
+  <button data-species="3">🔮 3</button>
+  <button data-species="4">⭐ 4</button>
+  <button data-species="5">🌀 5</button>
+</div>
+<canvas id="canvas"></canvas>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let W, H;
+let currentSpecies = 1;
+let blooms = [];
+let particles = [];
+let seconds = -1;
+let frameCount = 0;
+
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// Seeded random for deterministic time-based patterns
+function mulberry32(a) {
+  return function() {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+// Color palettes per species
+const palettes = {
+  1: ['#ffb7d5','#ff8ec4','#ff5fa2','#ff2d8a','#ff0066'],
+  2: ['#7dff9e','#4ce673','#26c954','#00a832','#007a1e'],
+  3: ['#c4b5fd','#a78bfa','#8b5cf6','#7c3aed','#6d28d9'],
+  4: ['#fef3c7','#fde68a','#fcd34d','#fbbf24','#f59e0b'],
+  5: ['#a5f3fc','#67e8f9','#22d3ee','#06b6d4','#0891b2']
+};
+
+// Bloom class
+class Bloom {
+  constructor(x, y, species, seed) {
+    this.x = x;
+    this.y = y;
+    this.species = species;
+    this.seed = seed;
+    this.rng = mulberry32(seed);
+    this.age = 0;
+    this.maxAge = 600 + this.rng() * 400;
+    this.petals = [];
+    this.rings = [];
+    this.buildStructure();
+  }
+  
+  buildStructure() {
+    const nPetals = 5 + Math.floor(this.rng() * 8);
+    for (let i = 0; i < nPetals; i++) {
+      this.petals.push({
+        angle: (Math.PI * 2 / nPetals) * i,
+        length: 30 + this.rng() * 80,
+        width: 8 + this.rng() * 18,
+        curve: (this.rng() - 0.5) * 0.8,
+        phase: this.rng() * Math.PI * 2,
+        hueShift: this.rng() * 30 - 15
+      });
+    }
+    const nRings = 2 + Math.floor(this.rng() * 4);
+    for (let i = 0; i < nRings; i++) {
+      this.rings.push({
+        radius: 15 + i * 20 + this.rng() * 15,
+        points: 6 + Math.floor(this.rng() * 6),
+        wobble: this.rng() * 0.3,
+        phase: this.rng() * Math.PI * 2
+      });
+    }
+  }
+  
+  update() {
+    this.age++;
+  }
+  
+  draw(ctx, t) {
+    const progress = Math.min(this.age / 120, 1);
+    const fade = Math.max(0, 1 - (this.age - this.maxAge + 100) / 100);
+    const alpha = Math.min(progress, fade) * 0.85;
+    if (alpha <= 0) return;
+    
+    const palette = palettes[this.species];
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.globalAlpha = alpha;
+    
+    // Rotate slowly
+    const rot = t * 0.0002 + this.seed * 0.01;
+    
+    // Draw rings
+    this.rings.forEach((ring, ri) => {
+      ctx.beginPath();
+      const r = ring.radius * progress;
+      const pts = ring.points;
+      for (let i = 0; i <= pts; i++) {
+        const a = (Math.PI * 2 / pts) * i + rot + ring.phase;
+        const wobble = Math.sin(t * 0.002 + a * 3) * ring.wobble * r;
+        const px = Math.cos(a) * (r + wobble);
+        const py = Math.sin(a) * (r + wobble);
+        i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = palette[ri % palette.length];
+      ctx.lineWidth = 1.2;
+      ctx.shadowBlur = 8;
+      ctx.shadowColor = palette[0];
+      ctx.stroke();
+    });
+    
+    // Draw petals
+    this.petals.forEach((petal, pi) => {
+      ctx.save();
+      ctx.rotate(petal.angle + rot);
+      const len = petal.length * progress;
+      const w = petal.width * progress;
+      const breathe = Math.sin(t * 0.003 + petal.phase) * 0.15 + 1;
+      
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.bezierCurveTo(
+        w * breathe, len * 0.3,
+        w * 0.5, len * 0.7,
+        0, len
+      );
+      ctx.bezierCurveTo(
+        -w * 0.5, len * 0.7,
+        -w * breathe, len * 0.3,
+        0, 0
+      );
+      ctx.closePath();
+      
+      const grad = ctx.createLinearGradient(0, 0, 0, len);
+      grad.addColorStop(0, palette[0]);
+      grad.addColorStop(1, palette[2]);
+      ctx.fillStyle = grad;
+      ctx.shadowBlur = 15;
+      ctx.shadowColor = palette[0];
+      ctx.fill();
+      ctx.restore();
+    });
+    
+    // Center glow
+    const centerGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, 12 * progress);
+    centerGrad.addColorStop(0, palette[4]);
+    centerGrad.addColorStop(1, 'transparent');
+    ctx.fillStyle = centerGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, 12 * progress, 0, Math.PI * 2);
+    ctx.fill();
+    
+    ctx.restore();
+  }
+  
+  isDead() {
+    return this.age > this.maxAge;
+  }
+}
+
+// Particle
+class Particle {
+  constructor(x, y, color) {
+    this.x = x;
+    this.y = y;
+    this.vx = (Math.random() - 0.5) * 3;
+    this.vy = (Math.random() - 0.5) * 3;
+    this.life = 1;
+    this.decay = 0.015 + Math.random() * 0.025;
+    this.size = 1 + Math.random() * 2.5;
+    this.color = color;
+  }
+  
+  update() {
+    this.x += this.vx;
+    this.y += this.vy;
+    this.vx *= 0.98;
+    this.vy *= 0.98;
+    this.life -= this.decay;
+  }
+  
+  draw(ctx) {
+    ctx.globalAlpha = this.life * 0.6;
+    ctx.fillStyle = this.color;
+    ctx.shadowBlur = 6;
+    ctx.shadowColor = this.color;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  
+  isDead() { return this.life <= 0; }
+}
+
+function spawnParticles(x, y, count, color) {
+  for (let i = 0; i < count; i++) {
+    particles.push(new Particle(x, y, color));
+  }
+}
+
+// Auto-grow from time
+function autoBloom(t) {
+  const d = new Date();
+  const s = d.getSeconds();
+  if (s !== seconds) {
+    seconds = s;
+    if (s % 5 === 0) {
+      const cx = W * 0.3 + Math.random() * W * 0.4;
+      const cy = H * 0.3 + Math.random() * H * 0.4;
+      const seed = t + s;
+      blooms.push(new Bloom(cx, cy, 1 + Math.floor(Math.random() * 5), seed));
+    }
+  }
+}
+
+// Draw background grid of faint stars
+const stars = [];
+for (let i = 0; i < 200; i++) {
+  stars.push({
+    x: Math.random(),
+    y: Math.random(),
+    size: Math.random() * 1.2,
+    twinkle: Math.random() * Math.PI * 2,
+    speed: 0.5 + Math.random() * 2
+  });
+}
+
+function drawStars(t) {
+  ctx.globalAlpha = 1;
+  stars.forEach(s => {
+    const alpha = 0.2 + Math.sin(t * 0.001 * s.speed + s.twinkle) * 0.15;
+    ctx.fillStyle = '#ffffff';
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    ctx.arc(s.x * W, s.y * H, s.size, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
+// Animation loop
+function animate(t) {
+  frameCount++;
+  
+  // Trail effect
+  ctx.fillStyle = 'rgba(5,5,10,0.12)';
+  ctx.fillRect(0, 0, W, H);
+  
+  // Stars
+  drawStars(t);
+  
+  // Auto bloom
+  autoBloom(t);
+  
+  // Update & draw blooms
+  blooms.forEach(b => {
+    b.update();
+    b.draw(ctx, t);
+  });
+  blooms = blooms.filter(b => !b.isDead());
+  
+  // Update & draw particles
+  particles.forEach(p => p.draw(ctx));
+  particles.forEach(p => p.update());
+  particles = particles.filter(p => !p.isDead());
+  
+  // Clock
+  const d = new Date();
+  document.getElementById('clock').textContent = 
+    d.toTimeString().split(' ')[0];
+  
+  requestAnimationFrame(animate);
+}
+
+// Events
+canvas.addEventListener('click', (e) => {
+  const seed = Date.now() + Math.random() * 10000;
+  blooms.push(new Bloom(e.clientX, e.clientY, currentSpecies, seed));
+  spawnParticles(e.clientX, e.clientY, 20, palettes[currentSpecies][0]);
+});
+
+canvas.addEventListener('mousemove', (e) => {
+  if (Math.random() < 0.3) {
+    particles.push(new Particle(e.clientX, e.clientY, palettes[currentSpecies][2]));
+  }
+});
+
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const last = blooms[blooms.length - 1];
+  if (last) {
+    last.petals.forEach(p => p.length = Math.min(150, p.length + (e.deltaY > 0 ? -5 : 5)));
+    last.rings.forEach(r => r.radius = Math.max(5, r.radius + (e.deltaY > 0 ? -3 : 3)));
+  }
+}, { passive: false });
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === ' ') {
+    e.preventDefault();
+    spawnParticles(W/2, H/2, 80, '#ffffff');
+  }
+  if (e.key >= '1' && e.key <= '5') {
+    currentSpecies = parseInt(e.key);
+    document.querySelectorAll('[data-species]').forEach(b => b.classList.remove('active'));
+    document.querySelector(`[data-species="${e.key}"]`).classList.add('active');
+  }
+  if (e.key === 'r' || e.key === 'R') {
+    blooms = [];
+    particles = [];
+    ctx.fillStyle = '#05050a';
+    ctx.fillRect(0, 0, W, H);
+  }
+});
+
+// Species buttons
+document.querySelectorAll('[data-species]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    currentSpecies = parseInt(btn.dataset.species);
+    document.querySelectorAll('[data-species]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  });
+});
+
+document.getElementById('btn-clear').addEventListener('click', () => {
+  blooms = [];
+  particles = [];
+  ctx.fillStyle = '#05050a';
+  ctx.fillRect(0, 0, W, H);
+});
+
+document.getElementById('btn-save').addEventListener('click', () => {
+  const link = document.createElement('a');
+  link.download = `chrono-bloom-${Date.now()}.png`;
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+});
+
+// Initial fill
+ctx.fillStyle = '#05050a';
+ctx.fillRect(0, 0, W, H);
+
+animate(0);
+</script>
+</body>
+</html>
