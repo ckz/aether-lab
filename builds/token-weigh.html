@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>token weigh</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0a0e14;
+    --card: #11161e;
+    --border: #1e2833;
+    --text: #d4d8df;
+    --muted: #5c6b7a;
+    --accent: #7ee787;
+    --accent2: #58a6ff;
+    --accent3: #f0883e;
+    --danger: #ff7b72;
+  }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+    min-height: 100vh;
+    padding: 2rem 1rem;
+    background-image:
+      radial-gradient(circle at 20% 80%, rgba(126,231,135,0.04) 0%, transparent 50%),
+      radial-gradient(circle at 80% 20%, rgba(88,166,255,0.04) 0%, transparent 50%);
+  }
+  .container { max-width: 780px; margin: 0 auto; }
+  h1 {
+    font-size: 1.8rem;
+    font-weight: 300;
+    letter-spacing: 0.15em;
+    text-transform: lowercase;
+    margin-bottom: 0.25rem;
+    color: var(--accent);
+  }
+  .subtitle {
+    color: var(--muted);
+    font-size: 0.8rem;
+    margin-bottom: 2rem;
+    letter-spacing: 0.05em;
+  }
+  .input-section {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.25rem;
+    margin-bottom: 1rem;
+  }
+  label {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--muted);
+    display: block;
+    margin-bottom: 0.5rem;
+  }
+  textarea {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 0.85rem;
+    padding: 0.75rem;
+    resize: vertical;
+    min-height: 100px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  textarea:focus { border-color: var(--accent); }
+  .stats-row {
+    display: flex;
+    gap: 1rem;
+    margin-top: 0.75rem;
+    flex-wrap: wrap;
+  }
+  .stat-pill {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.35rem 0.7rem;
+    font-size: 0.72rem;
+    color: var(--muted);
+  }
+  .stat-pill strong { color: var(--accent); }
+  select, input[type="number"] {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 0.85rem;
+    padding: 0.6rem 0.75rem;
+    outline: none;
+    width: 100%;
+    transition: border-color 0.2s;
+  }
+  select:focus, input[type="number"]:focus { border-color: var(--accent); }
+  .row { display: flex; gap: 1rem; margin-bottom: 1rem; }
+  .row > * { flex: 1; min-width: 0; }
+  .results {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.25rem;
+  }
+  .result-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.65rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .result-row:last-child { border-bottom: none; }
+  .provider { font-size: 0.85rem; }
+  .provider .model {
+    font-size: 0.65rem;
+    color: var(--muted);
+    display: block;
+    margin-top: 0.1rem;
+  }
+  .cost { text-align: right; }
+  .cost .amount {
+    font-size: 1.1rem;
+    font-weight: 600;
+  }
+  .cost .per-million {
+    font-size: 0.65rem;
+    color: var(--muted);
+    display: block;
+  }
+  .cheapest { color: var(--accent); }
+  .expensive { color: var(--danger); }
+  .info-tag {
+    display: inline-block;
+    background: rgba(126,231,135,0.1);
+    border: 1px solid rgba(126,231,135,0.2);
+    color: var(--accent);
+    border-radius: 3px;
+    padding: 0.15rem 0.4rem;
+    font-size: 0.6rem;
+    margin-left: 0.5rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+  .mode-bar {
+    display: flex;
+    gap: 0.4rem;
+    margin-bottom: 1rem;
+  }
+  .mode-btn {
+    flex: 1;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    border-radius: 4px;
+    padding: 0.5rem;
+    font-family: inherit;
+    font-size: 0.7rem;
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    transition: all 0.2s;
+  }
+  .mode-btn.active {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(126,231,135,0.06);
+  }
+  .mode-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .examples {
+    margin-top: 0.6rem;
+    font-size: 0.7rem;
+    color: var(--muted);
+  }
+  .examples span {
+    cursor: pointer;
+    color: var(--accent2);
+    text-decoration: underline;
+    margin-right: 0.75rem;
+  }
+  .examples span:hover { color: var(--accent); }
+  .empty-state {
+    text-align: center;
+    padding: 2rem;
+    color: var(--muted);
+    font-size: 0.8rem;
+  }
+  .pulse {
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>token weigh ⚖️</h1>
+  <p class="subtitle">weigh your prompt against llm pricing — estimate token count & cost across providers</p>
+
+  <div class="mode-bar">
+    <button class="mode-btn active" onclick="setMode('single')">single estimate</button>
+    <button class="mode-btn" onclick="setMode('compare')">multi-provider</button>
+    <button class="mode-btn" onclick="setMode('batch')">batch compare</button>
+  </div>
+
+  <div id="singleMode">
+    <div class="input-section">
+      <label>prompt text</label>
+      <textarea id="promptInput" placeholder="paste or type your prompt here..." oninput="weigh()">hello world</textarea>
+      <div class="stats-row">
+        <span class="stat-pill">chars: <strong id="charCount">11</strong></span>
+        <span class="stat-pill">words: <strong id="wordCount">2</strong></span>
+        <span class="stat-pill">lines: <strong id="lineCount">1</strong></span>
+        <span class="stat-pill">est. tokens: <strong id="tokenCount">~3</strong></span>
+      </div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label>provider</label>
+        <select id="provider" onchange="weigh()">
+          <option value="all">— all providers —</option>
+          <option value="openai">openai</option>
+          <option value="anthropic">anthropic</option>
+          <option value="google">google</option>
+          <option value="meta">meta (llama)</option>
+          <option value="mistral">mistral</option>
+          <option value="cohere">cohere</option>
+          <option value="amazon">amazon (nova)</option>
+          <option value="groq">groq</option>
+        </select>
+      </div>
+      <div>
+        <label>turns (conversation rounds)</label>
+        <input type="number" id="turns" value="1" min="1" max="100" oninput="weigh()">
+      </div>
+    </div>
+
+    <div class="results" id="results">
+      <div class="empty-state">start typing to weigh your prompt...</div>
+    </div>
+  </div>
+
+  <div id="compareMode" style="display:none;">
+    <div class="input-section">
+      <label>prompt a</label>
+      <textarea id="promptA" placeholder="first prompt..." oninput="weighCompare()">explain quantum entanglement to a 10 year old</textarea>
+      <div class="stats-row">
+        <span class="stat-pill">tokens: <strong id="tokensA">~0</strong></span>
+      </div>
+    </div>
+    <div class="input-section">
+      <label>prompt b</label>
+      <textarea id="promptB" placeholder="second prompt..." oninput="weighCompare()">write a haiku about black holes</textarea>
+      <div class="stats-row">
+        <span class="stat-pill">tokens: <strong id="tokensB">~0</strong></span>
+      </div>
+    </div>
+    <div class="results" id="compareResults">
+      <div class="empty-state">type two prompts to compare weights...</div>
+    </div>
+  </div>
+
+  <div id="batchMode" style="display:none;">
+    <div class="input-section">
+      <label>batch prompts (one per line)</label>
+      <textarea id="batchInput" placeholder="line 1&#10;line 2&#10;line 3" oninput="weighBatch()">summarize this article&#10;translate to spanish&#10;generate unit tests&#10;refactor this function&#10;write documentation</textarea>
+      <div class="examples">
+        <span onclick="loadExample('code')">code prompts</span>
+        <span onclick="loadExample('creative')">creative</span>
+        <span onclick="loadExample('analysis')">analysis</span>
+      </div>
+    </div>
+    <div class="results" id="batchResults">
+      <div class="empty-state">add prompts to see batch analysis...</div>
+    </div>
+  </div>
+
+  <div style="margin-top: 1.5rem; padding: 0.75rem; background: var(--card); border: 1px solid var(--border); border-radius: 6px; font-size: 0.65rem; color: var(--muted); line-height: 1.5;">
+    ⚠️ <strong style="color: var(--text);">rough estimates</strong> — actual tokenization varies by model, language, and formatting.
+    heuristic: ~1 token per 0.75 words, ~4 chars/word for english. prices as of dec 2024 — check provider docs for current rates.
+    code blocks, special chars, and non-latin scripts use more tokens.
+  </div>
+</div>
+
+<script>
+// pricing per 1M tokens [input, output] in usd — dec 2024 snapshot
+const PRICING = {
+  openai: {
+    'gpt-4o': [2.50, 10.00],
+    'gpt-4o-mini': [0.150, 0.600],
+    'o1': [15.00, 60.00],
+    'o1-mini': [3.00, 12.00],
+  },
+  anthropic: {
+    'claude-opus-4': [15.00, 75.00],
+    'claude-sonnet-4': [3.00, 15.00],
+    'claude-3.5-haiku': [0.80, 4.00],
+  },
+  google: {
+    'gemini-2.5-pro': [1.25, 5.00],
+    'gemini-2.5-flash': [0.15, 0.60],
+    'gemini-2.0-flash': [0.10, 0.40],
+  },
+  meta: {
+    'llama-3.1-405b': [2.80, 2.80],
+    'llama-3.1-70b': [0.79, 0.79],
+    'llama-3.1-8b': [0.16, 0.16],
+  },
+  mistral: {
+    'mistral-large': [2.00, 6.00],
+    'mistral-medium': [0.80, 2.40],
+    'mistral-small': [0.20, 0.60],
+  },
+  cohere: {
+    'command-r-plus': [2.50, 10.00],
+    'command-r': [0.50, 1.50],
+    'command-light': [0.15, 0.50],
+  },
+  amazon: {
+    'nova-micro': [0.08, 0.32],
+    'nova-lite': [0.06, 0.24],
+    'nova-pro': [0.80, 3.20],
+  },
+  groq: {
+    'llama-3.3-70b': [0.00, 0.00],
+    'mixtral-8x7b': [0.00, 0.00],
+    'gemma2-9b': [0.00, 0.00],
+  }
+};
+
+// heuristic tokenizer: ~4 chars per token for english
+function estimateTokens(text) {
+  if (!text || !text.trim()) return 0;
+  const words = text.trim().split(/\s+/).length;
+  const chars = text.length;
+  // blend word-count and char-count heuristics
+  const byWords = Math.ceil(words / 0.75);
+  const byChars = Math.ceil(chars / 4);
+  return Math.round((byWords + byChars) / 2);
+}
+
+function setMode(mode) {
+  document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+  event.target.classList.add('active');
+  document.getElementById('singleMode').style.display = mode === 'single' ? 'block' : 'none';
+  document.getElementById('compareMode').style.display = mode === 'compare' ? 'block' : 'none';
+  document.getElementById('batchMode').style.display = mode === 'batch' ? 'block' : 'none';
+  if (mode === 'single') weigh();
+  else if (mode === 'compare') weighCompare();
+  else weighBatch();
+}
+
+function weigh() {
+  const text = document.getElementById('promptInput').value;
+  const tokens = estimateTokens(text);
+  const chars = text.length;
+  const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+  const lines = text ? text.split('\n').length : 0;
+  const turns = parseInt(document.getElementById('turns').value) || 1;
+  const provider = document.getElementById('provider').value;
+
+  document.getElementById('charCount').textContent = chars;
+  document.getElementById('wordCount').textContent = words;
+  document.getElementById('lineCount').textContent = lines;
+  document.getElementById('tokenCount').textContent = `~${tokens}`;
+
+  if (!text.trim()) {
+    document.getElementById('results').innerHTML = '<div class="empty-state">start typing to weigh your prompt...</div>';
+    return;
+  }
+
+  // estimate output tokens: roughly 2-4x input for typical responses
+  const outputEstimate = Math.round(tokens * 3);
+
+  let providers = {};
+  if (provider === 'all') {
+    providers = PRICING;
+  } else {
+    providers = { [provider]: PRICING[provider] || {} };
+  }
+
+  let results = [];
+  for (const [prov, models] of Object.entries(providers)) {
+    if (!models || Object.keys(models).length === 0) continue;
+    for (const [model, [inPrice, outPrice]] of Object.entries(models)) {
+      const inputCost = (tokens / 1_000_000) * inPrice * turns;
+      const outputCost = (outputEstimate / 1_000_000) * outPrice * turns;
+      const total = inputCost + outputCost;
+      results.push({ provider: prov, model, total, inputCost, outputCost, inPrice, outPrice });
+    }
+  }
+
+  results.sort((a, b) => a.total - b.total);
+
+  const minTotal = results[0]?.total || 0;
+  const maxTotal = results[results.length - 1]?.total || 0;
+
+  let html = `<div style="font-size:0.7rem; color: var(--muted); margin-bottom: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em;">
+    ~${tokens} input + ~${outputEstimate} est. output tokens × ${turns} turn(s) → <strong style="color: var(--text);">${results.length} models</strong>
+    ${provider === 'all' ? '<span class="info-tag">all providers</span>' : ''}
+  </div>`;
+
+  results.forEach((r, i) => {
+    const cls = r.total === minTotal && minTotal > 0 ? 'cheapest' : r.total === maxTotal && maxTotal > 0 ? 'expensive' : '';
+    const badge = i === 0 && results.length > 1 && minTotal < maxTotal ? ' <span class="info-tag">cheapest</span>' : '';
+    const free = r.total === 0 ? ' <span class="info-tag" style="background:rgba(88,166,255,0.1);border-color:rgba(88,166,255,0.3);color:var(--accent2);">free</span>' : '';
+    html += `<div class="result-row">
+      <div class="provider">${r.provider} / ${r.model}${badge}${free}
+        <span class="model">in: $${r.inPrice}/M · out: $${r.outPrice}/M · in: $${r.inputCost.toFixed(5)} · out: $${r.outputCost.toFixed(5)}</span>
+      </div>
+      <div class="cost">
+        <span class="amount ${cls}">$${r.total < 0.001 ? '<0.001' : r.total.toFixed(4)}</span>
+        <span class="per-million">per ${turns} turn(s)</span>
+      </div>
+    </div>`;
+  });
+
+  document.getElementById('results').innerHTML = html;
+}
+
+function weighCompare() {
+  const textA = document.getElementById('promptA').value;
+  const textB = document.getElementById('promptB').value;
+  const tA = estimateTokens(textA);
+  const tB = estimateTokens(textB);
+  document.getElementById('tokensA').textContent = `~${tA}`;
+  document.getElementById('tokensB').textContent = `~${tB}`;
+
+  if (!textA.trim() && !textB.trim()) {
+    document.getElementById('compareResults').innerHTML = '<div class="empty-state">type two prompts to compare weights...</div>';
+    return;
+  }
+
+  const ratio = tA > 0 ? (tB / tA).toFixed(2) : '∞';
+  const diff = Math.abs(tA - tB);
+  const winner = tA <= tB ? 'a' : 'b';
+
+  let html = `<div style="padding: 0.5rem 0; border-bottom: 1px solid var(--border); margin-bottom: 0.5rem; font-size: 0.8rem;">
+    <strong style="color: var(--accent);">prompt ${winner}</strong> is lighter by ${diff} tokens
+    ${tA > 0 && tB > 0 ? `(ratio: ${ratio}x)` : ''}
+  </div>`;
+
+  [['a', tA, textA], ['b', tB, textB]].forEach(([label, t, text]) => {
+    html += `<div class="result-row">
+      <div class="provider">prompt ${label.toUpperCase()}<span class="model">${text.slice(0, 60)}${text.length > 60 ? '...' : ''}</span></div>
+      <div class="cost"><span class="amount">~${t} tokens</span></div>
+    </div>`;
+  });
+
+  document.getElementById('compareResults').innerHTML = html;
+}
+
+const EXAMPLES = {
+  code: `function fibonacci(n) {
+  if (n <= 1) return n;
+  return fibonacci(n - 1) + fibonacci(n - 2);
+}
+
+// Memoized version
+const memo = new Map();
+function fibMemo(n) {
+  if (n <= 1) return n;
+  if (memo.has(n)) return memo.get(n);
+  const result = fibMemo(n-1) + fibMemo(n-2);
+  memo.set(n, result);
+  return result;
+}`,
+  creative: `In the space between stardust and silence, there exists a frequency that only unborn poems can hear. The universe whispers in wavelengths too subtle for ears but perfect for souls that have not yet learned to be still. Each supernova writes a stanza across the dark, each dying star a caesura in the endless poem of expansion.`,
+  analysis: `Analyze the quarterly revenue trends for Q3-Q4 across the following segments:
+1. Enterprise SaaS subscriptions
+2. Professional services
+3. Platform/API usage
+4. Marketplace commissions
+
+For each segment, identify: YoY growth rate, churn impact, CAC payback period, and net revenue retention. Include forward projections for Q1 next year based on pipeline data and market conditions. Format as executive summary with supporting data tables.`
+};
+
+function loadExample(type) {
+  document.getElementById('batchInput').value = EXAMPLES[type] || '';
+  weighBatch();
+}
+
+function weighBatch() {
+  const lines = document.getElementById('batchInput').value.split('\n').filter(l => l.trim());
+  if (lines.length === 0) {
+    document.getElementById('batchResults').innerHTML = '<div class="empty-state">add prompts to see batch analysis...</div>';
+    return;
+  }
+
+  const results = lines.map((line, i) => ({
+    idx: i + 1,
+    tokens: estimateTokens(line),
+    text: line,
+  }));
+
+  const totalTokens = results.reduce((s, r) => s + r.tokens, 0);
+  const avgTokens = Math.round(totalTokens / results.length);
+  const max = Math.max(...results.map(r => r.tokens));
+
+  let html = `<div style="font-size:0.7rem; color: var(--muted); margin-bottom: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em;">
+    <strong style="color: var(--text);">${results.length}</strong> prompts · <strong style="color: var(--text);">${totalTokens}</strong> total tokens · <strong style="color: var(--text);">${avgTokens}</strong> avg
+  </div>`;
+
+  results.forEach(r => {
+    const bar = max > 0 ? Math.round((r.tokens / max) * 30) : 0;
+    const barStr = '█'.repeat(bar) + '░'.repeat(30 - bar);
+    html += `<div class="result-row" style="flex-wrap: wrap; gap: 0.5rem;">
+      <div style="flex: 0 0 2rem; color: var(--muted); font-size: 0.7rem;">${r.idx}.</div>
+      <div style="flex: 1; min-width: 120px;">
+        <div style="font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 300px;">${r.text}</div>
+        <div style="font-size: 0.65rem; color: var(--accent); margin-top: 0.15rem; letter-spacing: 0.05em;">${barStr} ~${r.tokens} tok</div>
+      </div>
+    </div>`;
+  });
+
+  document.getElementById('batchResults').innerHTML = html;
+}
+
+// init
+weigh();
+</script>
+</body>
+</html>
