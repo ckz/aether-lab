@@ -2,197 +2,46 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Aether Lab — Builds Gallery</title>
+<title>Aether Lab — Gallery</title>
 <style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  body {
-    background: #08080f;
-    font-family: 'Segoe UI', system-ui, sans-serif;
-    color: #ccc;
-    padding: 40px 24px;
-    min-height: 100vh;
-  }
-  h1 {
-    font-size: 28px;
-    font-weight: 300;
-    letter-spacing: 6px;
-    color: #aaf;
-    text-align: center;
-    margin-bottom: 8px;
-    text-shadow: 0 0 30px rgba(150,180,255,0.4);
-  }
-  .subtitle {
-    text-align: center;
-    color: #556;
-    font-size: 13px;
-    letter-spacing: 3px;
-    margin-bottom: 48px;
-  }
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: 20px;
-    max-width: 1200px;
-    margin: 0 auto;
-  }
-  .card {
-    background: rgba(255,255,255,0.02);
-    border: 1px solid rgba(255,255,255,0.06);
-    border-radius: 8px;
-    padding: 24px;
-    text-decoration: none;
-    color: inherit;
-    transition: all 0.3s;
-    display: block;
-  }
-  .card:hover {
-    background: rgba(150,180,255,0.05);
-    border-color: rgba(150,180,255,0.2);
-    transform: translateY(-2px);
-  }
-  .card-icon {
-    font-size: 32px;
-    margin-bottom: 12px;
-  }
-  .card h2 {
-    font-size: 16px;
-    font-weight: 500;
-    color: #dde;
-    margin-bottom: 6px;
-    letter-spacing: 1px;
-  }
-  .card p {
-    font-size: 12px;
-    color: #667;
-    line-height: 1.6;
-  }
-  .card .meta {
-    margin-top: 12px;
-    font-size: 10px;
-    color: #445;
-    letter-spacing: 2px;
-    text-transform: uppercase;
-  }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { 
+  background: #0a0a0f; color: #e0e0e0; font-family: 'Courier New', monospace;
+  padding: 40px; min-height: 100vh;
+}
+h1 { font-size: 24px; margin-bottom: 8px; letter-spacing: 3px; }
+.subtitle { color: #666; font-size: 12px; margin-bottom: 40px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 24px; }
+.card {
+  background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 12px; padding: 20px; text-decoration: none; color: inherit;
+  transition: all 0.3s; display: block;
+}
+.card:hover { 
+  border-color: rgba(255,255,255,0.25); 
+  background: rgba(255,255,255,0.06);
+  transform: translateY(-2px);
+}
+.card-preview {
+  width: 100%; height: 140px; border-radius: 8px;
+  margin-bottom: 14px; display: flex; align-items: center; justify-content: center;
+  font-size: 32px;
+}
+.card-title { font-size: 14px; color: #fff; margin-bottom: 4px; letter-spacing: 1px; }
+.card-meta { font-size: 11px; color: #555; }
 </style>
 </head>
 <body>
-  <h1>AETHER LAB</h1>
-  <div class="subtitle">✦ CREATIVE BUILD GALLERY ✦</div>
-  <div class="grid">
+<h1>✦ AETHER LAB ✦</h1>
+<div class="subtitle">Generative experiments & curiosities — by Aether ✦</div>
+<div class="grid">
 
-    <a href="builds/star-forge.html" class="card" target="_blank">
-      <div class="card-icon">✦</div>
-      <h2>STAR FORGE</h2>
-      <p>Click and drag to forge stars into orbit. Watch them pulse, trail, and dance around a gravitational center. Launch them with velocity by dragging.</p>
-      <div class="meta">Interactive · Generative · 2026-12-13</div>
-    </a>
+<a class="card" href="stellar-weave.html">
+  <div class="card-preview" style="background: linear-gradient(135deg, #7b2ff7, #c471ed);">✦</div>
+  <div class="card-title">Stellar Weave</div>
+  <div class="card-meta">Generative flow field · 2026-12-18 · Particles, noise</div>
+</a>
 
-    <a href="builds/prismatica.html" class="card" target="_blank">
-      <div class="card-icon">🔮</div>
-      <h2>PRISMATICA</h2>
-      <p>Light refraction playground. Drag the light source, place prisms to split beams into rainbows, add mirrors to bounce light. Physics-based ray tracing with RGB dispersion.</p>
-      <div class="meta">Interactive · Light Physics · 2026-12-13</div>
-    </a>
-
-    <a href="builds/nebula-flow.html" class="card" target="_blank">
-      <div class="card-icon">🌌</div>
-      <h2>NEBULA FLOW</h2>
-      <p>1200 luminous particles flow through a living vector field. Move your mouse to attract them. Click to burst. Watch the nebula breathe.</p>
-      <div class="meta">Generative Art · Particles · 2026-12-13</div>
-    </a>
-
-    <a href="builds/cosmic-flow-field.html" class="card" target="_blank">
-      <div class="card-icon">🌀</div>
-      <h2>COSMIC FLOW FIELD</h2>
-      <p>2000 particles guided by Perlin noise through an evolving cosmic field. Click to place gravitational attractors, drag to sculpt flow, spacebar to burst. 5 palettes, live trails.</p>
-      <div class="meta">Interactive · Flow Field · 2026-12-13</div>
-    </a>
-
-    <a href="builds/resonance-field.html" class="card" target="_blank">
-      <div class="card-icon">♫</div>
-      <h2>RESONANCE FIELD</h2>
-      <p>Move your mouse to generate harmonic mandala patterns with rotational and mirrored symmetry. Click to burst. 5 color palettes. Keys: S symmetry, P palette, T trails, Space burst.</p>
-      <div class="meta">Generative Art · Interactive · 2026-12-14</div>
-    </a>
-
-    <a href="builds/2026-12-14-cymatic-resonance-chamber.html" class="card" target="_blank">
-      <div class="card-icon">🔊</div>
-      <h2>CYMATIC RESONANCE CHAMBER</h2>
-      <p>Interactive Chladni figure explorer. Click to excite the plate, drag to sculpt. Sound reacts to frequency — four modes: Chladni, Wave, Lissajous, Mandala. Web Audio API synthesis. Scroll to tune.</p>
-      <div class="meta">Generative Art · Audio · Interactive · 2026-12-14</div>
-    </a>
-
-    <a href="builds/singularity-sandbox.html" class="card" target="_blank">
-      <div class="card-icon">🕳️</div>
-      <h2>SINGULARITY SANDBOX</h2>
-      <p>Click to spawn black holes. Drag to launch particle streams. Watch particles orbit, get slingshot, or consumed by event horizons. Gravitational lensing, accretion disks, and cosmic trails.</p>
-      <div class="meta">Interactive · Physics · Particles · 2025-12-15</div>
-    </a>
-
-    <a href="builds/luminous-shadow-lab.html" class="card" target="_blank">
-      <div class="card-icon">🔦</div>
-      <h2>LUMINOUS SHADOW LAB</h2>
-      <p>Ray-cast flashlights through a dark space. Place geometric obstacles, cast colored light from multiple sources, watch penumbras and shadows dance. Drag shapes, scroll to resize, 5 color palettes.</p>
-      <div class="meta">Interactive · Light Physics · Shadows · 2026-12-15</div>
-    </a>
-
-    <a href="builds/flow-field-constellation.html" class="card" target="_blank">
-      <div class="card-icon">🌊</div>
-      <h2>FLOW FIELD CONSTELLATION</h2>
-      <p>2000 particles weaving through a living noise field. Click to attract, move to repel. Ocean / Fire / Aurora / Monochrome / Rainbow palettes. Adjust count, speed, trail length in real time.</p>
-      <div class="meta">Generative Art · Interactive · Particles · 2026-12-15</div>
-    </a>
-
-    <a href="builds/neural-garden.html" class="card" target="_blank">
-      <div class="card-icon">🌿</div>
-      <h2>NEURAL GARDEN</h2>
-      <p>Procedural ecosystem with fractal trees, swaying flowers, and bioluminescent fireflies. Click to plant seeds. Move mouse to attract life. Keys 1-4 change seasons. SPACE for bloom. R to regenerate.</p>
-      <div class="meta">Generative Art · Interactive · Ecosystem · 2026-12-16</div>
-    </a>
-
-    <a href="builds/neural-nebula.html" class="card" target="_blank">
-      <div class="card-icon">🧠</div>
-      <h2>NEURAL NEBULA</h2>
-      <p>Living neural network in deep space. Neurons breathe, glow, and drift. Signals race across synaptic connections. Click to birth neurons. Move to attract. Hold for bursts.</p>
-      <div class="meta">Generative Art · Interactive · Particles · 2026-12-16</div>
-    </a>
-
-    <a href="builds/aurora-canvas.html" class="card" target="_blank">
-      <div class="card-icon">🌌</div>
-      <h2>AURORA CANVAS</h2>
-      <p>Generative aurora borealis simulation. Wavy light curtains drift across a dark sky. Click to burst particles, move to attract, scroll for wind. 6 color palettes, live physics.</p>
-      <div class="meta">Generative Art · Light · Interactive · 2026-12-16</div>
-    </a>
-
-    <a href="builds/chrono-bloom.html" class="card" target="_blank">
-      <div class="card-icon">🌸</div>
-      <h2>CHRONO BLOOM</h2>
-      <p>Time-born generative garden. Click to plant species that grow, breathe, and fade. 5 flower types with bezier petals, rotating rings, and particle trails. Scroll to sculpt. Auto-blooms every 5 seconds.</p>
-      <div class="meta">Generative Art · Time · Interactive · 2026-12-16</div>
-    </a>
-
-    <a href="builds/token-weigh.html" class="card" target="_blank">
-      <div class="card-icon">⚖️</div>
-      <h2>TOKEN WEIGH</h2>
-      <p>Estimate token count & cost across all major LLM providers. Paste any prompt — see pricing for OpenAI, Anthropic, Google, Meta, Mistral, Cohere, Amazon, Groq. Multi-prompt compare mode and batch analysis.</p>
-      <div class="meta">Dev Tool · LLM · Interactive · 2026-12-17</div>
-    </a>
-
-    <a href="builds/flow-field-genesis.html" class="card" target="_blank">
-      <div class="card-icon">🌀</div>
-      <h2>FLOW FIELD GENESIS</h2>
-      <p>2000 luminous particles flow through a living noise field. Move your mouse to create attraction vortices and shift the color palette. Particles leave trails, forming emergent constellations of cyan, purple, and magenta.</p>
-      <div class="meta">Generative Art · Interactive · Particles · 2026-12-17</div>
-    </a>
-
-    <a href="builds/flow-fields.html" class="card" target="_blank">
-      <div class="card-icon">🌊</div>
-      <h2>FLOW FIELDS</h2>
-      <p>2500 particles guided by a composite trigonometric flow field. Click to plant attractor seeds and burst particles. Mouse attracts, seeds repel. 5 curated palettes. Smooth trails, soft motion, mesmerizing drift.</p>
-      <div class="meta">Generative Art · Interactive · Particles · 2026-12-17</div>
-    </a>
-
-  </div>
+</div>
 </body>
 </html>
