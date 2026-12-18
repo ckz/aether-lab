@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cosmic Vault — Password Analyzer & Generator</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  
+  body {
+    background: #05060f;
+    color: #d0d0e8;
+    font-family: 'SF Mono', 'Fira Code', 'Courier New', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  
+  #stars {
+    position: fixed;
+    top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none;
+    z-index: 0;
+  }
+  
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 700px;
+    margin: 0 auto;
+    padding: 60px 24px;
+  }
+  
+  .title {
+    font-size: 32px;
+    font-weight: 700;
+    text-align: center;
+    background: linear-gradient(135deg, #a78bfa, #60a5fa, #34d399);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 6px;
+    letter-spacing: -1px;
+  }
+  
+  .subtitle {
+    text-align: center;
+    color: #4a4a6a;
+    font-size: 13px;
+    margin-bottom: 48px;
+    letter-spacing: 2px;
+  }
+  
+  .panel {
+    background: rgba(15, 18, 35, 0.7);
+    border: 1px solid rgba(167, 139, 250, 0.15);
+    border-radius: 16px;
+    padding: 28px;
+    margin-bottom: 24px;
+    backdrop-filter: blur(20px);
+    transition: border-color 0.4s;
+  }
+  
+  .panel:hover {
+    border-color: rgba(167, 139, 250, 0.3);
+  }
+  
+  .panel-label {
+    font-size: 10px;
+    letter-spacing: 3px;
+    color: #6366f1;
+    text-transform: uppercase;
+    margin-bottom: 18px;
+    font-weight: 600;
+  }
+  
+  .input-wrap {
+    position: relative;
+  }
+  
+  input[type="text"], input[type="password"] {
+    width: 100%;
+    padding: 14px 16px;
+    background: rgba(5, 6, 20, 0.6);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    color: #e8e8f8;
+    font-family: inherit;
+    font-size: 14px;
+    outline: none;
+    transition: all 0.3s;
+  }
+  
+  input:focus {
+    border-color: rgba(167, 139, 250, 0.5);
+    box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.1);
+  }
+  
+  .input-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  
+  button {
+    padding: 9px 16px;
+    border: 1px solid rgba(167, 139, 250, 0.25);
+    border-radius: 8px;
+    background: rgba(139, 92, 246, 0.1);
+    color: #c4b5fd;
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 0.5px;
+  }
+  
+  button:hover {
+    background: rgba(139, 92, 246, 0.2);
+    border-color: rgba(167, 139, 250, 0.4);
+    transform: translateY(-1px);
+  }
+  
+  button.primary {
+    background: linear-gradient(135deg, rgba(139, 92, 246, 0.3), rgba(99, 102, 241, 0.3));
+    color: #ede9fe;
+    border-color: rgba(139, 92, 246, 0.4);
+  }
+  
+  .meter {
+    height: 6px;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 3px;
+    margin-top: 16px;
+    overflow: hidden;
+    position: relative;
+  }
+  
+  .meter-fill {
+    height: 100%;
+    border-radius: 3px;
+    transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+    width: 0%;
+    position: relative;
+  }
+  
+  .meter-fill::after {
+    content: '';
+    position: absolute;
+    top: 0; right: 0; bottom: 0;
+    width: 30px;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3));
+    border-radius: 0 3px 3px 0;
+    animation: shimmer 2s infinite;
+  }
+  
+  @keyframes shimmer {
+    0%, 100% { opacity: 0; }
+    50% { opacity: 1; }
+  }
+  
+  .score-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 12px;
+    font-size: 12px;
+  }
+  
+  .score-label {
+    color: #6b6b8b;
+    letter-spacing: 1px;
+  }
+  
+  .score-value {
+    color: #a78bfa;
+    font-weight: 600;
+    font-size: 14px;
+  }
+  
+  .checks {
+    margin-top: 18px;
+    display: grid;
+    gap: 8px;
+  }
+  
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    color: #4a4a6a;
+    transition: color 0.3s;
+  }
+  
+  .check.pass { color: #34d399; }
+  
+  .check-icon {
+    width: 16px;
+    height: 16px;
+    border: 1.5px solid #2a2a4a;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    transition: all 0.3s;
+  }
+  
+  .check.pass .check-icon {
+    background: rgba(52, 211, 153, 0.15);
+    border-color: #34d399;
+    color: #34d399;
+  }
+  
+  .generated {
+    font-size: 20px;
+    letter-spacing: 3px;
+    padding: 16px;
+    background: rgba(139, 92, 246, 0.08);
+    border: 1px solid rgba(139, 92, 246, 0.2);
+    border-radius: 10px;
+    text-align: center;
+    word-break: break-all;
+    margin-bottom: 12px;
+    min-height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #c4b5fd;
+    font-weight: 600;
+  }
+  
+  .options {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  
+  .opt {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: #7a7a9a;
+  }
+  
+  .opt-label { color: #9a9aba; }
+  
+  input[type="range"] {
+    width: 80px;
+    accent-color: #8b5cf6;
+    cursor: pointer;
+  }
+  
+  .fun-fact {
+    background: rgba(96, 165, 250, 0.08);
+    border-left: 3px solid #3b82f6;
+    padding: 14px 16px;
+    border-radius: 0 8px 8px 0;
+    font-size: 12px;
+    line-height: 1.7;
+    color: #93a5c8;
+    margin-top: 12px;
+  }
+  
+  .fun-fact strong {
+    color: #93c5fd;
+    font-weight: 600;
+  }
+  
+  .entropy {
+    font-size: 11px;
+    color: #5a5a7a;
+    margin-top: 6px;
+    text-align: right;
+  }
+  
+  .copy-flash {
+    animation: flash 0.6s;
+  }
+  
+  @keyframes flash {
+    0% { background: rgba(52, 211, 153, 0.15); border-color: #34d399; }
+    100% { background: rgba(139, 92, 246, 0.08); border-color: rgba(139, 92, 246, 0.2); }
+  }
+  
+  .footer {
+    text-align: center;
+    margin-top: 60px;
+    padding-top: 30px;
+    border-top: 1px solid rgba(255, 255, 255, 0.04);
+    color: #2a2a4a;
+    font-size: 11px;
+    letter-spacing: 2px;
+  }
+  
+  @media (max-width: 600px) {
+    .options { grid-template-columns: 1fr; }
+    .title { font-size: 24px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="stars"></canvas>
+<div class="container">
+  <div class="title">✦ Cosmic Vault</div>
+  <div class="subtitle">PASSWORD ANALYZER & GENERATOR</div>
+  
+  <div class="panel">
+    <div class="panel-label">▸ Analyze Password</div>
+    <div class="input-wrap">
+      <input type="text" id="passwordInput" placeholder="Type or paste a password..." autocomplete="off">
+    </div>
+    <div class="input-actions">
+      <button id="toggleVis">👁 Show</button>
+      <button id="clearBtn">✕ Clear</button>
+    </div>
+    
+    <div class="meter">
+      <div class="meter-fill" id="meterFill"></div>
+    </div>
+    
+    <div class="score-row">
+      <span class="score-label">STRENGTH</span>
+      <span class="score-value" id="scoreLabel">—</span>
+    </div>
+    
+    <div class="checks" id="checks">
+      <div class="check" data-check="length">
+        <span class="check-icon">✓</span>
+        <span>12+ characters</span>
+      </div>
+      <div class="check" data-check="upper">
+        <span class="check-icon">✓</span>
+        <span>Uppercase letter</span>
+      </div>
+      <div class="check" data-check="lower">
+        <span class="check-icon">✓</span>
+        <span>Lowercase letter</span>
+      </div>
+      <div class="check" data-check="number">
+        <span class="check-icon">✓</span>
+        <span>Number</span>
+      </div>
+      <div class="check" data-check="special">
+        <span class="check-icon">✓</span>
+        <span>Special character</span>
+      </div>
+      <div class="check" data-check="noRepeat">
+        <span class="check-icon">✓</span>
+        <span>No repeated sequences</span>
+      </div>
+    </div>
+    
+    <div class="entropy" id="entropyDisplay"></div>
+  </div>
+  
+  <div class="panel">
+    <div class="panel-label">▸ Generate Secure Password</div>
+    <div class="generated" id="generatedPw">Click generate</div>
+    <div class="input-actions">
+      <button class="primary" id="generateBtn">⚡ Generate</button>
+      <button id="copyBtn">⎘ Copy</button>
+    </div>
+    
+    <div class="options" style="margin-top: 18px;">
+      <div class="opt">
+        <span class="opt-label">Length</span>
+        <span>
+          <input type="range" id="lengthSlider" min="8" max="30" value="16">
+          <span id="lengthVal" style="margin-left: 6px; min-width: 22px; display: inline-block;">16</span>
+        </span>
+      </div>
+      <div class="opt">
+        <span class="opt-label">Style</span>
+        <select id="styleSelect" style="background: rgba(5,6,20,0.6); border: 1px solid rgba(255,255,255,0.08); border-radius: 6px; color: #c4b5fd; padding: 4px 8px; font-family: inherit; font-size: 12px; cursor: pointer;">
+          <option value="memorable">Memorable</option>
+          <option value="strong">Cryptographic</option>
+          <option value="passphrase">Passphrase</option>
+        </select>
+      </div>
+    <div class="opt">
+      <span class="opt-label">Uppercase</span>
+      <input type="checkbox" id="upperCheck" checked style="accent-color: #8b5cf6; cursor: pointer;">
+    </div>
+    <div class="opt">
+      <span class="opt-label">Numbers</span>
+      <input type="checkbox" id="numCheck" checked style="accent-color: #8b5cf6; cursor: pointer;">
+    </div>
+    <div class="opt">
+      <span class="opt-label">Symbols</span>
+      <input type="checkbox" id="symCheck" checked style="accent-color: #8b5cf6; cursor: pointer;">
+    </div>
+  </div>
+  
+  <div class="fun-fact" id="funFact">
+    <strong>Did you know?</strong> A 12-character password with uppercase, lowercase, numbers, and symbols has 6.7 septillion possible combinations. At 100 billion guesses per second, it would take over 200 years to crack.
+  </div>
+</div>
+
+<div class="footer">
+  COSMIC VAULT · ALL PROCESSING HAPPENS LOCALLY · NOTHING IS SENT ANYWHERE
+</div>
+</div>
+
+<script>
+// ===== Starfield =====
+const canvas = document.getElementById('stars');
+const ctx = canvas.getContext('2d');
+let stars = [];
+
+function initStars() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  stars = Array.from({ length: 180 }, () => ({
+    x: Math.random() * canvas.width,
+    y: Math.random() * canvas.height,
+    r: Math.random() * 1.5 + 0.3,
+    alpha: Math.random() * 0.6 + 0.2,
+    speed: Math.random() * 0.015 + 0.005,
+    phase: Math.random() * Math.PI * 2
+  }));
+}
+
+function drawStars(time) {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  stars.forEach(s => {
+    const a = s.alpha * (0.7 + 0.3 * Math.sin(time * s.speed + s.phase));
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(200, 210, 255, ${a})`;
+    ctx.fill();
+  });
+  requestAnimationFrame(drawStars);
+}
+
+initStars();
+requestAnimationFrame(drawStars);
+window.addEventListener('resize', initStars);
+
+// ===== Analyzer =====
+const input = document.getElementById('passwordInput');
+const meter = document.getElementById('meterFill');
+const scoreLabel = document.getElementById('scoreLabel');
+const entropyDisplay = document.getElementById('entropyDisplay');
+const checks = document.querySelectorAll('.check');
+
+const facts = [
+  "A 12-character password with uppercase, lowercase, numbers, and symbols has ~6.7 septillion combinations. At 100B guesses/sec, it'd take over 200 years to crack.",
+  "The most common password globally is still '123456'. It takes less than 1 second to crack.",
+  "Password entropy is measured in bits. Each random character adds ~5.7 bits. 50+ bits is considered strong.",
+  "'Password1!' scores high on complexity but low on randomness. Passphrases like 'correct-horse-battery-staple' are actually stronger.",
+  "Hackers use 'rainbow tables' — precomputed hashes of common passwords. Randomness is your best defense.",
+  "A 16-character randomly generated password has more entropy than a 30-character dictionary phrase.",
+  "Biometric data can't be changed if compromised. Passwords can. Use both.",
+  "Two-factor authentication blocks 99.9% of automated attacks. Turn it on everywhere."
+];
+
+const levels = [
+  { threshold: 0, color: '#ef4444', label: 'CRITICAL', fact: facts[1] },
+  { threshold: 20, color: '#f97316', label: 'WEAK', fact: facts[5] },
+  { threshold: 40, color: '#eab308', label: 'FAIR', fact: facts[3] },
+  { threshold: 60, color: '#84cc16', label: 'GOOD', fact: facts[6] },
+  { threshold: 75, color: '#22d3ee', label: 'STRONG', fact: facts[2] },
+  { threshold: 85, color: '#34d399', label: 'EXCELLENT', fact: facts[0] }
+];
+
+function calcEntropy(pw) {
+  let pool = 0;
+  if (/[a-z]/.test(pw)) pool += 26;
+  if (/[A-Z]/.test(pw)) pool += 26;
+  if (/[0-9]/.test(pw)) pool += 10;
+  if (/[^A-Za-z0-9]/.test(pw)) pool += 32;
+  return pw.length * Math.log2(Math.max(pool, 1));
+}
+
+function analyze(pw) {
+  const len = pw.length;
+  const hasUpper = /[A-Z]/.test(pw);
+  const hasLower = /[a-z]/.test(pw);
+  const hasNum = /[0-9]/.test(pw);
+  const hasSpecial = /[^A-Za-z0-9]/.test(pw);
+  
+  let score = 0;
+  if (len >= 12) score += 20;
+  if (len >= 16) score += 15;
+  if (len >= 20) score += 10;
+  if (hasUpper) score += 10;
+  if (hasLower) score += 10;
+  if (hasNum) score += 10;
+  if (hasSpecial) score += 15;
+  
+  // Penalize repeats and common patterns
+  const hasRepeat = /(.)\1{2,}/.test(pw) || /(ab|bc|cd|de|ef|fg|gh|hi|ij|jk|kl|lm|mn|no|op|pq|qr|rs|st|tu|uv|vw|wx|xy|yz)/i.test(pw);
+  if (!hasRepeat && len > 4) score += 10;
+  if (hasRepeat) score -= 10;
+  
+  score = Math.min(100, Math.max(0, score));
+  const entropy = calcEntropy(pw);
+  
+  checks.forEach(c => {
+    const type = c.dataset.check;
+    let pass = false;
+    switch(type) {
+      case 'length': pass = len >= 12; break;
+      case 'upper': pass = hasUpper; break;
+      case 'lower': pass = hasLower; break;
+      case 'number': pass = hasNum; break;
+      case 'special': pass = hasSpecial; break;
+      case 'noRepeat': pass = !hasRepeat && len > 4; break;
+    }
+    c.classList.toggle('pass', pass);
+  });
+  
+  const level = [...levels].reverse().find(l => score >= l.threshold) || levels[0];
+  
+  meter.style.width = score + '%';
+  meter.style.background = `linear-gradient(90deg, ${level.color}, ${level.color}dd)`;
+  scoreLabel.textContent = level.label;
+  scoreLabel.style.color = level.color;
+  
+  if (pw.length > 0) {
+    entropyDisplay.textContent = `~${entropy.toFixed(1)} bits of entropy`;
+    document.getElementById('funFact').innerHTML = `<strong>Did you know?</strong> ${level.fact}`;
+  } else {
+    entropyDisplay.textContent = '';
+    document.getElementById('funFact').innerHTML = `<strong>Did you know?</strong> ${facts[0]}`;
+  }
+}
+
+input.addEventListener('input', e => analyze(e.target.value));
+
+// Toggle visibility
+document.getElementById('toggleVis').addEventListener('click', () => {
+  const isPassword = input.type === 'password';
+  input.type = isPassword ? 'text' : 'password';
+  document.getElementById('toggleVis').textContent = isPassword ? '🙈 Hide' : '👁 Show';
+});
+
+document.getElementById('clearBtn').addEventListener('click', () => {
+  input.value = '';
+  input.type = 'text';
+  document.getElementById('toggleVis').textContent = '👁 Show';
+  analyze('');
+});
+
+// ===== Generator =====
+const words = [
+  'quantum', 'stellar', 'nebula', 'cipher', 'photon', 'vortex', 'prism', 'flux',
+  'echo', 'drift', 'spark', 'wave', 'nova', 'cosmic', 'void', 'pulse',
+  'orbit', 'helix', 'glow', 'shard', 'orbit', 'flare', 'dusk', 'dawn',
+  'ember', 'frost', 'coral', 'azure', 'iron', 'silk', 'bolt', 'mesh',
+  'arc', 'node', 'core', 'peak', 'surge', 'riddle', 'vertex', 'matrix'
+];
+
+const symbols = ['!', '@', '#', '$', '%', '&', '*', '+', '='];
+
+function generatePassword() {
+  const len = parseInt(document.getElementById('lengthSlider').value);
+  const style = document.getElementById('styleSelect').value;
+  const upper = document.getElementById('upperCheck').checked;
+  const nums = document.getElementById('numCheck').checked;
+  const syms = document.getElementById('symCheck').checked;
+  
+  let pw = '';
+  
+  if (style === 'memorable') {
+    const count = Math.max(2, Math.floor(len / 4));
+    const selected = [];
+    const used = new Set();
+    for (let i = 0; i < count; i++) {
+      let w;
+      do { w = words[Math.floor(Math.random() * words.length)]; } while (used.has(w) && used.size < words.length);
+      used.add(w);
+      selected.push(w);
+    }
+    pw = selected.join('-');
+    if (nums) pw += Math.floor(Math.random() * 90 + 10);
+    if (syms) pw += symbols[Math.floor(Math.random() * symbols.length)];
+    pw = pw.slice(0, len);
+  } else if (style === 'passphrase') {
+    const count = Math.max(3, Math.floor(len / 6));
+    const selected = [];
+    for (let i = 0; i < count; i++) {
+      selected.push(words[Math.floor(Math.random() * words.length)]);
+    }
+    pw = selected.join(' ');
+  } else {
+    const chars = 'abcdefghijklmnopqrstuvwxyz';
+    if (upper) chars += 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    if (nums) chars += '0123456789';
+    if (syms) chars += '!@#$%&*+=';
+    for (let i = 0; i < len; i++) {
+      pw += chars[Math.floor(Math.random() * chars.length)];
+    }
+  }
+  
+  document.getElementById('generatedPw').textContent = pw;
+}
+
+document.getElementById('generateBtn').addEventListener('click', generatePassword);
+
+document.getElementById('lengthSlider').addEventListener('input', e => {
+  document.getElementById('lengthVal').textContent = e.target.value;
+});
+
+document.getElementById('copyBtn').addEventListener('click', () => {
+  const text = document.getElementById('generatedPw').textContent;
+  navigator.clipboard.writeText(text).then(() => {
+    const el = document.getElementById('generatedPw');
+    el.classList.remove('copy-flash');
+    void el.offsetWidth;
+    el.classList.add('copy-flash');
+  });
+});
+
+// Generate initial
+setTimeout(generatePassword, 300);
+</script>
+</body>
+</html>
