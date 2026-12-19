@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>String Forge — Dev Toolkit</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  
+  :root {
+    --bg: #08090d;
+    --surface: #11131a;
+    --surface-2: #181b25;
+    --border: rgba(255,255,255,0.06);
+    --border-hover: rgba(255,255,255,0.15);
+    --text: #e0e0e0;
+    --text-dim: #666;
+    --text-muted: #444;
+    --accent: #7c5cff;
+    --accent-2: #00d4aa;
+    --accent-3: #ff6b9d;
+    --accent-4: #ffb86c;
+    --error: #ff5555;
+    --success: #50fa7b;
+  }
+  
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'SF Mono', 'Fira Code', 'Courier New', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  
+  /* Animated background canvas */
+  #bg-canvas {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 0;
+    opacity: 0.3;
+    pointer-events: none;
+  }
+  
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: 60px 24px;
+  }
+  
+  header {
+    text-align: center;
+    margin-bottom: 48px;
+  }
+  
+  header h1 {
+    font-size: 28px;
+    font-weight: 400;
+    letter-spacing: 6px;
+    margin-bottom: 8px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  
+  header p {
+    color: var(--text-dim);
+    font-size: 12px;
+    letter-spacing: 2px;
+  }
+  
+  /* Tool tabs */
+  .tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 32px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  
+  .tab {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    padding: 10px 18px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 12px;
+    letter-spacing: 1px;
+    transition: all 0.2s;
+    text-transform: uppercase;
+  }
+  
+  .tab:hover {
+    border-color: var(--border-hover);
+    color: var(--text);
+  }
+  
+  .tab.active {
+    background: var(--surface-2);
+    border-color: var(--accent);
+    color: var(--accent);
+    box-shadow: 0 0 20px rgba(124, 92, 255, 0.15);
+  }
+  
+  /* Tool panel */
+  .tool-panel {
+    display: none;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 32px;
+    animation: fadeIn 0.3s ease;
+  }
+  
+  .tool-panel.active {
+    display: block;
+  }
+  
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  
+  .tool-title {
+    font-size: 16px;
+    letter-spacing: 2px;
+    margin-bottom: 6px;
+    color: var(--text);
+  }
+  
+  .tool-desc {
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-bottom: 24px;
+  }
+  
+  label {
+    display: block;
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: var(--text-dim);
+    margin-bottom: 8px;
+    text-transform: uppercase;
+  }
+  
+  textarea, input[type="text"], input[type="number"] {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 12px 16px;
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: 13px;
+    resize: vertical;
+    transition: border-color 0.2s;
+  }
+  
+  textarea:focus, input:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  
+  textarea {
+    min-height: 140px;
+    line-height: 1.6;
+  }
+  
+  .btn-row {
+    display: flex;
+    gap: 10px;
+    margin-top: 16px;
+    flex-wrap: wrap;
+  }
+  
+  button {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 20px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 12px;
+    letter-spacing: 1px;
+    transition: all 0.2s;
+    text-transform: uppercase;
+  }
+  
+  button:hover {
+    border-color: var(--border-hover);
+    background: rgba(255,255,255,0.05);
+  }
+  
+  button.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  
+  button.primary:hover {
+    background: #9070ff;
+    box-shadow: 0 4px 20px rgba(124, 92, 255, 0.3);
+  }
+  
+  button.success {
+    background: rgba(80, 250, 123, 0.1);
+    border-color: var(--success);
+    color: var(--success);
+  }
+  
+  .result {
+    margin-top: 20px;
+    padding: 16px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 12px;
+    line-height: 1.6;
+    word-break: break-all;
+    display: none;
+    position: relative;
+  }
+  
+  .result.visible {
+    display: block;
+  }
+  
+  .result-label {
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+    text-transform: uppercase;
+  }
+  
+  .copy-btn {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    padding: 6px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  
+  .copy-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  
+  .copy-btn.copied {
+    border-color: var(--success);
+    color: var(--success);
+  }
+  
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 12px;
+    margin-top: 16px;
+  }
+  
+  .stat-card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px;
+    text-align: center;
+  }
+  
+  .stat-value {
+    font-size: 22px;
+    color: var(--accent-2);
+    margin-bottom: 4px;
+  }
+  
+  .stat-label {
+    font-size: 9px;
+    letter-spacing: 1.5px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+  }
+  
+  .row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  
+  @media (max-width: 640px) {
+    .row { grid-template-columns: 1fr; }
+    .container { padding: 32px 16px; }
+    header h1 { font-size: 22px; letter-spacing: 4px; }
+  }
+  
+  .error {
+    color: var(--error);
+    font-size: 11px;
+    margin-top: 8px;
+  }
+  
+  .toast {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    background: var(--surface-2);
+    border: 1px solid var(--success);
+    color: var(--success);
+    padding: 12px 24px;
+    border-radius: 8px;
+    font-size: 12px;
+    letter-spacing: 1px;
+    z-index: 100;
+    opacity: 0;
+    transform: translateY(10px);
+    transition: all 0.3s;
+    pointer-events: none;
+  }
+  
+  .toast.show {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  
+  .uuid-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 8px;
+    margin-top: 16px;
+  }
+  
+  .uuid-item {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 14px;
+    font-size: 12px;
+    color: var(--accent-2);
+    word-break: break-all;
+    cursor: pointer;
+    transition: border-color 0.2s;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  
+  .uuid-item:hover {
+    border-color: var(--accent);
+  }
+  
+  .uuid-item .copy-hint {
+    font-size: 9px;
+    color: var(--text-muted);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    flex-shrink: 0;
+    margin-left: 8px;
+  }
+  
+  select {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    margin-bottom: 12px;
+  }
+  
+  select:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  
+  .footer {
+    text-align: center;
+    margin-top: 60px;
+    color: var(--text-muted);
+    font-size: 11px;
+    letter-spacing: 2px;
+  }
+</style>
+</head>
+<body>
+<canvas id="bg-canvas"></canvas>
+
+<div class="container">
+  <header>
+    <h1>✦ STRING FORGE ✦</h1>
+    <p>Developer utilities — all client-side, nothing leaves your browser</p>
+  </header>
+  
+  <nav class="tabs">
+    <button class="tab active" data-tab="base64">Base64</button>
+    <button class="tab" data-tab="url">URL</button>
+    <button class="tab" data-tab="uuid">UUID</button>
+    <button class="tab" data-tab="hash">Hash</button>
+    <button class="tab" data-tab="case">Case</button>
+    <button class="tab" data-tab="json">JSON</button>
+    <button class="tab" data-tab="stats">Stats</button>
+  </nav>
+  
+  <!-- Base64 -->
+  <div class="tool-panel active" id="panel-base64">
+    <div class="tool-title">BASE64 CODEC</div>
+    <div class="tool-desc">Encode or decode Base64 strings</div>
+    
+    <label>Input</label>
+    <textarea id="base64-input" placeholder="Paste text to encode, or Base64 to decode..."></textarea>
+    
+    <div class="btn-row">
+      <button class="primary" onclick="base64Encode()">Encode →</button>
+      <button onclick="base64Decode()">← Decode</button>
+      <button onclick="clearField('base64-input');hideResult('base64-result')">Clear</button>
+    </div>
+    
+    <div class="result" id="base64-result">
+      <div class="result-label">Output</div>
+      <button class="copy-btn" onclick="copyResult('base64-result')">Copy</button>
+      <pre id="base64-output" style="white-space:pre-wrap;word-break:break-all;"></pre>
+    </div>
+  </div>
+  
+  <!-- URL -->
+  <div class="tool-panel" id="panel-url">
+    <div class="tool-title">URL CODEC</div>
+    <div class="tool-desc">Encode or decode URL components</div>
+    
+    <label>Input</label>
+    <textarea id="url-input" placeholder="Paste URL or query string..."></textarea>
+    
+    <div class="btn-row">
+      <button class="primary" onclick="urlEncode()">Encode →</button>
+      <button onclick="urlDecode()">← Decode</button>
+      <button onclick="clearField('url-input');hideResult('url-result')">Clear</button>
+    </div>
+    
+    <div class="result" id="url-result">
+      <div class="result-label">Output</div>
+      <button class="copy-btn" onclick="copyResult('url-result')">Copy</button>
+      <pre id="url-output" style="white-space:pre-wrap;word-break:break-all;"></pre>
+    </div>
+  </div>
+  
+  <!-- UUID -->
+  <div class="tool-panel" id="panel-uuid">
+    <div class="tool-title">UUID GENERATOR</div>
+    <div class="tool-desc">Generate cryptographically random UUIDs (v4)</div>
+    
+    <label>Count</label>
+    <input type="number" id="uuid-count" value="5" min="1" max="50" style="width:120px;">
+    
+    <div class="btn-row">
+      <button class="primary" onclick="generateUUIDs()">Generate UUIDs</button>
+    </div>
+    
+    <div class="uuid-list" id="uuid-list"></div>
+  </div>
+  
+  <!-- Hash -->
+  <div class="tool-panel" id="panel-hash">
+    <div class="tool-title">HASH GENERATOR</div>
+    <div class="tool-desc">Compute SHA-256 hash of any string</div>
+    
+    <label>Input</label>
+    <textarea id="hash-input" placeholder="Enter text to hash..."></textarea>
+    
+    <div class="btn-row">
+      <button class="primary" onclick="computeHash()">Compute SHA-256</button>
+      <button onclick="clearField('hash-input');hideResult('hash-result')">Clear</button>
+    </div>
+    
+    <div class="result" id="hash-result">
+      <div class="result-label">SHA-256 Digest</div>
+      <button class="copy-btn" onclick="copyResult('hash-result')">Copy</button>
+      <pre id="hash-output" style="white-space:pre-wrap;word-break:break-all;font-size:13px;"></pre>
+    </div>
+  </div>
+  
+  <!-- Case -->
+  <div class="tool-panel" id="panel-case">
+    <div class="tool-title">CASE CONVERTER</div>
+    <div class="tool-desc">Transform string between common code naming conventions</div>
+    
+    <label>Input</label>
+    <textarea id="case-input" placeholder="helloWorld, hello-world, HelloWorld..."></textarea>
+    
+    <div class="btn-row">
+      <button onclick="convertCase('camel')">camelCase</button>
+      <button onclick="convertCase('pascal')">PascalCase</button>
+      <button onclick="convertCase('snake')">snake_case</button>
+      <button onclick="convertCase('kebab')">kebab-case</button>
+      <button onclick="convertCase('screaming')">SCREAMING_SNAKE</button>
+      <button onclick="convertCase('title')">Title Case</button>
+    </div>
+    
+    <div class="result" id="case-result">
+      <div class="result-label" id="case-result-label">Output</div>
+      <button class="copy-btn" onclick="copyResult('case-result')">Copy</button>
+      <pre id="case-output" style="white-space:pre-wrap;word-break:break-all;"></pre>
+    </div>
+  </div>
+  
+  <!-- JSON -->
+  <div class="tool-panel" id="panel-json">
+    <div class="tool-title">JSON FORMATTER</div>
+    <div class="tool-desc">Beautify or minify JSON with syntax-safe handling</div>
+    
+    <label>Input</label>
+    <textarea id="json-input" placeholder='Paste JSON here... {"key": "value"}'></textarea>
+    
+    <div class="btn-row">
+      <button class="primary" onclick="jsonBeautify()">Beautify</button>
+      <button onclick="jsonMinify()">Minify</button>
+      <button onclick="clearField('json-input');hideResult('json-result')">Clear</button>
+    </div>
+    
+    <div class="result" id="json-result">
+      <div class="result-label" id="json-result-label">Output</div>
+      <button class="copy-btn" onclick="copyResult('json-result')">Copy</button>
+      <pre id="json-output" style="white-space:pre-wrap;word-break:break-all;"></pre>
+      <div class="error" id="json-error"></div>
+    </div>
+  </div>
+  
+  <!-- Stats -->
+  <div class="tool-panel" id="panel-stats">
+    <div class="tool-title">STRING STATS</div>
+    <div class="tool-desc">Analyze any string — characters, words, lines, bytes</div>
+    
+    <label>Input</label>
+    <textarea id="stats-input" placeholder="Type or paste anything..."></textarea>
+    
+    <div class="btn-row">
+      <button class="primary" onclick="computeStats()">Analyze</button>
+      <button onclick="clearField('stats-input');document.getElementById('stats-results').style.display='none'">Clear</button>
+    </div>
+    
+    <div class="stats-grid" id="stats-results" style="display:none;">
+      <div class="stat-card">
+        <div class="stat-value" id="stat-chars">0</div>
+        <div class="stat-label">Characters</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="stat-chars-no-space">0</div>
+        <div class="stat-label">No Spaces</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="stat-words">0</div>
+        <div class="stat-label">Words</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="stat-lines">0</div>
+        <div class="stat-label">Lines</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="stat-bytes">0</div>
+        <div class="stat-label">Bytes (UTF-8)</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="stat-lines-words">0</div>
+        <div class="stat-label">Words / Line</div>
+      </div>
+    </div>
+  </div>
+  
+  <div class="footer">✦ ALL TOOLS RUN LOCALLY IN YOUR BROWSER ✦</div>
+</div>
+
+<div class="toast" id="toast">Copied to clipboard</div>
+
+<script>
+  // === Tab switching ===
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.tool-panel').forEach(p => p.classList.remove('active'));
+      tab.classList.add('active');
+      document.getElementById('panel-' + tab.dataset.tab).classList.add('active');
+    });
+  });
+  
+  // === Background canvas animation ===
+  const canvas = document.getElementById('bg-canvas');
+  const ctx = canvas.getContext('2d');
+  let particles = [];
+  
+  function resizeCanvas() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+  }
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+  
+  class Particle {
+    constructor() {
+      this.reset();
+    }
+    reset() {
+      this.x = Math.random() * canvas.width;
+      this.y = Math.random() * canvas.height;
+      this.vx = (Math.random() - 0.5) * 0.3;
+      this.vy = (Math.random() - 0.5) * 0.3;
+      this.size = Math.random() * 1.5 + 0.5;
+      this.alpha = Math.random() * 0.5 + 0.1;
+    }
+    update() {
+      this.x += this.vx;
+      this.y += this.vy;
+      if (this.x < 0 || this.x > canvas.width || this.y < 0 || this.y > canvas.height) {
+        this.reset();
+      }
+    }
+    draw() {
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(124, 92, 255, ${this.alpha})`;
+      ctx.fill();
+    }
+  }
+  
+  for (let i = 0; i < 60; i++) particles.push(new Particle());
+  
+  function animateBg() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    particles.forEach(p => { p.update(); p.draw(); });
+    
+    // Draw connections
+    for (let i = 0; i < particles.length; i++) {
+      for (let j = i + 1; j < particles.length; j++) {
+        const dx = particles[i].x - particles[j].x;
+        const dy = particles[i].y - particles[j].y;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        if (dist < 120) {
+          ctx.beginPath();
+          ctx.moveTo(particles[i].x, particles[i].y);
+          ctx.lineTo(particles[j].x, particles[j].y);
+          ctx.strokeStyle = `rgba(124, 92, 255, ${0.08 * (1 - dist/120)})`;
+          ctx.lineWidth = 0.5;
+          ctx.stroke();
+        }
+      }
+    }
+    requestAnimationFrame(animateBg);
+  }
+  animateBg();
+  
+  // === Utilities ===
+  function showToast(msg) {
+    const toast = document.getElementById('toast');
+    toast.textContent = msg;
+    toast.classList.add('show');
+    setTimeout(() => toast.classList.remove('show'), 2000);
+  }
+  
+  function showResult(id) {
+    document.getElementById(id).classList.add('visible');
+  }
+  
+  function hideResult(id) {
+    document.getElementById(id).classList.remove('visible');
+  }
+  
+  function clearField(id) {
+    document.getElementById(id).value = '';
+  }
+  
+  function copyResult(resultId) {
+    const text = document.querySelector(`#${resultId} pre`).textContent;
+    navigator.clipboard.writeText(text).then(() => {
+      showToast('✓ Copied to clipboard');
+      const btn = document.querySelector(`#${resultId} .copy-btn`);
+      btn.textContent = 'Copied!';
+      btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1500);
+    });
+  }
+  
+  // === Base64 ===
+  function base64Encode() {
+    const input = document.getElementById('base64-input').value;
+    try {
+      const encoded = btoa(unescape(encodeURIComponent(input)));
+      document.getElementById('base64-output').textContent = encoded;
+      showResult('base64-result');
+    } catch (e) {
+      alert('Encoding failed: ' + e.message);
+    }
+  }
+  
+  function base64Decode() {
+    const input = document.getElementById('base64-input').value.trim();
+    try {
+      const decoded = decodeURIComponent(escape(atob(input)));
+      document.getElementById('base64-output').textContent = decoded;
+      showResult('base64-result');
+    } catch (e) {
+      alert('Invalid Base64 input');
+    }
+  }
+  
+  // === URL ===
+  function urlEncode() {
+    const input = document.getElementById('url-input').value;
+    document.getElementById('url-output').textContent = encodeURIComponent(input);
+    showResult('url-result');
+  }
+  
+  function urlDecode() {
+    const input = document.getElementById('url-input').value;
+    try {
+      document.getElementById('url-output').textContent = decodeURIComponent(input);
+      showResult('url-result');
+    } catch (e) {
+      alert('Invalid URL-encoded input');
+    }
+  }
+  
+  // === UUID ===
+  function generateUUIDs() {
+    const count = parseInt(document.getElementById('uuid-count').value) || 5;
+    const list = document.getElementById('uuid-list');
+    list.innerHTML = '';
+    for (let i = 0; i < count; i++) {
+      const uuid = crypto.randomUUID();
+      const item = document.createElement('div');
+      item.className = 'uuid-item';
+      item.innerHTML = `<span>${uuid}</span><span class="copy-hint">click</span>`;
+      item.addEventListener('click', () => {
+        navigator.clipboard.writeText(uuid);
+        showToast('✓ UUID copied');
+      });
+      list.appendChild(item);
+    }
+  }
+  generateUUIDs();
+  
+  // === Hash ===
+  async function computeHash() {
+    const input = document.getElementById('hash-input').value;
+    if (!input) return;
+    
+    try {
+      const encoder = new TextEncoder();
+      const data = encoder.encode(input);
+      const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+      const hashArray = Array.from(new Uint8Array(hashBuffer));
+      const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+      document.getElementById('hash-output').textContent = hashHex;
+      showResult('hash-result');
+    } catch (e) {
+      alert('Hashing failed: ' + e.message);
+    }
+  }
+  
+  // === Case converter ===
+  function convertCase(format) {
+    const input = document.getElementById('case-input').value.trim();
+    if (!input) return;
+    
+    let result = '';
+    // Split on any non-alphanumeric, treating sequences as word boundaries
+    const words = input.split(/[^a-zA-Z0-9]+/).filter(w => w.length > 0);
+    if (words.length === 0) return;
+    
+    const lowerWords = words.map(w => w.toLowerCase());
+    
+    switch (format) {
+      case 'camel':
+        result = lowerWords[0] + lowerWords.slice(1).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join('');
+        break;
+      case 'pascal':
+        result = lowerWords.map(w => w.charAt(0).toUpperCase() + w.slice(1)).join('');
+        break;
+      case 'snake':
+        result = lowerWords.join('_');
+        break;
+      case 'kebab':
+        result = lowerWords.join('-');
+        break;
+      case 'screaming':
+        result = lowerWords.join('_').toUpperCase();
+        break;
+      case 'title':
+        result = lowerWords.map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+        break;
+    }
+    
+    document.getElementById('case-output').textContent = result;
+    document.getElementById('case-result-label').textContent = format.toUpperCase() + ' Output';
+    showResult('case-result');
+  }
+  
+  // === JSON ===
+  function jsonBeautify() {
+    const input = document.getElementById('json-input').value.trim();
+    const errorEl = document.getElementById('json-error');
+    errorEl.textContent = '';
+    if (!input) return;
+    
+    try {
+      const obj = JSON.parse(input);
+      const formatted = JSON.stringify(obj, null, 2);
+      document.getElementById('json-output').textContent = formatted;
+      document.getElementById('json-result-label').textContent = 'Beautified JSON';
+      showResult('json-result');
+    } catch (e) {
+      errorEl.textContent = 'Parse error: ' + e.message;
+      showResult('json-result');
+    }
+  }
+  
+  function jsonMinify() {
+    const input = document.getElementById('json-input').value.trim();
+    const errorEl = document.getElementById('json-error');
+    errorEl.textContent = '';
+    if (!input) return;
+    
+    try {
+      const obj = JSON.parse(input);
+      const minified = JSON.stringify(obj);
+      document.getElementById('json-output').textContent = minified;
+      document.getElementById('json-result-label').textContent = 'Minified JSON';
+      showResult('json-result');
+    } catch (e) {
+      errorEl.textContent = 'Parse error: ' + e.message;
+      showResult('json-result');
+    }
+  }
+  
+  // === Stats ===
+  function computeStats() {
+    const input = document.getElementById('stats-input').value;
+    const chars = input.length;
+    const charsNoSpace = input.replace(/\s/g, '').length;
+    const words = input.trim() ? input.trim().split(/\s+/).length : 0;
+    const lines = input ? input.split('\n').length : 0;
+    const bytes = new Blob([input]).size;
+    const wordsPerLine = lines > 0 ? (words / lines).toFixed(1) : 0;
+    
+    document.getElementById('stat-chars').textContent = chars.toLocaleString();
+    document.getElementById('stat-chars-no-space').textContent = charsNoSpace.toLocaleString();
+    document.getElementById('stat-words').textContent = words.toLocaleString();
+    document.getElementById('stat-lines').textContent = lines.toLocaleString();
+    document.getElementById('stat-bytes').textContent = bytes.toLocaleString();
+    document.getElementById('stat-lines-words').textContent = wordsPerLine;
+    
+    document.getElementById('stats-results').style.display = 'grid';
+  }
+</script>
+</body>
+</html>
