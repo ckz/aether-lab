@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Neon Pulse — Generative Art</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #000;
+  overflow: hidden;
+  font-family: 'Courier New', monospace;
+  color: #fff;
+}
+canvas {
+  display: block;
+  position: fixed;
+  top: 0;
+  left: 0;
+}
+.controls {
+  position: fixed;
+  top: 20px;
+  left: 20px;
+  z-index: 10;
+  background: rgba(0,0,0,0.6);
+  padding: 14px 18px;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,0.15);
+  backdrop-filter: blur(8px);
+  font-size: 12px;
+  line-height: 1.8;
+}
+.controls h2 {
+  font-size: 13px;
+  margin-bottom: 8px;
+  letter-spacing: 2px;
+  color: #0ff;
+}
+.controls label {
+  display: block;
+  margin: 4px 0;
+  cursor: pointer;
+  color: #ccc;
+}
+.controls input[type="range"] {
+  width: 120px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+.controls .row { margin: 6px 0; }
+.info {
+  position: fixed;
+  bottom: 20px;
+  left: 20px;
+  z-index: 10;
+  font-size: 11px;
+  color: #444;
+  letter-spacing: 1px;
+}
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<div class="controls">
+  <h2>◈ NEON PULSE ◈</h2>
+  <div class="row">
+    <label>Speed <input id="speed" type="range" min="1" max="100" value="30"></label>
+  </div>
+  <div class="row">
+    <label>Density <input id="density" type="range" min="1" max="100" value="55"></label>
+  </div>
+  <div class="row">
+    <label>Chaos <input id="chaos" type="range" min="1" max="100" value="40"></label>
+  </div>
+  <div class="row">
+    <label>Hue shift <input id="hue" type="range" min="0" max="360" value="180"></label>
+  </div>
+  <div class="row">
+    <label><input id="trails" type="checkbox" checked> Trails</label>
+  </div>
+</div>
+
+<div class="info">Move mouse to attract · Click to burst</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+let W, H, DPR;
+function resize() {
+  DPR = window.devicePixelRatio || 1;
+  W = canvas.width = window.innerWidth * DPR;
+  H = canvas.height = window.innerHeight * DPR;
+  canvas.style.width = window.innerWidth + 'px';
+  canvas.style.height = window.innerHeight + 'px';
+  ctx.scale(1, 1);
+}
+resize();
+window.addEventListener('resize', resize);
+
+const mouse = { x: W/2, y: H/2, active: false };
+window.addEventListener('mousemove', e => {
+  mouse.x = e.clientX * DPR;
+  mouse.y = e.clientY * DPR;
+  mouse.active = true;
+});
+window.addEventListener('mouseleave', () => mouse.active = false);
+
+window.addEventListener('click', () => {
+  for (let i = 0; i < 80; i++) {
+    spawn(mouse.x, mouse.y, 6 + Math.random() * 10, true);
+  }
+});
+
+function getParams() {
+  return {
+    speed: +document.getElementById('speed').value / 100,
+    density: +document.getElementById('density').value / 100,
+    chaos: +document.getElementById('chaos').value / 100,
+    hue: +document.getElementById('hue').value,
+    trails: document.getElementById('trails').checked
+  };
+}
+
+class Pulse {
+  constructor(x, y, vx, vy, life, hue, radius, burst) {
+    this.x = x; this.y = y;
+    this.vx = vx; this.vy = vy;
+    this.life = life;
+    this.maxLife = life;
+    this.hue = hue;
+    this.radius = radius || 1.5;
+    this.burst = burst || false;
+    this.trail = [];
+    this.maxTrail = this.burst ? 8 : 18;
+  }
+
+  update(p) {
+    const t = this.life / this.maxLife;
+
+    if (this.burst) {
+      this.vx *= 0.96;
+      this.vy *= 0.96;
+    } else {
+      if (mouse.active) {
+        const dx = mouse.x - this.x;
+        const dy = mouse.y - this.y;
+        const dist = Math.hypot(dx, dy) + 1;
+        const force = Math.min(800 / dist, 2.5) * p.speed;
+        this.vx += (dx / dist) * force * 0.08;
+        this.vy += (dy / dist) * force * 0.08;
+      }
+      this.vx += (Math.random() - 0.5) * p.chaos * 0.6;
+      this.vy += (Math.random() - 0.5) * p.chaos * 0.6;
+      this.vx *= 0.985;
+      this.vy *= 0.985;
+    }
+
+    this.trail.push({ x: this.x, y: this.y });
+    if (this.trail.length > this.maxTrail) this.trail.shift();
+
+    this.x += this.vx * p.speed;
+    this.y += this.vy * p.speed;
+
+    this.life -= 1;
+    return this.life > 0;
+  }
+
+  draw(ctx, p) {
+    const t = this.life / this.maxLife;
+    const alpha = t * (this.burst ? 0.9 : 0.7);
+    const hue = (this.hue + p.hue) % 360;
+
+    // glow
+    const grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.radius * 12 * t);
+    grad.addColorStop(0, `hsla(${hue}, 100%, 70%, ${alpha})`);
+    grad.addColorStop(0.3, `hsla(${hue}, 90%, 55%, ${alpha * 0.4})`);
+    grad.addColorStop(1, `hsla(${hue}, 80%, 40%, 0)`);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.radius * 12 * t, 0, Math.PI * 2);
+    ctx.fill();
+
+    // core
+    ctx.fillStyle = `hsla(${hue}, 100%, 85%, ${alpha})`;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.radius * t, 0, Math.PI * 2);
+    ctx.fill();
+
+    // trail
+    if (this.trail.length > 1) {
+      ctx.strokeStyle = `hsla(${hue}, 95%, 60%, ${alpha * 0.35})`;
+      ctx.lineWidth = this.radius * 0.6 * t;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(this.trail[0].x, this.trail[0].y);
+      for (let i = 1; i < this.trail.length; i++) {
+        ctx.lineTo(this.trail[i].x, this.trail[i].y);
+      }
+      ctx.stroke();
+    }
+  }
+}
+
+const pulses = [];
+
+function spawn(x, y, speed, burst) {
+  const angle = Math.random() * Math.PI * 2;
+  const vx = Math.cos(angle) * (burst ? speed : speed * 0.6);
+  const vy = Math.sin(angle) * (burst ? speed : speed * 0.6);
+  const hue = Math.random() * 120 + (burst ? 0 : 160);
+  const life = burst ? 40 + Math.random() * 40 : 120 + Math.random() * 200;
+  const radius = burst ? 2 + Math.random() * 4 : 1 + Math.random() * 2;
+  pulses.push(new Pulse(x, y, vx, vy, life, hue, radius, burst));
+}
+
+let frame = 0;
+function loop() {
+  const p = getParams();
+
+  if (p.trails) {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.08)';
+    ctx.fillRect(0, 0, W, H);
+  } else {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // natural spawn
+  const spawnRate = Math.floor(1 + p.density * 6);
+  for (let i = 0; i < spawnRate; i++) {
+    if (Math.random() < p.density * 0.8) {
+      spawn(
+        Math.random() * W,
+        Math.random() * H,
+        0.4 + Math.random() * 1.4,
+        false
+      );
+    }
+  }
+
+  // update and draw
+  for (let i = pulses.length - 1; i >= 0; i--) {
+    if (!pulses[i].update(p)) {
+      pulses.splice(i, 1);
+    }
+  }
+
+  // cap particles
+  const maxParticles = Math.floor(300 + p.density * 600);
+  while (pulses.length > maxParticles) pulses.shift();
+
+  // sort by life for depth
+  pulses.sort((a, b) => a.life - b.life);
+
+  for (const pulse of pulses) {
+    pulse.draw(ctx, p);
+  }
+
+  frame++;
+  requestAnimationFrame(loop);
+}
+
+// seed some initial pulses
+for (let i = 0; i < 120; i++) {
+  spawn(Math.random() * W, Math.random() * H, 0.6 + Math.random() * 1.2, false);
+}
+
+loop();
+</script>
+</body>
+</html>
