@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Chromatic Velvet — Aether Lab</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #07070d;
+  color: #d8d8e8;
+  font-family: 'Courier New', monospace;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+canvas { display: block; margin: 0 auto; cursor: crosshair; }
+.controls {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(10,10,18,0.85);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 16px;
+  padding: 16px 24px;
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  backdrop-filter: blur(12px);
+  font-size: 12px;
+  z-index: 10;
+}
+.control {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.control label {
+  color: #666;
+  letter-spacing: 1.5px;
+  font-size: 10px;
+}
+.control input[type="range"] {
+  width: 100px;
+  accent-color: #c084fc;
+}
+.btn {
+  background: rgba(192,132,252,0.15);
+  border: 1px solid rgba(192,132,252,0.4);
+  color: #c084fc;
+  padding: 8px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 1.5px;
+  transition: all 0.2s;
+}
+.btn:hover {
+  background: rgba(192,132,252,0.3);
+  border-color: #c084fc;
+}
+.header {
+  text-align: center;
+  padding: 24px;
+}
+.header h1 {
+  font-size: 14px;
+  letter-spacing: 6px;
+  color: #888;
+}
+.header p {
+  font-size: 11px;
+  color: #444;
+  margin-top: 6px;
+}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div class="header">
+  <h1>CHROMATIC VELVET</h1>
+  <p>move mouse to weave · click to pulse · space to regenerate</p>
+</div>
+
+<div class="controls">
+  <div class="control">
+    <label>VELOCITY</label>
+    <input id="v" type="range" min="1" max="50" value="20">
+  </div>
+  <div class="control">
+    <label>COMPLEXITY</label>
+    <input id="c" type="range" min="1" max="50" value="28">
+  </div>
+  <div class="control">
+    <label>TRAIL</label>
+    <input id="t" type="range" min="1" max="50" value="12">
+  </div>
+  <button class="btn" id="regenerate">REGENERATE</button>
+  <button class="btn" id="save">SAVE PNG</button>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+let W, H, DPR;
+function resize() {
+  DPR = window.devicePixelRatio || 1;
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W * DPR;
+  canvas.height = H * DPR;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.scale(DPR, DPR);
+}
+resize();
+window.addEventListener('resize', () => {
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  resize();
+  initField();
+});
+
+// Simplex-like noise (hash-based)
+function hash(x, y, z) {
+  let h = x * 374761393 + y * 668265263 + z * 1274126177;
+  h = (h ^ (h >> 13)) * 1274126177;
+  return (h ^ (h >> 16)) / 2147483648;
+}
+
+function smoothNoise(x, y, z) {
+  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+  const fx = x - ix, fy = y - iy, fz = z - iz;
+  const sx = fx * fx * (3 - 2 * fx);
+  const sy = fy * fy * (3 - 2 * fy);
+  const sz = fz * fz * (3 - 2 * fz);
+  const n000 = hash(ix, iy, iz);
+  const n100 = hash(ix+1, iy, iz);
+  const n010 = hash(ix, iy+1, iz);
+  const n110 = hash(ix+1, iy+1, iz);
+  const n001 = hash(ix, iy, iz+1);
+  const n101 = hash(ix+1, iy, iz+1);
+  const n011 = hash(ix, iy+1, iz+1);
+  const n111 = hash(ix+1, iy+1, iz+1);
+  return lerp(
+    lerp(lerp(n000,n100,sx), lerp(n010,n110,sx), sy),
+    lerp(lerp(n001,n101,sx), lerp(n011,n111,sx), sy),
+    sz
+  );
+}
+function lerp(a, b, t) { return a + (b - a) * t; }
+
+function fbm(x, y, z, octaves) {
+  let val = 0, amp = 0.5, freq = 1;
+  for (let i = 0; i < octaves; i++) {
+    val += amp * smoothNoise(x * freq, y * freq, z * freq);
+    amp *= 0.5;
+    freq *= 2.1;
+  }
+  return val;
+}
+
+// State
+let time = 0;
+let mouse = { x: W/2, y: H/2, active: false };
+let fieldScale = 0.004;
+let numOctaves = 3;
+let trailAlpha = 0.12;
+let particles = [];
+let NUM_PARTICLES = 4000;
+let hueBase = Math.random() * 360;
+
+function initField() {
+  particles = [];
+  for (let i = 0; i < NUM_PARTICLES; i++) {
+    particles.push({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      px: 0, py: 0,
+      speed: 0.5 + Math.random() * 1.5,
+      hueOff: Math.random() * 60 - 30,
+      size: 0.5 + Math.random() * 1.2,
+    });
+    particles[i].px = particles[i].x;
+    particles[i].py = particles[i].y;
+  }
+  hueBase = Math.random() * 360;
+  // Fade in from black
+  ctx.fillStyle = '#07070d';
+  ctx.fillRect(0, 0, W, H);
+}
+initField();
+
+// Mouse
+canvas.addEventListener('mousemove', e => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+  mouse.active = true;
+});
+canvas.addEventListener('mouseleave', () => mouse.active = false);
+canvas.addEventListener('click', e => {
+  // Pulse burst
+  for (let i = 0; i < 300; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const dist = Math.random() * 150;
+    const p = {
+      x: e.clientX + Math.cos(angle) * dist * 0.3,
+      y: e.clientY + Math.sin(angle) * dist * 0.3,
+      px: e.clientX,
+      py: e.clientY,
+      speed: 1 + Math.random() * 3,
+      hueOff: Math.random() * 80 - 40,
+      size: 0.8 + Math.random() * 1.5,
+    };
+    particles.push(p);
+  }
+  // Trim excess
+  while (particles.length > NUM_PARTICLES + 1000) particles.shift();
+});
+
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space') { e.preventDefault(); initField(); }
+});
+
+// Controls
+document.getElementById('v').addEventListener('input', e => {
+  const v = +e.target.value;
+  particles.forEach(p => p.speed = 0.5 + (v / 50) * 2.5);
+});
+document.getElementById('c').addEventListener('input', e => {
+  numOctaves = 1 + Math.floor((+e.target.value / 50) * 6);
+});
+document.getElementById('t').addEventListener('input', e => {
+  trailAlpha = 0.02 + (+e.target.value / 50) * 0.3;
+});
+document.getElementById('regenerate').addEventListener('click', initField);
+document.getElementById('save').addEventListener('click', () => {
+  const link = document.createElement('a');
+  link.download = 'chromatic-velvet.png';
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+});
+
+function draw() {
+  // Velvet trail
+  ctx.fillStyle = `rgba(7, 7, 13, ${trailAlpha})`;
+  ctx.fillRect(0, 0, W, H);
+
+  const t = time * 0.0003;
+  const mx = mouse.x, my = mouse.y;
+
+  for (let i = 0; i < particles.length; i++) {
+    const p = particles[i];
+    p.px = p.x;
+    p.py = p.y;
+
+    // Flow field angle from noise
+    const n = fbm(p.x * fieldScale, p.y * fieldScale, t, numOctaves);
+    let angle = n * Math.PI * 4;
+
+    // Mouse attraction
+    if (mouse.active) {
+      const dx = mx - p.x, dy = my - p.y;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      if (dist < 250) {
+        const force = (1 - dist / 250) * 2.5;
+        angle += Math.atan2(dy, dx) * force;
+      }
+    }
+
+    const spd = p.speed;
+    p.x += Math.cos(angle) * spd;
+    p.y += Math.sin(angle) * spd;
+
+    // Color: layered hue from position + noise + time
+    const hue = (hueBase + p.hueOff + n * 80 + p.x * 0.05 + time * 0.01) % 360;
+    const sat = 65 + n * 30;
+    const light = 40 + n * 30;
+    const alpha = 0.25 + n * 0.5;
+
+    ctx.strokeStyle = `hsla(${hue}, ${sat}%, ${light}%, ${alpha})`;
+    ctx.lineWidth = p.size;
+    ctx.beginPath();
+    ctx.moveTo(p.px, p.py);
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+
+    // Wrap
+    if (p.x < 0) p.x = W;
+    if (p.x > W) p.x = 0;
+    if (p.y < 0) p.y = H;
+    if (p.y > H) p.y = 0;
+    if (p.px < 0) p.px = W;
+    if (p.px > W) p.px = 0;
+    if (p.py < 0) p.py = H;
+    if (p.py > H) p.py = 0;
+  }
+
+  time++;
+  requestAnimationFrame(draw);
+}
+draw();
+</script>
+</body>
+</html>
