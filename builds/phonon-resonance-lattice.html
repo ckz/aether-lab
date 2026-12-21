@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Phonon Resonance Lattice</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #050508;
+    color: #e0e0e0;
+    font-family: 'Courier New', monospace;
+    overflow: hidden;
+    height: 100vh;
+    position: relative;
+  }
+  canvas {
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+  .ui {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    z-index: 10;
+    background: rgba(5, 5, 8, 0.85);
+    border: 1px solid rgba(100, 180, 255, 0.2);
+    border-radius: 8px;
+    padding: 16px;
+    max-width: 300px;
+    backdrop-filter: blur(10px);
+  }
+  h1 {
+    font-size: 14px;
+    letter-spacing: 2px;
+    margin-bottom: 8px;
+    color: #64b4ff;
+    text-transform: uppercase;
+  }
+  p {
+    font-size: 11px;
+    color: #888;
+    line-height: 1.5;
+    margin-bottom: 12px;
+  }
+  .controls {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .control {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+  }
+  label {
+    color: #aaa;
+    flex: 1;
+  }
+  input[type="range"] {
+    width: 120px;
+    accent-color: #64b4ff;
+  }
+  button {
+    background: rgba(100, 180, 255, 0.1);
+    border: 1px solid rgba(100, 180, 255, 0.3);
+    color: #64b4ff;
+    padding: 6px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-family: 'Courier New', monospace;
+    font-size: 11px;
+    transition: all 0.2s;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  button:hover {
+    background: rgba(100, 180, 255, 0.2);
+    border-color: rgba(100, 180, 255, 0.5);
+  }
+  .stats {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(100, 180, 255, 0.1);
+    font-size: 10px;
+    color: #666;
+    line-height: 1.6;
+  }
+  .stats span {
+    color: #64b4ff;
+  }
+  .hint {
+    position: absolute;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 11px;
+    color: #444;
+    z-index: 10;
+    text-align: center;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<div class="ui">
+  <h1>◈ Phonon Resonance Lattice</h1>
+  <p>Explore wave interference patterns. Click to place wave sources, drag to move them.</p>
+  
+  <div class="controls">
+    <div class="control">
+      <label>Wavelength</label>
+      <input type="range" id="wavelength" min="20" max="100" value="50">
+    </div>
+    <div class="control">
+      <label>Damping</label>
+      <input type="range" id="damping" min="1" max="10" value="5">
+    </div>
+    <div class="control">
+      <label>Speed</label>
+      <input type="range" id="speed" min="1" max="20" value="8">
+    </div>
+    <button id="clear">Clear Sources</button>
+    <button id="random">Random Sources</button>
+  </div>
+
+  <div class="stats">
+    Sources: <span id="sourceCount">0</span><br>
+    FPS: <span id="fps">0</span><br>
+    Mode: <span id="mode">interference</span>
+  </div>
+</div>
+
+<div class="hint">Click to add wave sources · Right-click to remove · Scroll to zoom</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+let width, height;
+let sources = [];
+let time = 0;
+let mouseX = 0, mouseY = 0;
+let isMouseDown = false;
+let draggedSource = null;
+let zoom = 1;
+let lastFrameTime = performance.now();
+let fps = 0;
+
+// Settings
+let wavelength = 50;
+let damping = 0.95;
+let speed = 0.08;
+
+function resize() {
+  width = window.innerWidth;
+  height = window.innerHeight;
+  canvas.width = width;
+  canvas.height = height;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// Initialize with some random sources
+function initSources() {
+  sources = [];
+  for (let i = 0; i < 3; i++) {
+    sources.push({
+      x: Math.random() * width,
+      y: Math.random() * height,
+      phase: Math.random() * Math.PI * 2,
+      amplitude: 1 + Math.random() * 0.5
+    });
+  }
+}
+initSources();
+
+// Event listeners
+canvas.addEventListener('mousedown', (e) => {
+  isMouseDown = true;
+  const rect = canvas.getBoundingClientRect();
+  mouseX = e.clientX - rect.left;
+  mouseY = e.clientY - rect.top;
+  
+  // Check if clicking on existing source
+  for (let source of sources) {
+    const dist = Math.hypot(mouseX - source.x, mouseY - source.y);
+    if (dist < 20) {
+      draggedSource = source;
+      return;
+    }
+  }
+  
+  // Add new source on left click
+  if (e.button === 0) {
+    sources.push({
+      x: mouseX,
+      y: mouseY,
+      phase: Math.random() * Math.PI * 2,
+      amplitude: 1
+    });
+  }
+});
+
+canvas.addEventListener('mousemove', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  mouseX = e.clientX - rect.left;
+  mouseY = e.clientY - rect.top;
+  
+  if (draggedSource) {
+    draggedSource.x = mouseX;
+    draggedSource.y = mouseY;
+  }
+});
+
+canvas.addEventListener('mouseup', () => {
+  isMouseDown = false;
+  draggedSource = null;
+});
+
+canvas.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+  
+  // Remove source if right-clicking near it
+  for (let i = sources.length - 1; i >= 0; i--) {
+    const dist = Math.hypot(x - sources[i].x, y - sources[i].y);
+    if (dist < 20) {
+      sources.splice(i, 1);
+      break;
+    }
+  }
+});
+
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  zoom = Math.max(0.5, Math.min(3, zoom - e.deltaY * 0.001));
+});
+
+// Controls
+document.getElementById('wavelength').addEventListener('input', (e) => {
+  wavelength = parseFloat(e.target.value);
+});
+document.getElementById('damping').addEventListener('input', (e) => {
+  damping = parseFloat(e.target.value) / 10;
+});
+document.getElementById('speed').addEventListener('input', (e) => {
+  speed = parseFloat(e.target.value) / 100;
+});
+document.getElementById('clear').addEventListener('click', () => {
+  sources = [];
+});
+document.getElementById('random').addEventListener('click', () => {
+  initSources();
+});
+
+// Color palette
+function getColor(value, x, y) {
+  // Map wave amplitude to color
+  const normalized = (value + 1) / 2; // 0 to 1
+  const hue = 200 + normalized * 60; // Blue to purple
+  const saturation = 70 + normalized * 30;
+  const lightness = 40 + normalized * 30;
+  const alpha = Math.abs(normalized - 0.5) * 1.5;
+  
+  return `hsla(${hue}, ${saturation}%, ${lightness}%, ${alpha})`;
+}
+
+function render() {
+  // Calculate FPS
+  const now = performance.now();
+  fps = Math.round(1000 / (now - lastFrameTime));
+  lastFrameTime = now;
+  
+  // Clear with fade effect
+  ctx.fillStyle = 'rgba(5, 5, 8, 0.15)';
+  ctx.fillRect(0, 0, width, height);
+  
+  time += speed;
+  
+  // Update stats
+  document.getElementById('sourceCount').textContent = sources.length;
+  document.getElementById('fps').textContent = fps;
+  
+  // Draw wave interference pattern
+  const gridSize = 4 * zoom;
+  const cols = Math.ceil(width / gridSize);
+  const rows = Math.ceil(height / gridSize);
+  
+  for (let i = 0; i < cols; i++) {
+    for (let j = 0; j < rows; j++) {
+      const x = i * gridSize;
+      const y = j * gridSize;
+      
+      let amplitude = 0;
+      
+      // Sum contributions from all sources
+      for (let source of sources) {
+        const dist = Math.hypot(x - source.x, y - source.y);
+        if (dist < 1) continue;
+        
+        const wave = Math.sin((dist / wavelength) - time + source.phase);
+        const attenuation = 1 / (1 + dist * 0.003);
+        amplitude += wave * attenuation * source.amplitude;
+      }
+      
+      // Clamp amplitude
+      amplitude = Math.max(-1, Math.min(1, amplitude));
+      
+      // Only draw if amplitude is significant
+      if (Math.abs(amplitude) > 0.1) {
+        ctx.fillStyle = getColor(amplitude, x, y);
+        ctx.fillRect(x, y, gridSize, gridSize);
+      }
+    }
+  }
+  
+  // Draw sources
+  for (let source of sources) {
+    // Glow
+    const gradient = ctx.createRadialGradient(source.x, source.y, 0, source.x, source.y, 30);
+    gradient.addColorStop(0, 'rgba(100, 180, 255, 0.5)');
+    gradient.addColorStop(1, 'rgba(100, 180, 255, 0)');
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(source.x, source.y, 30, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // Center
+    ctx.fillStyle = '#64b4ff';
+    ctx.beginPath();
+    ctx.arc(source.x, source.y, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  
+  requestAnimationFrame(render);
+}
+
+render();
+</script>
+</body>
+</html>
