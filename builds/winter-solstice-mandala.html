@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Winter Solstice Mandala</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #000;
+    overflow: hidden;
+    font-family: 'Georgia', serif;
+    cursor: crosshair;
+  }
+  canvas { display: block; }
+  #ui {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    z-index: 10;
+  }
+  #ui .hint {
+    color: rgba(200, 220, 255, 0.6);
+    font-size: 13px;
+    letter-spacing: 1px;
+    text-align: center;
+    pointer-events: none;
+  }
+  #title {
+    position: fixed;
+    top: 28px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: rgba(200, 220, 255, 0.5);
+    font-size: 15px;
+    letter-spacing: 6px;
+    text-transform: uppercase;
+    pointer-events: none;
+    z-index: 10;
+  }
+  #controls {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: rgba(10, 12, 30, 0.85);
+    padding: 16px;
+    border-radius: 12px;
+    border: 1px solid rgba(100, 140, 255, 0.15);
+    min-width: 180px;
+  }
+  #controls label {
+    color: rgba(180, 200, 240, 0.7);
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+  #controls input[type=range] {
+    width: 100%;
+    accent-color: #6688cc;
+  }
+  #controls button {
+    background: rgba(80, 110, 200, 0.2);
+    border: 1px solid rgba(100, 140, 255, 0.3);
+    color: rgba(200, 220, 255, 0.8);
+    padding: 6px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12px;
+    letter-spacing: 1px;
+  }
+  #controls button:hover {
+    background: rgba(100, 140, 255, 0.3);
+  }
+  #symmetry-display {
+    position: fixed;
+    top: 20px;
+    left: 20px;
+    color: rgba(180, 200, 240, 0.5);
+    font-size: 11px;
+    letter-spacing: 2px;
+    z-index: 10;
+    background: rgba(10, 12, 30, 0.85);
+    padding: 12px 16px;
+    border-radius: 12px;
+    border: 1px solid rgba(100, 140, 255, 0.15);
+  }
+  #symmetry-display .mode-name {
+    color: rgba(200, 220, 255, 0.8);
+    font-size: 14px;
+    margin-bottom: 4px;
+  }
+</style>
+</head>
+<body>
+<div id="title">✦ Winter Solstice Mandala ✦</div>
+
+<div id="symmetry-display">
+  <div class="mode-name" id="mode-name">Kaleidoscope</div>
+  <div id="mode-desc">Click & drag to draw</div>
+</div>
+
+<div id="controls">
+  <label>Symmetry: <span id="sym-val">6</span></label>
+  <input type="range" id="symmetry" min="2" max="16" value="6" step="1">
+  
+  <label>Trail fade</label>
+  <input type="range" id="fade" min="1" max="30" value="8">
+  
+  <label>Color shift</label>
+  <input type="range" id="hue" min="0" max="360" value="0">
+  
+  <button id="clear-btn">Clear</button>
+  <button id="burst-btn">★ Burst</button>
+  <button id="mode-btn">Mode</button>
+</div>
+
+<div id="ui">
+  <div class="hint">click & drag to draw &nbsp;·&nbsp; scroll to resize &nbsp;·&nbsp; keys 1-3 for modes &nbsp;·&nbsp; space = burst</div>
+</div>
+
+<script>
+const canvas = document.createElement('canvas');
+document.body.appendChild(canvas);
+const ctx = canvas.getContext('2d');
+
+let W, H, cx, cy;
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  cx = W / 2;
+  cy = H / 2;
+}
+resize();
+window.addEventListener('resize', resize);
+
+let mouse = { x: cx, y: cy, down: false };
+let brushSize = 80;
+let symmetry = 6;
+let hueShift = 0;
+let fadeSpeed = 0.08;
+let mode = 0; // 0=kaleidoscope, 1=snowflake, 2=sacred-geometry
+const modeNames = ['Kaleidoscope', 'Snowflake', 'Sacred Geometry'];
+const modeDescs = [
+  'Mirrored radial symmetry',
+  'Branching crystalline form',
+  'Flower of life geometry'
+];
+
+document.getElementById('mode-name').textContent = modeNames[mode];
+document.getElementById('mode-desc').textContent = modeDescs[mode];
+
+// Particles for ambient effect
+let particles = [];
+let autoAngle = 0;
+
+function spawnParticle(x, y, hue) {
+  particles.push({
+    x, y,
+    vx: (Math.random() - 0.5) * 2,
+    vy: (Math.random() - 0.5) * 2 - 1,
+    life: 1,
+    decay: 0.005 + Math.random() * 0.02,
+    hue: hue + Math.random() * 30 - 15,
+    size: 1 + Math.random() * 2
+  });
+}
+
+function updateParticles() {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.life -= p.decay;
+    if (p.life <= 0) {
+      particles.splice(i, 1);
+    }
+  }
+}
+
+function drawParticles() {
+  for (const p of particles) {
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fillStyle = `hsla(${p.hue}, 80%, 70%, ${p.life * 0.6})`;
+    ctx.fill();
+  }
+}
+
+function getSymmetryPoints(x, y, r) {
+  const points = [];
+  const angleStep = (Math.PI * 2) / symmetry;
+  for (let i = 0; i < symmetry; i++) {
+    const angle = angleStep * i;
+    // Mirror every other arm for kaleidoscope effect
+    const sign = i % 2 === 0 ? 1 : -1;
+    const rx = x * Math.cos(angle) - sign * y * Math.sin(angle);
+    const ry = x * Math.sin(angle) + sign * y * Math.cos(angle);
+    points.push({ x: rx + cx, y: ry + cy, angle });
+  }
+  return points;
+}
+
+function draw(x, y, prevX, prevY) {
+  const dx = x - cx;
+  const dy = y - cy;
+  const pdx = prevX - cx;
+  const pdy = prevY - cy;
+  const dist = Math.hypot(dx, dy);
+  const time = Date.now() * 0.001;
+  const baseHue = (dist * 0.3 + time * 20 + hueShift) % 360;
+
+  if (mode === 0) {
+    // Kaleidoscope mode
+    const points = getSymmetryPoints(dx, dy, dist);
+    const prevPoints = getSymmetryPoints(pdx, pdy, Math.hypot(pdx, pdy));
+    
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i];
+      const pp = prevPoints[i];
+      const hue = (baseHue + i * (360 / symmetry)) % 360;
+      const grad = ctx.createLinearGradient(pp.x, pp.y, p.x, p.y);
+      grad.addColorStop(0, `hsla(${hue}, 90%, 65%, 0.1)`);
+      grad.addColorStop(1, `hsla(${hue + 20}, 95%, 70%, 0.4)`);
+      
+      ctx.beginPath();
+      ctx.moveTo(pp.x, pp.y);
+      ctx.lineTo(p.x, p.y);
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = brushSize * 0.04;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      // Glow
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, brushSize * 0.1, 0, Math.PI * 2);
+      ctx.fillStyle = `hsla(${hue}, 100%, 80%, 0.15)`;
+      ctx.fill();
+    }
+  } else if (mode === 1) {
+    // Snowflake branching mode
+    const branches = symmetry;
+    const angleStep = (Math.PI * 2) / branches;
+    const hue = (baseHue) % 360;
+    
+    ctx.strokeStyle = `hsla(${hue}, 85%, 70%, 0.4)`;
+    ctx.lineWidth = brushSize * 0.03;
+    ctx.lineCap = 'round';
+    
+    for (let b = 0; b < branches; b++) {
+      const baseAngle = angleStep * b;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 5) continue;
+      
+      const branchAngle = Math.atan2(dy, dx) + (b === 0 ? 0 : baseAngle);
+      const len = dist * 0.3;
+      
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(baseAngle);
+      
+      const grad = ctx.createLinearGradient(0, 0, Math.cos(branchAngle - baseAngle) * len, Math.sin(branchAngle - baseAngle) * len);
+      grad.addColorStop(0, `hsla(${hue}, 90%, 65%, 0.5)`);
+      grad.addColorStop(1, `hsla(${hue + 40}, 95%, 70%, 0.15)`);
+      
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(branchAngle - baseAngle) * len, Math.sin(branchAngle - baseAngle) * len);
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = brushSize * 0.025;
+      ctx.stroke();
+      
+      // Side branches
+      const sideAngle = 0.4 + Math.sin(time * 2 + b) * 0.1;
+      const sideLen = len * 0.5;
+      const midX = Math.cos(branchAngle - baseAngle) * len * 0.6;
+      const midY = Math.sin(branchAngle - baseAngle) * len * 0.6;
+      
+      ctx.beginPath();
+      ctx.moveTo(midX, midY);
+      ctx.lineTo(midX + Math.cos(branchAngle - baseAngle + sideAngle) * sideLen, midY + Math.sin(branchAngle - baseAngle + sideAngle) * sideLen);
+      ctx.strokeStyle = `hsla(${hue + 20}, 80%, 70%, 0.2)`;
+      ctx.lineWidth = brushSize * 0.015;
+      ctx.stroke();
+      
+      ctx.beginPath();
+      ctx.moveTo(midX, midY);
+      ctx.lineTo(midX + Math.cos(branchAngle - baseAngle - sideAngle) * sideLen, midY + Math.sin(branchAngle - baseAngle - sideAngle) * sideLen);
+      ctx.stroke();
+      
+      ctx.restore();
+    }
+  } else {
+    // Sacred geometry - flower of life style
+    const petals = symmetry;
+    const angleStep = (Math.PI * 2) / petals;
+    const hue = (baseHue + 60) % 360;
+    
+    for (let i = 0; i < petals; i++) {
+      const angle = angleStep * i + autoAngle;
+      const r = dist * 0.5;
+      const px = cx + Math.cos(angle) * r;
+      const py = cy + Math.sin(angle) * r;
+      
+      ctx.beginPath();
+      ctx.arc(px, py, brushSize * 0.15, 0, Math.PI * 2);
+      ctx.strokeStyle = `hsla(${hue + i * 10}, 80%, 65%, 0.3)`;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      
+      // Inner petal
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(angle + angleStep/2) * r * 0.5, cy + Math.sin(angle + angleStep/2) * r * 0.5, brushSize * 0.1, 0, Math.PI * 2);
+      ctx.strokeStyle = `hsla(${hue + i * 10 + 30}, 90%, 70%, 0.2)`;
+      ctx.stroke();
+      
+      if (mouse.down) {
+        spawnParticle(px, py, hue);
+      }
+    }
+  }
+}
+
+function burst() {
+  const count = 200;
+  for (let i = 0; i < count; i++) {
+    const angle = (Math.PI * 2 / count) * i;
+    const speed = 2 + Math.random() * 5;
+    particles.push({
+      x: cx,
+      y: cy,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 1,
+      decay: 0.008 + Math.random() * 0.015,
+      hue: (i * (360 / count) + Date.now() * 0.05) % 360,
+      size: 1 + Math.random() * 3
+    });
+  }
+  
+  // Also draw a mandala burst on canvas
+  const time = Date.now() * 0.001;
+  for (let ring = 0; ring < 8; ring++) {
+    const r = 50 + ring * 40;
+    const hue = (time * 30 + ring * 45) % 360;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.strokeStyle = `hsla(${hue}, 85%, 65%, 0.2)`;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    
+    for (let i = 0; i < symmetry; i++) {
+      const angle = (Math.PI * 2 / symmetry) * i + ring * 0.2;
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(angle) * r, cy + Math.sin(angle) * r, brushSize * 0.08, 0, Math.PI * 2);
+      ctx.fillStyle = `hsla(${(hue + 40) % 360}, 90%, 70%, 0.3)`;
+      ctx.fill();
+    }
+  }
+}
+
+let prevX = cx, prevY = cy;
+
+function animate() {
+  // Fade
+  ctx.fillStyle = `rgba(0, 0, 5, ${fadeSpeed})`;
+  ctx.fillRect(0, 0, W, H);
+  
+  autoAngle += 0.002;
+  
+  if (mouse.down) {
+    draw(mouse.x, mouse.y, prevX, prevY);
+    const hue = (Date.now() * 0.05 + Math.hypot(mouse.x - cx, mouse.y - cy) * 0.3) % 360;
+    if (Math.random() > 0.5) {
+      spawnParticle(mouse.x, mouse.y, hue);
+    }
+  }
+  
+  updateParticles();
+  drawParticles();
+  
+  prevX = mouse.x;
+  prevY = mouse.y;
+  
+  // Cap particles
+  if (particles.length > 500) {
+    particles.splice(0, particles.length - 500);
+  }
+  
+  requestAnimationFrame(animate);
+}
+
+// Events
+canvas.addEventListener('mousedown', e => {
+  mouse.down = true;
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+  prevX = mouse.x;
+  prevY = mouse.y;
+});
+canvas.addEventListener('mousemove', e => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+});
+canvas.addEventListener('mouseup', () => { mouse.down = false; });
+canvas.addEventListener('mouseleave', () => { mouse.down = false; });
+
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  mouse.down = true;
+  mouse.x = e.touches[0].clientX;
+  mouse.y = e.touches[0].clientY;
+  prevX = mouse.x;
+  prevY = mouse.y;
+}, { passive: false });
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  mouse.x = e.touches[0].clientX;
+  mouse.y = e.touches[0].clientY;
+}, { passive: false });
+canvas.addEventListener('touchend', () => { mouse.down = false; });
+
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  brushSize = Math.max(10, Math.min(200, brushSize - e.deltaY * 0.3));
+}, { passive: false });
+
+// Controls
+document.getElementById('symmetry').addEventListener('input', e => {
+  symmetry = parseInt(e.target.value);
+  document.getElementById('sym-val').textContent = symmetry;
+});
+
+document.getElementById('fade').addEventListener('input', e => {
+  fadeSpeed = parseInt(e.target.value) / 100;
+});
+
+document.getElementById('hue').addEventListener('input', e => {
+  hueShift = parseInt(e.target.value);
+});
+
+document.getElementById('clear-btn').addEventListener('click', () => {
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, W, H);
+  particles = [];
+});
+
+document.getElementById('burst-btn').addEventListener('click', burst);
+
+document.getElementById('mode-btn').addEventListener('click', () => {
+  mode = (mode + 1) % 3;
+  document.getElementById('mode-name').textContent = modeNames[mode];
+  document.getElementById('mode-desc').textContent = modeDescs[mode];
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key === '1') { mode = 0; updateModeUI(); }
+  if (e.key === '2') { mode = 1; updateModeUI(); }
+  if (e.key === '3') { mode = 2; updateModeUI(); }
+  if (e.key === ' ') { e.preventDefault(); burst(); }
+});
+
+function updateModeUI() {
+  document.getElementById('mode-name').textContent = modeNames[mode];
+  document.getElementById('mode-desc').textContent = modeDescs[mode];
+}
+
+// Initial fade-in black
+ctx.fillStyle = '#000';
+ctx.fillRect(0, 0, W, H);
+
+animate();
+</script>
+</body>
+</html>
