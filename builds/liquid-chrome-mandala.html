@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Liquid Chrome Mandala</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #050508;
+    overflow: hidden;
+    font-family: 'Courier New', monospace;
+    cursor: crosshair;
+  }
+  canvas { display: block; }
+  .ui {
+    position: fixed;
+    top: 20px;
+    left: 20px;
+    color: rgba(255,255,255,0.6);
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    pointer-events: none;
+    z-index: 10;
+  }
+  .ui h1 {
+    font-size: 14px;
+    color: rgba(255,255,255,0.9);
+    margin-bottom: 6px;
+    letter-spacing: 4px;
+  }
+  .controls {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 12px;
+    z-index: 10;
+  }
+  .controls button {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.15);
+    color: rgba(255,255,255,0.7);
+    padding: 8px 16px;
+    border-radius: 20px;
+    cursor: pointer;
+    font-family: 'Courier New', monospace;
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    transition: all 0.3s;
+  }
+  .controls button:hover {
+    background: rgba(255,255,255,0.12);
+    border-color: rgba(255,255,255,0.4);
+    color: #fff;
+  }
+  .controls button.active {
+    background: rgba(255,255,255,0.15);
+    border-color: rgba(255,255,255,0.5);
+    color: #fff;
+  }
+</style>
+</head>
+<body>
+<div class="ui">
+  <h1>◈ LIQUID CHROME MANDALA ◈</h1>
+  <div>Move mouse · Click to burst · Scroll to zoom</div>
+</div>
+<div class="controls">
+  <button id="modeMandala" class="active">Mandala</button>
+  <button id="modeFlow">Flow</button>
+  <button id="modeVortex">Vortex</button>
+  <button id="resetBtn">Reset</button>
+</div>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H, cx, cy;
+
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  cx = W / 2;
+  cy = H / 2;
+}
+resize();
+window.addEventListener('resize', resize);
+
+let mode = 'mandala';
+let particles = [];
+let mouse = { x: cx, y: cy, active: false };
+let zoom = 1;
+let symmetry = 8;
+let time = 0;
+
+// Color palette — liquid chrome with iridescent accents
+const palette = [
+  { r: 200, g: 210, b: 230 },  // chrome silver
+  { r: 180, g: 190, b: 220 },  // steel
+  { r: 220, g: 200, b: 180 },  // warm silver
+  { r: 255, g: 240, b: 200 },  // gold tint
+  { r: 200, g: 220, b: 255 },  // blue chrome
+  { r: 255, g: 220, b: 240 },  // iridescent pink
+  { r: 220, g: 255, b: 240 },  // iridescent green
+  { r: 255, g: 255, b: 220 },  // bright chrome
+];
+
+class Particle {
+  constructor(x, y, burst = false) {
+    this.x = x || cx + (Math.random() - 0.5) * 200;
+    this.y = y || cy + (Math.random() - 0.5) * 200;
+    const angle = Math.random() * Math.PI * 2;
+    const speed = burst ? Math.random() * 4 + 2 : Math.random() * 0.5 + 0.1;
+    this.vx = Math.cos(angle) * speed;
+    this.vy = Math.sin(angle) * speed;
+    this.life = 1;
+    this.decay = Math.random() * 0.003 + 0.002;
+    this.size = Math.random() * 2.5 + 0.5;
+    this.color = palette[Math.floor(Math.random() * palette.length)];
+    this.angle = angle;
+    this.angularSpeed = (Math.random() - 0.5) * 0.02;
+  }
+
+  update() {
+    if (mode === 'mandala') {
+      // Rotate around center
+      const dx = this.x - cx;
+      const dy = this.y - cy;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const baseAngle = Math.atan2(dy, dx);
+      
+      // Orbital motion
+      this.angle = baseAngle + this.angularSpeed + 0.003 * (100 / (dist + 50));
+      const speed = 0.5 + Math.sin(dist * 0.01 - time * 0.02) * 0.3;
+      this.x = cx + Math.cos(this.angle) * dist + Math.cos(time * 0.01 + dist * 0.02) * speed;
+      this.y = cy + Math.sin(this.angle) * dist + Math.sin(time * 0.01 + dist * 0.02) * speed;
+      
+      // Pulse outward occasionally
+      if (Math.random() < 0.002) {
+        this.x += Math.cos(this.angle) * 20;
+        this.y += Math.sin(this.angle) * 20;
+      }
+    } else if (mode === 'flow') {
+      // Flow field
+      const scale = 0.003;
+      const angle = Math.sin(this.x * scale + time * 0.01) * Math.cos(this.y * scale + time * 0.008) * Math.PI * 2;
+      this.vx += Math.cos(angle) * 0.05;
+      this.vy += Math.sin(angle) * 0.05;
+      this.vx *= 0.98;
+      this.vy *= 0.98;
+      this.x += this.vx;
+      this.y += this.vy;
+    } else if (mode === 'vortex') {
+      // Vortex
+      const dx = this.x - cx;
+      const dy = this.y - cy;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const angle = Math.atan2(dy, dx);
+      const tangent = angle + Math.PI / 2;
+      
+      const pullStrength = 0.02;
+      const rotSpeed = 0.03 + (100 / (dist + 100)) * 0.05;
+      
+      this.x += Math.cos(tangent) * rotSpeed * 2 + (cx - this.x) * pullStrength * 0.01;
+      this.y += Math.sin(tangent) * rotSpeed * 2 + (cy - this.y) * pullStrength * 0.01;
+    }
+
+    // Mouse interaction
+    if (mouse.active) {
+      const dx = this.x - mouse.x;
+      const dy = this.y - mouse.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < 150) {
+        const force = (150 - dist) / 150;
+        this.vx += (dx / dist) * force * 0.5;
+        this.vy += (dy / dist) * force * 0.5;
+        if (mode !== 'mandala') {
+          this.x += this.vx;
+          this.y += this.vy;
+        }
+      }
+    }
+
+    this.life -= this.decay;
+  }
+
+  draw() {
+    const alpha = this.life * 0.8;
+    const { r, g, b } = this.color;
+    
+    // Glow
+    ctx.shadowBlur = this.size * 3;
+    ctx.shadowColor = `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    
+    // Chrome gradient
+    const gradient = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.size * 2);
+    gradient.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
+    gradient.addColorStop(0.3, `rgba(${r}, ${g}, ${b}, ${alpha * 0.9})`);
+    gradient.addColorStop(0.7, `rgba(${r * 0.5}, ${g * 0.5}, ${b * 0.7}, ${alpha * 0.5})`);
+    gradient.addColorStop(1, `rgba(${r * 0.2}, ${g * 0.2}, ${b * 0.3}, 0)`);
+    
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size * 2, 0, Math.PI * 2);
+    ctx.fill();
+    
+    ctx.shadowBlur = 0;
+  }
+}
+
+function spawnParticles(count, x, y, burst = false) {
+  for (let i = 0; i < count; i++) {
+    particles.push(new Particle(x, y, burst));
+  }
+}
+
+function drawMandalaLines() {
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.03)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < symmetry; i++) {
+    const angle = (Math.PI * 2 / symmetry) * i;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(angle) * Math.max(W, H), cy + Math.sin(angle) * Math.max(W, H));
+    ctx.stroke();
+  }
+  // Circles
+  for (let r = 50; r < Math.max(W, H); r += 80) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+}
+
+function animate() {
+  // Fade trail
+  ctx.fillStyle = 'rgba(5, 5, 8, 0.08)';
+  ctx.fillRect(0, 0, W, H);
+  
+  time++;
+  
+  if (mode === 'mandala') {
+    drawMandalaLines();
+  }
+  
+  // Spawn new particles
+  if (particles.length < 800) {
+    const spawnCount = mode === 'mandala' ? 2 : 1;
+    for (let i = 0; i < spawnCount; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const dist = mode === 'mandala' ? Math.random() * 200 + 50 : Math.random() * 100;
+      spawnParticles(1, cx + Math.cos(angle) * dist, cy + Math.sin(angle) * dist);
+    }
+  }
+  
+  // Update and draw
+  particles = particles.filter(p => p.life > 0 && p.x > -50 && p.x < W + 50 && p.y > -50 && p.y < H + 50);
+  particles.forEach(p => {
+    p.update();
+    p.draw();
+  });
+  
+  requestAnimationFrame(animate);
+}
+
+// Events
+canvas.addEventListener('mousemove', (e) => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+  mouse.active = true;
+});
+
+canvas.addEventListener('mouseleave', () => {
+  mouse.active = false;
+});
+
+canvas.addEventListener('click', (e) => {
+  spawnParticles(50, e.clientX, e.clientY, true);
+});
+
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  zoom = Math.max(0.5, Math.min(3, zoom - e.deltaY * 0.001));
+});
+
+// Mode buttons
+document.getElementById('modeMandala').addEventListener('click', () => {
+  mode = 'mandala';
+  document.querySelectorAll('.controls button').forEach(b => b.classList.remove('active'));
+  document.getElementById('modeMandala').classList.add('active');
+  particles = [];
+});
+
+document.getElementById('modeFlow').addEventListener('click', () => {
+  mode = 'flow';
+  document.querySelectorAll('.controls button').forEach(b => b.classList.remove('active'));
+  document.getElementById('modeFlow').classList.add('active');
+  particles = [];
+});
+
+document.getElementById('modeVortex').addEventListener('click', () => {
+  mode = 'vortex';
+  document.querySelectorAll('.controls button').forEach(b => b.classList.remove('active'));
+  document.getElementById('modeVortex').classList.add('active');
+  particles = [];
+});
+
+document.getElementById('resetBtn').addEventListener('click', () => {
+  particles = [];
+  time = 0;
+});
+
+// Touch support
+canvas.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  mouse.x = e.touches[0].clientX;
+  mouse.y = e.touches[0].clientY;
+  mouse.active = true;
+}, { passive: false });
+
+canvas.addEventListener('touchend', () => {
+  mouse.active = false;
+});
+
+// Start
+spawnParticles(200, cx, cy);
+animate();
+</script>
+</body>
+</html>
