@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ferrofluid Garden — Aether Lab</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #050508;
+    overflow: hidden;
+    font-family: 'Courier New', monospace;
+    cursor: crosshair;
+  }
+  canvas {
+    display: block;
+    position: fixed;
+    top: 0;
+    left: 0;
+  }
+  #ui {
+    position: fixed;
+    top: 20px;
+    left: 20px;
+    z-index: 10;
+    color: rgba(180, 200, 220, 0.85);
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    pointer-events: none;
+  }
+  #ui h1 {
+    font-size: 13px;
+    letter-spacing: 3px;
+    margin-bottom: 6px;
+    color: rgba(200, 220, 240, 0.9);
+  }
+  #ui p {
+    margin-bottom: 3px;
+    color: rgba(140, 160, 180, 0.7);
+  }
+  #controls {
+    position: fixed;
+    bottom: 20px;
+    left: 20px;
+    z-index: 10;
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .btn {
+    background: rgba(100, 140, 200, 0.1);
+    border: 1px solid rgba(100, 140, 200, 0.3);
+    color: rgba(180, 200, 220, 0.8);
+    padding: 6px 12px;
+    font-family: 'Courier New', monospace;
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    cursor: pointer;
+    transition: all 0.3s;
+    text-transform: uppercase;
+  }
+  .btn:hover {
+    background: rgba(100, 140, 200, 0.2);
+    border-color: rgba(100, 140, 200, 0.6);
+    color: #fff;
+  }
+  .btn.active {
+    background: rgba(100, 140, 200, 0.25);
+    border-color: rgba(100, 140, 200, 0.7);
+    color: #fff;
+  }
+  #info {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: 10;
+    color: rgba(140, 160, 180, 0.5);
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-align: right;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="canvas"></canvas>
+
+<div id="ui">
+  <h1>✦ FERROFLUID GARDEN ✦</h1>
+  <p>CLICK — place magnet</p>
+  <p>DRAG — move magnet</p>
+  <p>SCROLL — change strength</p>
+  <p>SPACE — toggle mode</p>
+</div>
+
+<div id="controls">
+  <button class="btn active" onclick="setMode('attract')">Attract</button>
+  <button class="btn" onclick="setMode('repel')">Repel</button>
+  <button class="btn" onclick="setMode('vortex')">Vortex</button>
+  <button class="btn" onclick="setMode('chaos')">Chaos</button>
+  <button class="btn" onclick="clearMagnets()">Clear</button>
+  <button class="btn" onclick="toggleAuto()">Auto: ON</button>
+</div>
+
+<div id="info">
+  <div id="fps">60 FPS</div>
+  <div id="count">0 magnets</div>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let W, H;
+
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// --- Config ---
+const CONFIG = {
+  particleCount: 12000,
+  magnetStrength: 180,
+  friction: 0.92,
+  returnForce: 0.008,
+  noiseScale: 0.003,
+  noiseSpeed: 0.0004,
+  trailAlpha: 0.06,
+  particleSize: 1.2,
+  fieldResolution: 4,
+  mode: 'attract',
+  autoMode: true,
+  autoInterval: 4000,
+  colorPalette: 0,
+};
+
+let magnets = [];
+let particles = [];
+let fieldCanvas, fieldCtx;
+let time = 0;
+let mouse = { x: W/2, y: H/2, active: false };
+let lastAuto = 0;
+let frameCount = 0;
+let lastFpsTime = 0;
+
+// --- Simplex-like noise ---
+const perm = new Uint8Array(512);
+for (let i = 0; i < 256; i++) perm[i] = i;
+for (let i = 255; i > 0; i--) {
+  const j = Math.floor(Math.random() * (i + 1));
+  [perm[i], perm[j]] = [perm[j], perm[i]];
+}
+for (let i = 0; i < 256; i++) perm[i + 256] = perm[i];
+
+function noise2D(x, y) {
+  const X = Math.floor(x) & 255, Y = Math.floor(y) & 255;
+  const xf = x - Math.floor(x), yf = y - Math.floor(y);
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = perm[X] + Y, b = perm[X + 1] + Y;
+  const aa = perm[a] / 255, ab = perm[a + 1] / 255;
+  const ba = perm[b] / 255, bb = perm[b + 1] / 255;
+  return (aa * (1-u) + ba * u) * (1-v) + (ab * (1-u) + bb * u) * v;
+}
+
+function fbm(x, y, octaves = 4) {
+  let val = 0, amp = 0.5, freq = 1;
+  for (let i = 0; i < octaves; i++) {
+    val += amp * noise2D(x * freq, y * freq);
+    amp *= 0.5;
+    freq *= 2;
+  }
+  return val;
+}
+
+// --- Color palettes ---
+const palettes = [
+  // Midnight ferrofluid
+  [
+    [10, 20, 40], [20, 60, 120], [40, 120, 200],
+    [80, 180, 240], [160, 220, 255], [200, 240, 255]
+  ],
+  // Molten iron
+  [
+    [40, 5, 0], [120, 20, 0], [200, 50, 0],
+    [240, 120, 0], [255, 200, 50], [255, 240, 200]
+  ],
+  // Bioluminescent
+  [
+    [0, 10, 5], [0, 40, 30], [0, 80, 60],
+    [20, 160, 100], [60, 220, 150], [150, 255, 200]
+  ],
+  // Deep space plasma
+  [
+    [5, 0, 20], [30, 0, 80], [80, 0, 160],
+    [160, 20, 220], [220, 80, 255], [240, 180, 255]
+  ],
+];
+let currentPalette = 0;
+
+function getColor(t, speed) {
+  const p = palettes[currentPalette];
+  const idx = ((t * 0.5 + time * speed) % 1 + 1) % 1;
+  const i = Math.floor(idx * (p.length - 1));
+  const f = idx * (p.length - 1) - i;
+  const c0 = p[Math.min(i, p.length - 1)];
+  const c1 = p[Math.min(i + 1, p.length - 1)];
+  return [
+    c0[0] + (c1[0] - c0[0]) * f,
+    c0[1] + (c1[1] - c0[1]) * f,
+    c0[2] + (c1[2] - c0[2]) * f
+  ];
+}
+
+// --- Particle system ---
+class Particle {
+  constructor() {
+    this.reset();
+  }
+  reset() {
+    this.x = Math.random() * W;
+    this.y = Math.random() * H;
+    this.vx = 0;
+    this.vy = 0;
+    this.baseX = this.x;
+    this.baseY = this.y;
+    this.life = 0.5 + Math.random() * 0.5;
+    this.maxLife = this.life;
+    this.colorOffset = Math.random();
+    this.speed = 0.3 + Math.random() * 0.7;
+  }
+  update() {
+    // Noise field
+    const nx = this.x * CONFIG.noiseScale;
+    const ny = this.y * CONFIG.noiseScale;
+    const nt = time * CONFIG.noiseSpeed;
+    const n = fbm(nx + nt, ny + nt, 3);
+    const angle = n * Math.PI * 4;
+
+    let fx = Math.cos(angle) * 0.3;
+    let fy = Math.sin(angle) * 0.3;
+
+    // Magnet forces
+    for (const m of magnets) {
+      const dx = m.x - this.x;
+      const dy = m.y - this.y;
+      const dist = Math.sqrt(dx * dx + dy * dy) + 1;
+      const force = m.strength / (dist * dist);
+      const maxDist = 300;
+
+      if (dist < maxDist) {
+        const falloff = 1 - dist / maxDist;
+        const f = force * falloff;
+
+        switch (m.mode) {
+          case 'attract':
+            fx += (dx / dist) * f * 0.8;
+            fy += (dy / dist) * f * 0.8;
+            break;
+          case 'repel':
+            fx -= (dx / dist) * f * 0.8;
+            fy -= (dy / dist) * f * 0.8;
+            break;
+          case 'vortex': {
+            const perpX = -dy / dist;
+            const perpY = dx / dist;
+            fx += (perpX * f * 0.6 + dx / dist * f * 0.1);
+            fy += (perpY * f * 0.6 + dy / dist * f * 0.1);
+            break;
+          }
+          case 'chaos': {
+            const cx = (Math.random() - 0.5) * f * 2;
+            const cy = (Math.random() - 0.5) * f * 2;
+            fx += cx;
+            fy += cy;
+            break;
+          }
+        }
+      }
+    }
+
+    // Mouse influence
+    if (mouse.active) {
+      const dx = mouse.x - this.x;
+      const dy = mouse.y - this.y;
+      const dist = Math.sqrt(dx * dx + dy * dy) + 1;
+      if (dist < 200) {
+        const falloff = 1 - dist / 200;
+        const f = falloff * 0.5;
+        fx += (dx / dist) * f;
+        fy += (dy / dist) * f;
+      }
+    }
+
+    this.vx = (this.vx + fx) * CONFIG.friction;
+    this.vy = (this.vy + fy) * CONFIG.friction;
+
+    this.x += this.vx * this.speed;
+    this.y += this.vy * this.speed;
+
+    // Gentle return force to base position
+    this.vx += (this.baseX - this.x) * CONFIG.returnForce * 0.1;
+    this.vy += (this.baseY - this.y) * CONFIG.returnForce * 0.1;
+
+    // Life decay / regeneration
+    this.life -= 0.0005;
+
+    // Wrap / reset
+    if (this.x < 0 || this.x > W || this.y < 0 || this.y > H || this.life <= 0) {
+      this.reset();
+      this.life = this.maxLife;
+    }
+  }
+}
+
+function initParticles() {
+  particles = [];
+  for (let i = 0; i < CONFIG.particleCount; i++) {
+    particles.push(new Particle());
+  }
+}
+
+// --- Magnet ---
+class Magnet {
+  constructor(x, y, mode, strength) {
+    this.x = x;
+    this.y = y;
+    this.mode = mode || CONFIG.mode;
+    this.strength = strength || CONFIG.magnetStrength;
+    this.life = 800 + Math.random() * 400;
+    this.maxLife = this.life;
+    this.pulsePhase = Math.random() * Math.PI * 2;
+    this.colorOffset = Math.random();
+  }
+  update() {
+    this.life--;
+    this.pulsePhase += 0.03;
+    return this.life > 0;
+  }
+}
+
+// --- Mouse interaction ---
+canvas.addEventListener('mousedown', (e) => {
+  mouse.active = true;
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+  addMagnet(e.clientX, e.clientY);
+});
+canvas.addEventListener('mousemove', (e) => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+  if (mouse.down) {
+    // Move nearest magnet
+    if (magnets.length > 0) {
+      const last = magnets[magnets.length - 1];
+      last.x = e.clientX;
+      last.y = e.clientY;
+    }
+  }
+});
+canvas.addEventListener('mouseup', () => { mouse.active = false; });
+canvas.addEventListener('mousedown', () => { mouse.down = true; });
+canvas.addEventListener('mouseup', () => { mouse.down = false; });
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  CONFIG.magnetStrength = Math.max(50, Math.min(400, CONFIG.magnetStrength - e.deltaY * 0.5));
+});
+canvas.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  const t = e.touches[0];
+  mouse.active = true;
+  mouse.x = t.clientX;
+  mouse.y = t.clientY;
+  addMagnet(t.clientX, t.clientY);
+});
+canvas.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  const t = e.touches[0];
+  mouse.x = t.clientX;
+  mouse.y = t.clientY;
+  if (magnets.length > 0) {
+    magnets[magnets.length - 1].x = t.clientX;
+    magnets[magnets.length - 1].y = t.clientY;
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    const modes = ['attract', 'repel', 'vortex', 'chaos'];
+    const idx = (modes.indexOf(CONFIG.mode) + 1) % modes.length;
+    setMode(modes[idx]);
+  }
+  if (e.code === 'KeyC') clearMagnets();
+  if (e.code === 'KeyA') toggleAuto();
+});
+
+// --- Controls ---
+function setMode(mode) {
+  CONFIG.mode = mode;
+  document.querySelectorAll('.btn').forEach(b => b.classList.remove('active'));
+  const idx = ['attract', 'repel', 'vortex', 'chaos'].indexOf(mode);
+  document.querySelectorAll('.btn')[idx]?.classList.add('active');
+}
+
+function addMagnet(x, y) {
+  magnets.push(new Magnet(x, y, CONFIG.mode, CONFIG.magnetStrength));
+  if (magnets.length > 20) magnets.shift();
+  updateCount();
+}
+
+function clearMagnets() {
+  magnets = [];
+  updateCount();
+}
+
+function toggleAuto() {
+  CONFIG.autoMode = !CONFIG.autoMode;
+  const btn = document.querySelectorAll('.btn')[5];
+  btn.textContent = `Auto: ${CONFIG.autoMode ? 'ON' : 'OFF'}`;
+  btn.classList.toggle('active', CONFIG.autoMode);
+}
+
+function updateCount() {
+  document.getElementById('count').textContent = `${magnets.length} magnet${magnets.length !== 1 ? 's' : ''}`;
+}
+
+// --- Auto-generation ---
+function autoGenerate() {
+  if (!CONFIG.autoMode) return;
+  if (time - lastAuto > CONFIG.autoInterval) {
+    lastAuto = time;
+    const x = Math.random() * W;
+    const y = Math.random() * H;
+    const modes = ['attract', 'repel', 'vortex', 'chaos'];
+    const mode = modes[Math.floor(Math.random() * modes.length)];
+    const strength = 80 + Math.random() * 250;
+    magnets.push(new Magnet(x, y, mode, strength));
+    if (magnets.length > 20) magnets.shift();
+    updateCount();
+  }
+}
+
+// --- Render ---
+function render() {
+  // Trail fade
+  ctx.fillStyle = `rgba(5, 5, 8, ${CONFIG.trailAlpha})`;
+  ctx.fillRect(0, 0, W, H);
+
+  // Draw magnet fields (subtle glow)
+  for (const m of magnets) {
+    const alpha = (m.life / m.maxLife) * 0.15;
+    const pulse = Math.sin(m.pulsePhase) * 0.5 + 0.5;
+    const radius = 30 + pulse * 20;
+    const gradient = ctx.createRadialGradient(m.x, m.y, 0, m.x, m.y, radius);
+    const colors = {
+      attract: `rgba(60, 140, 220, ${alpha})`,
+      repel: `rgba(220, 80, 60, ${alpha})`,
+      vortex: `rgba(140, 80, 220, ${alpha})`,
+      chaos: `rgba(220, 180, 40, ${alpha})`
+    };
+    gradient.addColorStop(0, colors[m.mode]);
+    gradient.addColorStop(1, 'transparent');
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Draw particles
+  for (const p of particles) {
+    p.update();
+
+    const speed = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
+    const colorT = Math.min(speed * 0.3 + p.colorOffset * 0.5, 1);
+    const rgb = getColor(colorT, 0.15);
+    const alpha = p.life * Math.min(speed * 0.5 + 0.2, 1);
+
+    ctx.fillStyle = `rgba(${rgb[0]|0}, ${rgb[1]|0}, ${rgb[2]|0}, ${Math.min(alpha, 0.8)})`;
+    ctx.fillRect(p.x, p.y, CONFIG.particleSize, CONFIG.particleSize);
+  }
+}
+
+// --- Loop ---
+function animate(ts) {
+  time++;
+  autoGenerate();
+
+  // Update magnets
+  magnets = magnets.filter(m => m.update());
+
+  render();
+
+  // FPS
+  frameCount++;
+  if (ts - lastFpsTime > 1000) {
+    document.getElementById('fps').textContent = `${frameCount} FPS`;
+    frameCount = 0;
+    lastFpsTime = ts;
+  }
+
+  requestAnimationFrame(animate);
+}
+
+// --- Init ---
+function init() {
+  initParticles();
+  updateCount();
+
+  // Seed some initial magnets for visual interest
+  setTimeout(() => {
+    addMagnet(W * 0.3, H * 0.4);
+    magnets[magnets.length - 1].mode = 'attract';
+    magnets[magnets.length - 1].strength = 150;
+  }, 500);
+  setTimeout(() => {
+    addMagnet(W * 0.7, H * 0.6);
+    magnets[magnets.length - 1].mode = 'vortex';
+    magnets[magnets.length - 1].strength = 180;
+  }, 1200);
+  setTimeout(() => {
+    addMagnet(W * 0.5, H * 0.3);
+    magnets[magnets.length - 1].mode = 'repel';
+    magnets[magnets.length - 1].strength = 120;
+  }, 2000);
+
+  // Slowly cycle palette
+  setInterval(() => {
+    currentPalette = (currentPalette + 1) % palettes.length;
+  }, 25000);
+
+  requestAnimationFrame(animate);
+}
+
+init();
+</script>
+</body>
+</html>
