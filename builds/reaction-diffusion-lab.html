@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reaction Diffusion Lab</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#000;overflow:hidden;cursor:crosshair;font:12px/1.7 'Courier New',monospace}
+canvas{display:block}
+#ui{position:fixed;top:20px;left:24px;z-index:10;color:rgba(255,255,255,.65);text-shadow:0 0 12px rgba(0,0,0,.9);pointer-events:none;user-select:none;animation:fadeIn 1.5s ease-out}
+@keyframes fadeIn{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:none}}
+.t{font-size:14px;color:#fff;letter-spacing:4px;margin-bottom:8px;text-transform:uppercase}
+.r{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.l{color:rgba(255,255,255,.3)}.v{color:rgba(255,255,255,.75)}.a{color:#64b5f6}
+.d{border:none;border-top:1px solid rgba(255,255,255,.06);margin:6px 0}
+.k{font-size:10px;color:rgba(255,255,255,.22);line-height:1.6}
+#fps{position:fixed;top:20px;right:24px;color:rgba(255,255,255,.15);pointer-events:none;font:11px 'Courier New',monospace}
+#hint{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);color:rgba(255,255,255,0);transition:color .8s;pointer-events:none;font-size:11px;letter-spacing:2px;white-space:nowrap}
+#hint.on{color:rgba(255,255,255,.35)}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui">
+  <div class="t">◈ Reaction Diffusion Lab</div>
+  <div class="r">
+    <span><span class="l">Preset </span><span class="v a" id="np">Coral</span></span>
+    <span><span class="l">F </span><span class="v" id="nf">0.035</span></span>
+    <span><span class="l">K </span><span class="v" id="nk">0.065</span></span>
+    <span><span class="l">Steps </span><span class="v" id="ns">8</span></span>
+  </div>
+  <hr class="d">
+  <div class="k">[1-5] presets · [ / ] palettes · [SPACE] re-seed<br>[CLICK] paint · [SCROLL] steps/frame · [R] reset</div>
+</div>
+<div id="fps"></div>
+<div id="hint"></div>
+<script>
+(()=>{
+'use strict';
+
+// ═══════════════════════════════════════════════════
+//  Gray-Scott Reaction-Diffusion — Turing Patterns
+// ═══════════════════════════════════════════════════
+
+const P=[
+  {n:'Coral',   F:.035,K:.065},
+  {n:'Mitosis', F:.025,K:.060},
+  {n:'Worms',   F:.078,K:.061},
+  {n:'Spots',   F:.030,K:.062},
+  {n:'Maze',    F:.029,K:.057}
+];
+
+const PL=[
+  {n:'Abyss', c:[[2,3,12],[5,25,55],[5,65,100],[10,140,175],[50,210,230],[150,240,255],[230,255,255]]},
+  {n:'Ember', c:[[8,2,2],[40,8,0],[120,20,0],[200,50,0],[245,130,10],[255,210,40],[255,255,220]]},
+  {n:'Nebula',c:[[5,2,18],[25,5,60],[70,15,120],[140,35,160],[200,70,180],[240,150,210],[255,235,250]]},
+  {n:'Toxic', c:[[2,8,2],[8,25,8],[15,60,15],[30,120,30],[80,190,40],[170,240,60],[240,255,180]]},
+  {n:'Ghost', c:[[8,8,12],[20,25,40],[45,55,80],[90,110,150],[160,180,210],[220,230,245],[255,255,255]]}
+];
+
+const DU=1,DV=.5,DT=1,STEPS0=8,CELLS=80000,SR=4;
+
+let W,H,N;
+let aU,aV,bU,bV;
+let lut,img;
+let pi=0,pli=0;
+let F=P[0].F,K=P[0].K;
+let steps=STEPS0;
+let painting=false,mx=0,my=0;
+let fc=0,ft=0,fps=0;
+
+const cvs=document.getElementById('c');
+const ctx=cvs.getContext('2d');
+const off=document.createElement('canvas');
+const oc=off.getContext('2d');
+const $p=document.getElementById('np');
+const $f=document.getElementById('nf');
+const $k=document.getElementById('nk');
+const $s=document.getElementById('ns');
+const $fps=document.getElementById('fps');
+const $h=document.getElementById('hint');
+
+// ── Init ──
+
+function init(){
+  cvs.width=innerWidth; cvs.height=innerHeight;
+  const asp=cvs.width/cvs.height;
+  H=Math.round(Math.sqrt(CELLS/asp));
+  W=Math.round(H*asp);
+  N=W*H;
+  aU=new Float32Array(N); aU.fill(1);
+  aV=new Float32Array(N);
+  bU=new Float32Array(N);
+  bV=new Float32Array(N);
+  seedRandom();
+  off.width=W; off.height=H;
+  img=oc.createImageData(W,H);
+  mkLUT(); updUI();
+}
+
+// ── Color LUT ──
+
+function mkLUT(){
+  const s=PL[pli].c, n=s.length-1;
+  lut=new Uint8Array(768);
+  for(let i=0;i<256;i++){
+    const t=i/255*n, j=Math.min(t|0,n-1), f=t-j;
+    const a=s[j],b=s[j+1];
+    lut[i*3]  =(a[0]+(b[0]-a[0])*f)|0;
+    lut[i*3+1]=(a[1]+(b[1]-a[1])*f)|0;
+    lut[i*3+2]=(a[2]+(b[2]-a[2])*f)|0;
+  }
+}
+
+// ── Seeding ──
+
+function seedRandom(){
+  for(let i=0;i<80;i++){
+    const cx=Math.random()*W, cy=Math.random()*H;
+    const r=2+Math.random()*5;
+    for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
+      if(dx*dx+dy*dy>r*r)continue;
+      const x=((cx+dx|0)%W+W)%W, y=((cy+dy|0)%H+H)%H;
+      const idx=y*W+x;
+      aV[idx]=1; aU[idx]=.5;
+    }
+  }
+}
+
+function seedAt(sx,sy){
+  for(let dy=-SR;dy<=SR;dy++)for(let dx=-SR;dx<=SR;dx++){
+    if(dx*dx+dy*dy>SR*SR)continue;
+    const x=((sx+dx|0)%W+W)%W, y=((sy+dy|0)%H+H)%H;
+    const idx=y*W+x;
+    const inten=1-(dx*dx+dy*dy)/(SR*SR);
+    aV[idx]=Math.min(1,aV[idx]+inten);
+    aU[idx]=Math.max(0,aU[idx]-inten*.3);
+  }
+}
+
+// ── Sim Step ──
+
+function step(){
+  for(let y=0;y<H;y++){
+    const yu=y>0?y-1:H-1, yd=y<H-1?y+1:0;
+    const rU=yu*W, rY=y*W, rD=yd*W;
+    for(let x=0;x<W;x++){
+      const xl=x>0?x-1:W-1, xr=x<W-1?x+1:0;
+      const i=rY+x;
+      const u0=aU[i],v0=aV[i];
+      const lu=aU[rU+x]+aU[rD+x]+aU[rY+xl]+aU[rY+xr]-4*u0;
+      const lv=aV[rU+x]+aV[rD+x]+aV[rY+xl]+aV[rY+xr]-4*v0;
+      const uvv=u0*v0*v0;
+      bU[i]=u0+DT*(DU*lu-uvv+F*(1-u0));
+      bV[i]=v0+DT*(DV*lv+uvv-(F+K)*v0);
+      if(bU[i]<0)bU[i]=0;else if(bU[i]>1)bU[i]=1;
+      if(bV[i]<0)bV[i]=0;else if(bV[i]>1)bV[i]=1;
+    }
+  }
+  let t;t=aU;aU=bU;bU=t;t=aV;aV=bV;bV=t;
+}
+
+// ── Render ──
+
+function render(){
+  const px=img.data;
+  for(let i=0;i<N;i++){
+    const li=Math.min(255,(aV[i]*255)|0);
+    const o=i<<2, c=li*3;
+    px[o]=lut[c]; px[o+1]=lut[c+1]; px[o+2]=lut[c+2]; px[o+3]=255;
+  }
+  oc.putImageData(img,0,0);
+  ctx.imageSmoothingEnabled=true;
+  ctx.imageSmoothingQuality='high';
+  ctx.drawImage(off,0,0,cvs.width,cvs.height);
+}
+
+// ── UI ──
+
+function updUI(){
+  const p=P[pi];
+  $p.textContent=p.n;
+  $f.textContent=p.F.toFixed(3);
+  $k.textContent=p.K.toFixed(3);
+  $s.textContent=steps;
+}
+
+let ht;
+function hint(t){$h.textContent=t;$h.classList.add('on');clearTimeout(ht);ht=setTimeout(()=>$h.classList.remove('on'),1500)}
+
+// ── Loop ──
+
+function loop(now){
+  requestAnimationFrame(loop);
+  fc++;
+  if(now-ft>1000){
+    fps=Math.round(fc*1000/(now-ft));
+    fc=0;ft=now;
+    $fps.textContent=fps+' fps';
+  }
+  if(painting) seedAt((mx/cvs.width*W)|0,(my/cvs.height*H)|0);
+  for(let s=0;s<steps;s++) step();
+  render();
+}
+
+// ── Events ──
+
+addEventListener('resize',init);
+
+cvs.addEventListener('mousedown',e=>{
+  painting=true;mx=e.clientX;my=e.clientY;
+  seedAt((mx/cvs.width*W)|0,(my/cvs.height*H)|0);
+});
+cvs.addEventListener('mousemove',e=>{mx=e.clientX;my=e.clientY});
+addEventListener('mouseup',()=>painting=false);
+
+cvs.addEventListener('touchstart',e=>{
+  e.preventDefault();painting=true;
+  mx=e.touches[0].clientX;my=e.touches[0].clientY;
+  seedAt((mx/cvs.width*W)|0,(my/cvs.height*H)|0);
+},{passive:false});
+cvs.addEventListener('touchmove',e=>{
+  e.preventDefault();
+  mx=e.touches[0].clientX;my=e.touches[0].clientY;
+},{passive:false});
+cvs.addEventListener('touchend',()=>painting=false);
+
+addEventListener('keydown',e=>{
+  const k=e.key;
+  if(k>='1'&&k<='5'){
+    pi=+k-1;F=P[pi].F;K=P[pi].K;mkLUT();updUI();
+    hint('Preset: '+P[pi].n);
+  }
+  if(k==='/'){
+    e.preventDefault();
+    pli=(pli+1)%PL.length;mkLUT();
+    hint('Palette: '+PL[pli].n);
+  }
+  if(k===' '){
+    e.preventDefault();seedRandom();hint('Re-seeded');
+  }
+  if((k==='r'||k==='R')&&!e.ctrlKey&&!e.metaKey){
+    init();hint('Reset');
+  }
+});
+
+cvs.addEventListener('wheel',e=>{
+  e.preventDefault();
+  steps=Math.max(1,Math.min(24,steps+(e.deltaY>0?-1:1)));
+  $s.textContent=steps;
+  hint('Steps/frame: '+steps);
+},{passive:false});
+
+// ── Boot ──
+
+init();
+requestAnimationFrame(loop);
+
+})();
+</script>
+</body>
+</html>
