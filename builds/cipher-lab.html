@@ -3,495 +3,727 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Cipher Lab — Quick Encode / Decode</title>
+<title>Cipher Lab — Crypto Playground</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
   :root {
-    --bg: #0b0d17; --panel: #131625; --panel-2: #1a1d30; --border: #252840;
-    --accent: #00e5ff; --accent-2: #a855f7; --accent-3: #34d399;
-    --text: #e2e8f0; --muted: #64748b; --error: #f87171;
+    --green: #00ff41;
+    --green-dim: #00aa2a;
+    --amber: #ffb000;
+    --cyan: #00d4ff;
+    --magenta: #ff00de;
+    --red: #ff3366;
+    --bg: #0a0a0f;
+    --panel: #0d1117;
+    --border: #1a2332;
+    --text: #c9d1d9;
+    --text-dim: #586069;
   }
   body {
-    background: var(--bg); color: var(--text);
-    font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
-    min-height: 100vh; padding: 2rem;
-    background-image: radial-gradient(circle at 50% 0%, #1a1a3e 0%, var(--bg) 70%);
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Courier New', 'Fira Code', 'Consolas', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
   }
-  h1 {
-    text-align: center; font-size: 1.8rem; font-weight: 300;
-    letter-spacing: 0.3em; color: var(--accent);
-    text-shadow: 0 0 20px rgba(0, 229, 255, 0.3);
-    margin-bottom: 0.3rem;
+  /* Scanline overlay */
+  body::after {
+    content: '';
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.06) 2px,
+      rgba(0,0,0,0.06) 4px
+    );
+    pointer-events: none;
+    z-index: 1000;
   }
-  .subtitle {
-    text-align: center; color: var(--muted); font-size: 0.75rem;
-    letter-spacing: 0.15em; margin-bottom: 2rem;
+  /* CRT glow */
+  body::before {
+    content: '';
+    position: fixed;
+    top: -50%; left: -50%; right: -50%; bottom: -50%;
+    background: radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,0.5) 100%);
+    pointer-events: none;
+    z-index: 999;
   }
-  .container {
-    max-width: 1100px; margin: 0 auto;
-    display: grid; grid-template-columns: 260px 1fr; gap: 1.5rem;
-  }
-  @media (max-width: 760px) {
-    .container { grid-template-columns: 1fr; }
-  }
-  .panel {
-    background: var(--panel); border: 1px solid var(--border);
-    border-radius: 12px; padding: 1.2rem;
-  }
-  .panel-title {
-    font-size: 0.65rem; letter-spacing: 0.2em; color: var(--muted);
-    text-transform: uppercase; margin-bottom: 1rem; padding-bottom: 0.6rem;
+
+  header {
+    padding: 30px 40px 20px;
     border-bottom: 1px solid var(--border);
+    background: linear-gradient(180deg, #0d1117 0%, transparent 100%);
   }
-  .cipher-list { list-style: none; }
-  .cipher-list li {
-    padding: 0.55rem 0.8rem; margin-bottom: 0.3rem;
-    border-radius: 8px; cursor: pointer;
-    font-size: 0.8rem; letter-spacing: 0.05em;
-    color: var(--muted); transition: all 0.15s;
-    display: flex; justify-content: space-between; align-items: center;
+  header h1 {
+    font-size: 28px;
+    letter-spacing: 6px;
+    color: var(--green);
+    text-shadow: 0 0 20px rgba(0,255,65,0.5), 0 0 60px rgba(0,255,65,0.2);
+    animation: flicker 3s infinite;
   }
-  .cipher-list li:hover { background: var(--panel-2); color: var(--text); }
-  .cipher-list li.active {
-    background: linear-gradient(135deg, rgba(0,229,255,0.1), rgba(168,85,247,0.1));
-    color: var(--accent); border: 1px solid rgba(0,229,255,0.3);
+  header .subtitle {
+    color: var(--text-dim);
+    font-size: 11px;
+    letter-spacing: 3px;
+    margin-top: 6px;
+    text-transform: uppercase;
   }
-  .cipher-tag {
-    font-size: 0.6rem; padding: 2px 6px; border-radius: 4px;
-    background: var(--panel-2); color: var(--muted); letter-spacing: 0.1em;
+
+  @keyframes flicker {
+    0%, 100% { opacity: 1; }
+    92% { opacity: 1; }
+    93% { opacity: 0.6; }
+    94% { opacity: 1; }
+    96% { opacity: 0.8; }
+    97% { opacity: 1; }
   }
-  .cipher-list li.active .cipher-tag { background: rgba(0,229,255,0.15); color: var(--accent); }
-  .main-area { display: flex; flex-direction: column; gap: 1rem; }
-  .cipher-header {
-    display: flex; justify-content: space-between; align-items: center;
-    padding: 0.8rem 1.2rem; background: var(--panel);
-    border: 1px solid var(--border); border-radius: 12px;
+
+  main {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 30px 40px 60px;
   }
-  .cipher-name {
-    font-size: 1.1rem; color: var(--accent);
-    letter-spacing: 0.15em;
+
+  /* Input Section */
+  .input-section {
+    margin-bottom: 30px;
   }
-  .cipher-desc { font-size: 0.75rem; color: var(--muted); }
-  .io-grid {
-    display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;
+  .section-label {
+    font-size: 11px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--cyan);
+    margin-bottom: 10px;
+    text-shadow: 0 0 10px rgba(0,212,255,0.3);
   }
-  @media (max-width: 600px) { .io-grid { grid-template-columns: 1fr; } }
-  .io-box { display: flex; flex-direction: column; }
-  .io-label {
-    font-size: 0.65rem; letter-spacing: 0.2em; color: var(--muted);
-    margin-bottom: 0.5rem; display: flex; justify-content: space-between;
+  .input-row {
+    display: flex;
+    gap: 12px;
+    align-items: stretch;
   }
   textarea {
-    flex: 1; min-height: 180px;
-    background: var(--panel-2); border: 1px solid var(--border);
-    border-radius: 8px; padding: 1rem; color: var(--text);
-    font-family: inherit; font-size: 0.85rem; line-height: 1.6;
-    resize: vertical; outline: none;
-    transition: border-color 0.15s;
+    flex: 1;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--green);
+    font-family: inherit;
+    font-size: 14px;
+    padding: 16px;
+    border-radius: 6px;
+    resize: vertical;
+    min-height: 100px;
+    outline: none;
+    transition: all 0.3s;
+    line-height: 1.6;
   }
-  textarea:focus { border-color: var(--accent); }
-  textarea::placeholder { color: #3a3d52; }
-  .controls {
-    display: flex; flex-wrap: wrap; gap: 0.6rem;
+  textarea:focus {
+    border-color: var(--green);
+    box-shadow: 0 0 20px rgba(0,255,65,0.15), inset 0 0 20px rgba(0,255,65,0.03);
+  }
+  textarea::placeholder { color: #2a3a4a; }
+
+  .mode-selector {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 20px;
+  }
+  .mode-btn {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    font-family: inherit;
+    font-size: 12px;
+    padding: 8px 16px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  .mode-btn:hover {
+    border-color: var(--green-dim);
+    color: var(--text);
+    background: #0f1a1a;
+  }
+  .mode-btn.active {
+    border-color: var(--green);
+    color: var(--green);
+    background: rgba(0,255,65,0.05);
+    box-shadow: 0 0 15px rgba(0,255,65,0.15);
+    text-shadow: 0 0 8px rgba(0,255,65,0.4);
+  }
+
+  .caesar-controls {
+    display: none;
     align-items: center;
+    gap: 16px;
+    margin-bottom: 20px;
+    padding: 12px 16px;
+    background: rgba(255,176,0,0.03);
+    border: 1px solid rgba(255,176,0,0.15);
+    border-radius: 6px;
   }
-  .btn {
-    padding: 0.6rem 1.2rem; border-radius: 8px; border: 1px solid var(--border);
-    background: var(--panel); color: var(--text); cursor: pointer;
-    font-family: inherit; font-size: 0.75rem; letter-spacing: 0.1em;
-    transition: all 0.15s;
+  .caesar-controls.visible { display: flex; }
+  .caesar-controls label {
+    color: var(--amber);
+    font-size: 12px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
   }
-  .btn:hover { background: var(--panel-2); border-color: var(--accent); color: var(--accent); }
-  .btn.primary {
-    background: linear-gradient(135deg, rgba(0,229,255,0.15), rgba(168,85,247,0.15));
-    border-color: var(--accent); color: var(--accent);
+  .caesar-controls input[type="range"] {
+    flex: 1;
+    accent-color: var(--amber);
   }
-  .btn.primary:hover {
-    background: linear-gradient(135deg, rgba(0,229,255,0.3), rgba(168,85,247,0.3));
+  .caesar-controls .shift-val {
+    color: var(--amber);
+    font-size: 14px;
+    font-weight: bold;
+    min-width: 30px;
+    text-align: center;
   }
-  .options { display: flex; gap: 0.8rem; align-items: center; flex-wrap: wrap; }
-  .option-group {
-    display: flex; align-items: center; gap: 0.4rem;
-    font-size: 0.75rem; color: var(--muted);
+
+  /* Output Section */
+  .output-section {
+    margin-bottom: 30px;
   }
-  .option-group label { letter-spacing: 0.1em; }
-  input[type="number"], input[type="text"] {
-    background: var(--panel-2); border: 1px solid var(--border);
-    border-radius: 6px; padding: 0.4rem 0.6rem; color: var(--text);
-    font-family: inherit; font-size: 0.8rem; width: 60px; outline: none;
+  .output-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px;
+    position: relative;
+    transition: all 0.3s;
   }
-  input[type="number"]:focus, input[type="text"]:focus { border-color: var(--accent); }
-  input[type="range"] {
-    -webkit-appearance: none; height: 4px; background: var(--border);
-    border-radius: 2px; outline: none;
+  .output-card:hover {
+    border-color: rgba(0,255,65,0.3);
+    box-shadow: 0 0 30px rgba(0,255,65,0.05);
   }
-  input[type="range"]::-webkit-slider-thumb {
-    -webkit-appearance: none; width: 14px; height: 14px;
-    border-radius: 50%; background: var(--accent); cursor: pointer;
+  .output-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
   }
-  .stats {
-    display: flex; gap: 1.5rem; font-size: 0.7rem; color: var(--muted);
-    padding: 0.5rem 0;
+  .output-label {
+    font-size: 12px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--green-dim);
   }
-  .stat span { color: var(--accent); }
-  .copy-toast {
-    position: fixed; bottom: 2rem; left: 50%; transform: translateX(-50%);
-    background: var(--accent); color: var(--bg); padding: 0.6rem 1.4rem;
-    border-radius: 8px; font-size: 0.8rem; letter-spacing: 0.1em;
-    opacity: 0; transition: opacity 0.3s; pointer-events: none;
+  .output-meta {
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
   }
-  .copy-toast.show { opacity: 1; }
-  .badge {
-    display: inline-block; padding: 2px 8px; border-radius: 4px;
-    font-size: 0.65rem; background: rgba(168,85,247,0.15); color: var(--accent-2);
-    letter-spacing: 0.1em;
+  .output-content {
+    color: var(--green);
+    font-size: 14px;
+    line-height: 1.7;
+    word-break: break-all;
+    white-space: pre-wrap;
+    min-height: 40px;
+    padding: 12px;
+    background: rgba(0,0,0,0.3);
+    border-radius: 4px;
+    border: 1px solid rgba(0,255,65,0.05);
+    max-height: 300px;
+    overflow-y: auto;
   }
-  .footer {
-    text-align: center; margin-top: 2rem; color: var(--muted);
-    font-size: 0.7rem; letter-spacing: 0.1em;
+  .output-content.empty {
+    color: #2a3a2a;
+    font-style: italic;
+  }
+  .copy-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    font-family: inherit;
+    font-size: 10px;
+    padding: 4px 10px;
+    border-radius: 3px;
+    cursor: pointer;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    transition: all 0.2s;
+  }
+  .copy-btn:hover {
+    border-color: var(--green);
+    color: var(--green);
+  }
+  .copy-btn.copied {
+    border-color: var(--green);
+    color: var(--green);
+    background: rgba(0,255,65,0.1);
+  }
+
+  /* Hash outputs grid */
+  .hash-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .hash-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 14px 18px;
+    transition: all 0.3s;
+  }
+  .hash-card:hover {
+    border-color: rgba(0,212,255,0.3);
+  }
+  .hash-label {
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--cyan);
+    margin-bottom: 6px;
+    text-shadow: 0 0 8px rgba(0,212,255,0.2);
+  }
+  .hash-value {
+    color: var(--cyan);
+    font-size: 12px;
+    word-break: break-all;
+    line-height: 1.5;
+    font-family: 'Courier New', monospace;
+  }
+
+  /* Stats bar */
+  .stats-bar {
+    display: flex;
+    gap: 20px;
+    padding: 12px 16px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+  }
+  .stat {
+    font-size: 11px;
+    letter-spacing: 1px;
+  }
+  .stat-label { color: var(--text-dim); margin-right: 6px; }
+  .stat-value { color: var(--amber); font-weight: bold; }
+
+  /* Matrix rain background canvas */
+  #matrix-bg {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: -1;
+    opacity: 0.06;
+    pointer-events: none;
+  }
+
+  /* ASCII art preview */
+  .ascii-preview {
+    background: #000;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 16px;
+    overflow-x: auto;
+    margin-top: 10px;
+    font-size: 10px;
+    line-height: 1.2;
+    color: var(--green);
+    white-space: pre;
+    max-height: 400px;
+    overflow-y: auto;
+  }
+
+  /* Morse visualization */
+  .morse-visual {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .morse-char {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 4px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--green);
+    font-size: 13px;
+    font-weight: bold;
+  }
+  .morse-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green);
+    animation: pulse-dot 1s infinite;
+  }
+  .morse-dash {
+    width: 28px; height: 10px;
+    border-radius: 5px;
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green);
+  }
+
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(0.8); }
+  }
+
+  footer {
+    text-align: center;
+    padding: 30px;
+    color: var(--text-dim);
+    font-size: 10px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    border-top: 1px solid var(--border);
+  }
+
+  @media (max-width: 768px) {
+    main { padding: 20px; }
+    header { padding: 20px; }
+    header h1 { font-size: 20px; }
+    .mode-selector { gap: 6px; }
+    .mode-btn { font-size: 10px; padding: 6px 10px; }
   }
 </style>
 </head>
 <body>
-  <h1>CIPHER LAB</h1>
-  <p class="subtitle">QUICK ENCODE · DECODE · EXPLORE</p>
 
-  <div class="container">
-    <div class="panel">
-      <div class="panel-title">Ciphers</div>
-      <ul class="cipher-list" id="cipherList"></ul>
-    </div>
+<canvas id="matrix-bg"></canvas>
 
-    <div class="main-area">
-      <div class="cipher-header">
+<header>
+  <h1>⟡ CIPHER LAB ⟡</h1>
+  <div class="subtitle">Interactive crypto playground · encode · decode · hash · visualize</div>
+</header>
+
+<main>
+
+  <!-- Stats -->
+  <div class="stats-bar">
+    <div class="stat"><span class="stat-label">CHARS:</span><span class="stat-value" id="stat-chars">0</span></div>
+    <div class="stat"><span class="stat-label">BYTES:</span><span class="stat-value" id="stat-bytes">0</span></div>
+    <div class="stat"><span class="stat-label">WORDS:</span><span class="stat-value" id="stat-words">0</span></div>
+    <div class="stat"><span class="stat-label">LINES:</span><span class="stat-value" id="stat-lines">0</span></div>
+    <div class="stat"><span class="stat-label">ENTROPY:</span><span class="stat-value" id="stat-entropy">—</span></div>
+  </div>
+
+  <!-- Input -->
+  <div class="input-section">
+    <div class="section-label">▸ Input</div>
+    <textarea id="input" placeholder="Enter text to encode, decode, or hash... Try: Hello, World! 42 or The quick brown fox." spellcheck="false"></textarea>
+  </div>
+
+  <!-- Mode Selector -->
+  <div class="section-label">▸ Operations</div>
+  <div class="mode-selector" id="mode-selector">
+    <button class="mode-btn active" data-mode="encode">Encode</button>
+    <button class="mode-btn" data-mode="decode">Decode</button>
+    <button class="mode-btn" data-mode="hash">Hash</button>
+    <button class="mode-btn" data-mode="ascii">ASCII Art</button>
+    <button class="mode-btn" data-mode="morse">Morse</button>
+    <button class="mode-btn" data-mode="reverse">Reverse</button>
+    <button class="mode-btn" data-mode="binary">Binary</button>
+    <button class="mode-btn" data-mode="hex">Hex Dump</button>
+    <button class="mode-btn" data-mode="caesar">Caesar</button>
+    <button class="mode-btn" data-mode="rot47">ROT47</button>
+    <button class="mode-btn" data-mode="leet">Leet Speak</button>
+    <button class="mode-btn" data-mode="zalgo">Zalgo</button>
+  </div>
+
+  <!-- Caesar shift slider -->
+  <div class="caesar-controls" id="caesar-controls">
+    <label>Shift:</label>
+    <input type="range" id="caesar-shift" min="1" max="25" value="3">
+    <span class="shift-val" id="caesar-shift-val">3</span>
+  </div>
+
+  <!-- Output -->
+  <div class="output-section">
+    <div class="section-label">▸ Output</div>
+    <div class="output-card">
+      <div class="output-header">
         <div>
-          <div class="cipher-name" id="cipherName">—</div>
-          <div class="cipher-desc" id="cipherDesc">Select a cipher</div>
+          <div class="output-label" id="output-mode-label">BASE64 ENCODED</div>
+          <div class="output-meta" id="output-meta">Ready</div>
         </div>
-        <span class="badge" id="cipherType">—</span>
+        <button class="copy-btn" id="copy-btn" onclick="copyOutput()">Copy</button>
       </div>
-
-      <div class="io-grid">
-        <div class="io-box">
-          <div class="io-label">
-            <span>INPUT</span>
-            <button class="btn" onclick="clearInput()">Clear</button>
-          </div>
-          <textarea id="input" placeholder="Type or paste your text here..."></textarea>
-        </div>
-        <div class="io-box">
-          <div class="io-label">
-            <span>OUTPUT</span>
-            <button class="btn" onclick="copyOutput()">Copy</button>
-          </div>
-          <textarea id="output" readonly placeholder="Result will appear here..."></textarea>
-        </div>
-      </div>
-
-      <div class="controls">
-        <button class="btn primary" onclick="process()">Process →</button>
-        <button class="btn" onclick="swap()">⇄ Swap</button>
-        <div class="options" id="options"></div>
-      </div>
-
-      <div class="stats" id="stats"></div>
+      <div class="output-content empty" id="output">Awaiting input...</div>
     </div>
   </div>
 
-  <div class="copy-toast" id="toast">Copied!</div>
-  <div class="footer">CIPHER LAB · ALL PROCESSING LOCAL · ZERO DEPENDENCIES</div>
+</main>
+
+<footer>✦ Cipher Lab · Built by Aether · All operations run locally in your browser ✦</footer>
 
 <script>
-const ciphers = [
-  {
-    id: 'base64', name: 'Base64', type: 'Encoding',
-    desc: 'Standard base64 / base64url encoding',
-    options: () => `
-      <div class="option-group">
-        <label>Variant:</label>
-        <select id="base64Variant" style="background:var(--panel-2);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:0.3rem;font-family:inherit;font-size:0.75rem;">
-          <option value="std">Standard</option>
-          <option value="url">URL-safe</option>
-        </select>
-      </div>
-    `,
-    encode: (t, opts) => {
-      const variant = document.getElementById('base64Variant')?.value || 'std';
-      const bytes = new TextEncoder().encode(t);
-      let bin = '';
-      bytes.forEach(b => bin += b.toString(2).padStart(8, '0'));
-      let b64 = '';
-      for (let i = 0; i < bin.length; i += 6) {
-        const six = (bin.substring(i, i + 6) + '000000').substring(0, 6);
-        b64 += 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'[parseInt(six, 2)];
+// ─── State ───
+let currentMode = 'encode';
+let caesarShift = 3;
+
+// ─── Morse Code Map ───
+const MORSE = {
+  'A':'.-','B':'-...','C':'-.-.','D':'-..','E':'.','F':'..-.','G':'--.','H':'....',
+  'I':'..','J':'.---','K':'-.-','L':'.-..','M':'--','N':'-.','O':'---','P':'.--.',
+  'Q':'--.-','R':'.-.','S':'...','T':'-','U':'..-','V':'...-','W':'.--','X':'-..-',
+  'Y':'-.--','Z':'--..','0':'-----','1':'.----','2':'..---','3':'...--','4':'....-',
+  '5':'.....','6':'-....','7':'--...','8':'---..','9':'----.',' ':'/','.':'.-.-.-',
+  ',':'--..--','?':'..--..','!':'-.-.--','/':'-..-.','@':'.--.-.','&':'.-...',
+  '+':'.-.-','-':'-....-','=':'-...-',':':'---...',';':'-.-.-.'
+};
+const MORSE_REV = Object.fromEntries(Object.entries(MORSE).map(([k,v]) => [v,k]));
+
+// ─── Hash via Web Crypto ───
+async function hashText(text, algo) {
+  const buf = new TextEncoder().encode(text);
+  const hash = await crypto.subtle.digest(algo, buf);
+  return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2,'0')).join('');
+}
+
+// ─── Entropy ───
+function shannonEntropy(str) {
+  const freq = {};
+  for (const ch of str) freq[ch] = (freq[ch] || 0) + 1;
+  let entropy = 0;
+  const len = str.length;
+  for (const ch in freq) {
+    const p = freq[ch] / len;
+    entropy -= p * Math.log2(p);
+  }
+  return entropy.toFixed(2);
+}
+
+// ─── Stats ───
+function updateStats() {
+  const text = document.getElementById('input').value;
+  document.getElementById('stat-chars').textContent = text.length;
+  document.getElementById('stat-bytes').textContent = new TextEncoder().encode(text).length;
+  document.getElementById('stat-words').textContent = text.trim() ? text.trim().split(/\s+/).length : 0;
+  document.getElementById('stat-lines').textContent = text ? text.split('\n').length : 0;
+  document.getElementById('stat-entropy').textContent = text.length > 0 ? shannonEntropy(text) : '—';
+}
+
+// ─── Operations ───
+function base64Encode(s) { return btoa(unescape(encodeURIComponent(s))); }
+function base64Decode(s) { try { return decodeURIComponent(escape(atob(s.trim()))); } catch { return '⚠ Invalid Base64'; } }
+function urlEncode(s) { return encodeURIComponent(s); }
+function urlDecode(s) { try { return decodeURIComponent(s); } catch { return '⚠ Invalid URL encoding'; } }
+function rot13(s) { return s.replace(/[a-zA-Z]/g, c => String.fromCharCode((c <= 'Z' ? 90 : 122) >= (c = c.charCodeAt(0) + 13) ? c : c - 26)); }
+function reverseStr(s) { return s.split('').reverse().join(''); }
+function toBinary(s) { return s.split('').map(c => c.charCodeAt(0).toString(2).padStart(8,'0')).join(' '); }
+function fromBinary(s) { try { return s.split(/\s+/).map(b => String.fromCharCode(parseInt(b,2))).join(''); } catch { return '⚠ Invalid binary'; } }
+function toHex(s) { return s.split('').map(c => c.charCodeAt(0).toString(16).padStart(2,'0')).join(' '); }
+function fromHex(s) { try { return s.split(/\s+/).map(h => String.fromCharCode(parseInt(h,16))).join(''); } catch { return '⚠ Invalid hex'; } }
+function rot47(s) { return s.replace(/[\x21-\x7e]/g, c => String.fromCharCode(33 + ((c.charCodeAt(0) - 33 + 47) % 94))); }
+function caesarCipher(s, shift) {
+  return s.replace(/[a-zA-Z]/g, c => {
+    const base = c <= 'Z' ? 65 : 97;
+    return String.fromCharCode((((c.charCodeAt(0) - base + shift) % 26) + 26) % 26 + base);
+  });
+}
+function toLeet(s) {
+  return s.replace(/[a-zA-Z]/g, c => 'A4E3G6I1L1O0S5T7B8'.includes(c.toUpperCase()) ? 'A4E3G6I1L1O0S5T7B8'['A4E3G6I1L1O0S5T7B8'.indexOf(c.toUpperCase())] : c);
+}
+function toZalgo(s) {
+  const chars = '̖̗̘̙̜̝̞̟̠̤̥̦̩̪̫̬̭̮̰̱̲̳̹̺̻̼͇͈͉͍͎͓͔͕͖͙͚̜'.split('');
+  let result = '';
+  for (const c of s) {
+    result += c;
+    if (c.match(/[a-zA-Z0-9]/)) {
+      const count = Math.floor(Math.random() * 3) + 1;
+      for (let i = 0; i < count; i++) {
+        result += chars[Math.floor(Math.random() * chars.length)];
       }
-      while (b64.length % 4) b64 += '=';
-      if (variant === 'url') b64 = b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-      return b64;
-    },
-    decode: (t, opts) => {
-      const variant = document.getElementById('base64Variant')?.value || 'std';
-      let s = t.replace(/\s/g, '');
-      if (variant === 'url') { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; }
-      if (!/^[A-Za-z0-9+/]*={0,2}$/.test(s)) return '⚠ Invalid Base64';
-      const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-      let bin = '';
-      for (const c of s) {
-        if (c === '=') { bin += '======'; continue; }
-        const idx = chars.indexOf(c);
-        if (idx < 0) return '⚠ Invalid character';
-        bin += idx.toString(2).padStart(6, '0');
-      }
-      let bytes = [];
-      for (let i = 0; i < bin.length; i += 8) {
-        const byte = bin.substring(i, i + 8);
-        if (byte.length < 8) break;
-        bytes.push(parseInt(byte, 2));
-      }
-      return new TextDecoder().decode(new Uint8Array(bytes));
-    }
-  },
-  {
-    id: 'hex', name: 'Hex', type: 'Encoding',
-    desc: 'Hexadecimal encode / decode',
-    encode: (t) => new TextEncoder().encode(t).map(b => b.toString(16).padStart(2, '0').toUpperCase()).join(' '),
-    decode: (t) => {
-      const bytes = t.replace(/\s/g, '').match(/.{1,2}/g);
-      if (!bytes) return '⚠ Invalid hex';
-      const arr = bytes.map(b => parseInt(b, 16));
-      if (arr.some(isNaN)) return '⚠ Invalid hex characters';
-      return new TextDecoder().decode(new Uint8Array(arr));
-    }
-  },
-  {
-    id: 'binary', name: 'Binary', type: 'Encoding',
-    desc: 'Binary string encode / decode',
-    options: () => `
-      <div class="option-group">
-        <label>Separator:</label>
-        <select id="binSep" style="background:var(--panel-2);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:0.3rem;font-family:inherit;font-size:0.75rem;">
-          <option value=" ">Space</option>
-          <option value="">None</option>
-        </select>
-      </div>
-    `,
-    encode: (t) => {
-      const sep = document.getElementById('binSep')?.value || ' ';
-      return new TextEncoder().encode(t).map(b => b.toString(2).padStart(8, '0')).join(sep);
-    },
-    decode: (t) => {
-      const bytes = t.replace(/[^01]/g, '').match(/.{1,8}/g);
-      if (!bytes) return '⚠ Invalid binary';
-      return new TextDecoder().decode(new Uint8Array(bytes.map(b => parseInt(b, 2))));
-    }
-  },
-  {
-    id: 'rot13', name: 'ROT13', type: 'Cipher',
-    desc: 'Classic letter substitution (shift 13). Self-inverse.',
-    encode: (t) => t.replace(/[a-zA-Z]/g, c => {
-      const base = c <= 'Z' ? 65 : 97;
-      return String.fromCharCode((c.charCodeAt(0) - base + 13) % 26 + base);
-    }),
-    decode: (t) => t.replace(/[a-zA-Z]/g, c => {
-      const base = c <= 'Z' ? 65 : 97;
-      return String.fromCharCode((c.charCodeAt(0) - base + 13) % 26 + base);
-    })
-  },
-  {
-    id: 'caesar', name: 'Caesar', type: 'Cipher',
-    desc: 'Shift cipher with adjustable rotation',
-    options: () => `
-      <div class="option-group">
-        <label>Shift:</label>
-        <input type="number" id="caesarShift" value="3" min="0" max="25">
-      </div>
-    `,
-    encode: (t) => {
-      const shift = (parseInt(document.getElementById('caesarShift')?.value) || 3) % 26;
-      return t.replace(/[a-zA-Z]/g, c => {
-        const base = c <= 'Z' ? 65 : 97;
-        return String.fromCharCode((c.charCodeAt(0) - base + shift) % 26 + base);
-      });
-    },
-    decode: (t) => {
-      const shift = (parseInt(document.getElementById('caesarShift')?.value) || 3) % 26;
-      return t.replace(/[a-zA-Z]/g, c => {
-        const base = c <= 'Z' ? 65 : 97;
-        return String.fromCharCode((c.charCodeAt(0) - base - shift + 26) % 26 + base);
-      });
-    }
-  },
-  {
-    id: 'atbash', name: 'Atbash', type: 'Cipher',
-    desc: 'Ancient Hebrew cipher — A↔Z, B↔Y (self-inverse)',
-    encode: (t) => t.replace(/[a-zA-Z]/g, c => {
-      const base = c <= 'Z' ? 65 : 97;
-      return String.fromCharCode(25 - (c.charCodeAt(0) - base) + base);
-    }),
-    decode: (t) => t.replace(/[a-zA-Z]/g, c => {
-      const base = c <= 'Z' ? 65 : 97;
-      return String.fromCharCode(25 - (c.charCodeAt(0) - base) + base);
-    })
-  },
-  {
-    id: 'morse', name: 'Morse', type: 'Cipher',
-    desc: 'International Morse code · ·− / −··· / separated',
-    MORSE: { 'A':'.-','B':'-...','C':'-.-.','D':'-..','E':'.','F':'..-.','G':'--.','H':'....','I':'..','J':'.---','K':'-.-','L':'.-..','M':'--','N':'-.','O':'---','P':'.--.','Q':'--.-','R':'.-.','S':'...','T':'-','U':'..-','V':'...-','W':'.--','X':'-.--','Y':'-.--','Z':'--..','0':'-----','1':'.----','2':'..---','3':'...--','4':'....-','5':'.....','6':'-....','7':'--...','8':'---..','9':'----.',' ':'/' },
-    REVERSE: null,
-    encode: (t) => {
-      const m = ciphers.find(c => c.id === 'morse').MORSE;
-      return t.toUpperCase().split('').map(c => m[c] || c).join(' ');
-    },
-    decode: (t) => {
-      const m = {};
-      const MORSE_MAP = ciphers.find(c => c.id === 'morse').MORSE;
-      for (const [k, v] of Object.entries(MORSE_MAP)) m[v] = k;
-      return t.split(' ').map(s => m[s] || (s ? '?' : '')).join('');
-    }
-  },
-  {
-    id: 'url', name: 'URL Encode', type: 'Encoding',
-    desc: 'Percent-encode / decode URI components',
-    encode: (t) => encodeURIComponent(t),
-    decode: (t) => { try { return decodeURIComponent(t); } catch { return '⚠ Invalid URL encoding'; } }
-  },
-  {
-    id: 'reverse', name: 'Reverse', type: 'Transform',
-    desc: 'Reverse text (palindrome tester)',
-    encode: (t) => [...t].reverse().join(''),
-    decode: (t) => [...t].reverse().join('')
-  },
-  {
-    id: 'rot47', name: 'ROT47', type: 'Cipher',
-    desc: 'Shift all printable ASCII by 47. Self-inverse.',
-    encode: (t) => t.replace(/[\x20-\x7E]/g, c => String.fromCharCode(33 + ((c.charCodeAt(0) - 33 + 47) % 94))),
-    decode: (t) => t.replace(/[\x20-\x7E]/g, c => String.fromCharCode(33 + ((c.charCodeAt(0) - 33 + 47) % 94)))
-  },
-  {
-    id: 'leet', name: 'Leet Speak', type: 'Transform',
-    desc: 'Hacker speak — encode or decode',
-    LEET: {'A':'4','E':'3','I':'1','O':'0','S':'5','T':'7','B':'8','G':'6'},
-    REVERSE_LEET: {'4':'A','3':'E','1':'I','0':'O','5':'S','7':'T','8':'B','6':'G'},
-    encode: (t) => t.toUpperCase().replace(/[AEIOSTBG]/g, c => ciphers.find(x => x.id === 'leet').LEET[c] || c),
-    decode: (t) => t.replace(/[43105786]/g, c => ciphers.find(x => x.id === 'leet').REVERSE_LEET[c] || c)
-  },
-  {
-    id: 'pig', name: 'Pig Latin', type: 'Cipher',
-    desc: 'Classic playful word obfuscation',
-    encode: (t) => t.replace(/\b([^aeiouAEIOU\s]*)([aeiouAEIOU\w]*)\b/g, (_, c, v) => (v ? v + c + 'ay' : c + 'ay')),
-    decode: (t) => {
-      return t.replace(/\b(\w+?)(ay)\b/g, (_, word, _2) => {
-        if (word.length <= 2) return word;
-        return word.slice(-1) === 'w' ? word.slice(0, -2) : word.slice(-1) + word.slice(0, -3);
-      });
-    }
-  },
-  {
-    id: 'xor', name: 'XOR Cipher', type: 'Cipher',
-    desc: 'Single-byte XOR — simplest stream cipher',
-    options: () => `
-      <div class="option-group">
-        <label>Key (hex):</label>
-        <input type="text" id="xorKey" value="42" placeholder="hex" style="width:70px;" maxlength="2">
-      </div>
-    `,
-    encode: (t) => {
-      const key = parseInt(document.getElementById('xorKey')?.value || '42', 16);
-      if (isNaN(key)) return '⚠ Invalid hex key';
-      return [...new TextEncoder().encode(t)].map(b => b ^ key).map(b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');
-    },
-    decode: (t) => {
-      const key = parseInt(document.getElementById('xorKey')?.value || '42', 16);
-      if (isNaN(key)) return '⚠ Invalid hex key';
-      const bytes = t.replace(/\s/g, '').match(/.{1,2}/g);
-      if (!bytes) return '⚠ Invalid hex input';
-      const arr = bytes.map(b => { const v = parseInt(b, 16); if (isNaN(v)) return 0; return v ^ key; });
-      return new TextDecoder().decode(new Uint8Array(arr));
     }
   }
-];
-
-let currentCipher = ciphers[0];
-
-function buildList() {
-  const list = document.getElementById('cipherList');
-  list.innerHTML = '';
-  ciphers.forEach((c, i) => {
-    const li = document.createElement('li');
-    li.innerHTML = `<span>${c.name}</span><span class="cipher-tag">${c.type}</span>`;
-    li.onclick = () => selectCipher(i);
-    if (i === 0) li.classList.add('active');
-    list.appendChild(li);
-  });
+  return result;
 }
 
-function selectCipher(i) {
-  currentCipher = ciphers[i];
-  document.querySelectorAll('.cipher-list li').forEach((li, idx) => {
-    li.classList.toggle('active', idx === i);
-  });
-  document.getElementById('cipherName').textContent = currentCipher.name;
-  document.getElementById('cipherDesc').textContent = currentCipher.desc;
-  document.getElementById('cipherType').textContent = currentCipher.type;
-  const opts = document.getElementById('options');
-  opts.innerHTML = currentCipher.options ? currentCipher.options() : '<span style="font-size:0.7rem;color:var(--muted);">No options</span>';
-  process();
+function textToMorse(s) {
+  return s.toUpperCase().split('').map(c => MORSE[c] || c).join(' ');
+}
+function morseToText(s) {
+  return s.split(' ').map(code => MORSE_REV[code] || (code ? '?' : '')).join('');
 }
 
-function process() {
+function asciiArt(s) {
+  const chars = ' .:-=+*#%@';
+  if (!s.trim()) return '';
+  const width = Math.min(s.length, 60);
+  const height = Math.min(20, Math.max(5, Math.floor(s.length / width * 1.5)));
+  const canvas = document.createElement('canvas');
+  canvas.width = width; canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0,0,width,height);
+  ctx.fillStyle = '#fff';
+  ctx.font = '8px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(s.substring(0, Math.min(30, s.length)), width/2, height/2);
+  const img = ctx.getImageData(0,0,width,height);
+  let result = '';
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const idx = (y * width + x) * 4;
+      const brightness = (img.data[idx] + img.data[idx+1] + img.data[idx+2]) / 3;
+      result += chars[Math.floor((brightness / 255) * (chars.length - 1))];
+    }
+    result += '\n';
+  }
+  return result;
+}
+
+// ─── Process ───
+async function process() {
   const input = document.getElementById('input').value;
-  const mode = document.getElementById('inputMode')?.value || 'encode';
-  const fn = mode === 'decode' ? 'decode' : 'encode';
+  const outputEl = document.getElementById('output');
+  const labelEl = document.getElementById('output-mode-label');
+  const metaEl = document.getElementById('output-meta');
+
+  if (!input) {
+    outputEl.textContent = 'Awaiting input...';
+    outputEl.classList.add('empty');
+    return;
+  }
+  outputEl.classList.remove('empty');
+
+  const modeLabels = {
+    encode: 'BASE64 ENCODED', decode: 'BASE64 DECODED', hash: 'CRYPTOGRAPHIC HASHES',
+    ascii: 'ASCII ART RENDERING', morse: 'MORSE CODE', reverse: 'REVERSED TEXT',
+    binary: 'BINARY REPRESENTATION', hex: 'HEX DUMP', caesar: `CAESAR CIPHER (shift: ${caesarShift})`,
+    rot47: 'ROT47 CIPHER', leet: 'LEET SPEAK', zalgo: 'ZALGO CORRUPTED'
+  };
+  labelEl.textContent = modeLabels[currentMode] || currentMode.toUpperCase();
+
   try {
-    const t0 = performance.now();
-    const result = currentCipher[fn](input);
-    const elapsed = (performance.now() - t0).toFixed(2);
-    document.getElementById('output').value = result || '';
-    const chars = input.length;
-    const outLen = result?.length || 0;
-    document.getElementById('stats').innerHTML = `
-      <div class="stat">Chars: <span>${chars}</span></div>
-      <div class="stat">Output: <span>${outLen}</span></div>
-      <div class="stat">Ratio: <span>${chars ? (outLen / chars).toFixed(2) : '—'}×</span></div>
-      <div class="stat">Time: <span>${elapsed}ms</span></div>
-    `;
+    let result = '';
+    switch (currentMode) {
+      case 'encode': result = base64Encode(input); break;
+      case 'decode': result = base64Decode(input); break;
+      case 'reverse': result = reverseStr(input); break;
+      case 'binary':
+        if (input.split(/\s+/).every(b => /^[01]+$/.test(b))) result = fromBinary(input);
+        else result = toBinary(input);
+        break;
+      case 'hex':
+        if (input.split(/\s+/).every(h => /^[0-9a-fA-F]+$/.test(h))) result = fromHex(input);
+        else result = toHex(input);
+        break;
+      case 'caesar': result = caesarCipher(input, caesarShift); break;
+      case 'rot47': result = rot47(input); break;
+      case 'leet': result = toLeet(input); break;
+      case 'morse':
+        if (/^[.\-/\s]+$/.test(input)) result = morseToText(input);
+        else result = textToMorse(input);
+        break;
+      case 'ascii': result = asciiArt(input); break;
+      case 'zalgo': result = toZalgo(input); break;
+      case 'hash':
+        const hashes = await Promise.all([
+          hashText(input, 'SHA-256'),
+          hashText(input, 'SHA-384'),
+          hashText(input, 'SHA-512')
+        ]);
+        // Hash mode handled separately
+        outputEl.className = 'output-content empty';
+        outputEl.innerHTML = `
+          <div class="hash-grid">
+            <div class="hash-card">
+              <div class="hash-label">SHA-256</div>
+              <div class="hash-value">${hashes[0]}</div>
+            </div>
+            <div class="hash-card">
+              <div class="hash-label">SHA-384</div>
+              <div class="hash-value">${hashes[1]}</div>
+            </div>
+            <div class="hash-card">
+              <div class="hash-label">SHA-512</div>
+              <div class="hash-value">${hashes[2]}</div>
+            </div>
+          </div>
+        `;
+        metaEl.textContent = `Input: ${input.length} chars · ${new TextEncoder().encode(input).length} bytes`;
+        return;
+    }
+    outputEl.textContent = result || '(empty)';
+    metaEl.textContent = `${result.length} chars · ${new TextEncoder().encode(result).length} bytes · ${new Date().toLocaleTimeString()}`;
   } catch (e) {
-    document.getElementById('output').value = '⚠ Error: ' + e.message;
+    outputEl.textContent = '⚠ Error: ' + e.message;
+    outputEl.classList.remove('empty');
   }
 }
 
-function swap() {
-  const inp = document.getElementById('input');
-  const out = document.getElementById('output');
-  const tmp = inp.value;
-  inp.value = out.value;
-  out.value = tmp;
-  const modeEl = document.getElementById('inputMode');
-  if (modeEl) modeEl.value = modeEl.value === 'encode' ? 'decode' : 'encode';
-  process();
-}
-
-function clearInput() {
-  document.getElementById('input').value = '';
-  document.getElementById('input').focus();
-}
-
+// ─── Copy ───
 function copyOutput() {
-  const out = document.getElementById('output');
-  if (!out.value) return;
-  navigator.clipboard.writeText(out.value).then(() => {
-    const toast = document.getElementById('toast');
-    toast.classList.add('show');
-    setTimeout(() => toast.classList.remove('show'), 1500);
+  const text = document.getElementById('output').innerText || document.getElementById('output').textContent;
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = document.getElementById('copy-btn');
+    btn.textContent = 'Copied!';
+    btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1500);
   });
 }
 
-document.getElementById('input').addEventListener('input', process);
+// ─── Mode buttons ───
+document.getElementById('mode-selector').addEventListener('click', (e) => {
+  if (e.target.classList.contains('mode-btn')) {
+    document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+    e.target.classList.add('active');
+    currentMode = e.target.dataset.mode;
+    const caesarControls = document.getElementById('caesar-controls');
+    if (currentMode === 'caesar') caesarControls.classList.add('visible');
+    else caesarControls.classList.remove('visible');
+    process();
+  }
+});
 
-// Add mode toggle in options
-const origOptions = ciphers[0].options;
-buildList();
-selectCipher(0);
+document.getElementById('caesar-shift').addEventListener('input', (e) => {
+  caesarShift = parseInt(e.target.value);
+  document.getElementById('caesar-shift-val').textContent = caesarShift;
+  if (currentMode === 'caesar') process();
+});
+
+document.getElementById('input').addEventListener('input', () => { updateStats(); process(); });
+
+// ─── Matrix Rain Background ───
+function initMatrix() {
+  const canvas = document.getElementById('matrix-bg');
+  const ctx = canvas.getContext('2d');
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  const chars = '01アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン';
+  const fontSize = 14;
+  const columns = Math.floor(canvas.width / fontSize);
+  const drops = Array(columns).fill(1);
+  function draw() {
+    ctx.fillStyle = 'rgba(0,0,0,0.05)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#00ff41';
+    ctx.font = fontSize + 'px monospace';
+    for (let i = 0; i < drops.length; i++) {
+      const text = chars[Math.floor(Math.random() * chars.length)];
+      ctx.fillText(text, i * fontSize, drops[i] * fontSize);
+      if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) drops[i] = 0;
+      drops[i]++;
+    }
+  }
+  setInterval(draw, 60);
+  window.addEventListener('resize', () => {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+  });
+}
+initMatrix();
+
+// ─── Init ───
+updateStats();
 </script>
+
 </body>
 </html>
