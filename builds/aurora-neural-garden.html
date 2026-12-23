@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aurora Neural Garden</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #000;
+  overflow: hidden;
+  font-family: 'Courier New', monospace;
+}
+canvas {
+  display: block;
+  cursor: crosshair;
+}
+.ui {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: rgba(150, 220, 255, 0.85);
+  font-size: 12px;
+  letter-spacing: 2px;
+  pointer-events: none;
+  text-align: center;
+  text-shadow: 0 0 10px rgba(100, 200, 255, 0.5);
+}
+.controls {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 10px;
+  pointer-events: all;
+}
+.controls button {
+  background: rgba(100, 200, 255, 0.1);
+  border: 1px solid rgba(100, 200, 255, 0.3);
+  color: #8cf;
+  padding: 6px 14px;
+  font-family: 'Courier New', monospace;
+  font-size: 11px;
+  letter-spacing: 1px;
+  border-radius: 20px;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+.controls button:hover {
+  background: rgba(100, 200, 255, 0.2);
+  border-color: rgba(100, 200, 255, 0.6);
+  color: #fff;
+  text-shadow: 0 0 8px rgba(100, 200, 255, 0.8);
+}
+.controls button.active {
+  background: rgba(100, 200, 255, 0.2);
+  border-color: #6cf;
+  color: #fff;
+}
+</style>
+</head>
+<body>
+<div class="ui">AURORA NEURAL GARDEN — move mouse to cultivate — click to pulse</div>
+<div class="controls">
+  <button id="mode-bloom" class="active" onclick="setMode('bloom')">BLOOM</button>
+  <button id="mode-wave" onclick="setMode('wave')">WAVE</button>
+  <button id="mode-firefly" onclick="setMode('firefly')">FIREFLY</button>
+  <button id="mode-void" onclick="setMode('void')">VOID</button>
+  <button onclick="resetGarden()">RESET</button>
+</div>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H;
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+let mouse = { x: W / 2, y: H / 2, active: false };
+let mode = 'bloom';
+let time = 0;
+let pulseWave = null;
+
+canvas.addEventListener('mousemove', e => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+  mouse.active = true;
+});
+canvas.addEventListener('mouseleave', () => { mouse.active = false; });
+canvas.addEventListener('click', e => {
+  pulseWave = { x: e.clientX, y: e.clientY, r: 0, maxR: 300 + Math.random() * 200, life: 1 };
+});
+
+function setMode(m) {
+  mode = m;
+  document.querySelectorAll('.controls button').forEach(b => b.classList.remove('active'));
+  document.getElementById('mode-' + m).classList.add('active');
+}
+
+function resetGarden() {
+  initNodes();
+}
+
+const NODE_COUNT = 140;
+let nodes = [];
+
+class Node {
+  constructor() {
+    this.x = Math.random() * W;
+    this.y = Math.random() * H;
+    this.vx = 0;
+    this.vy = 0;
+    this.baseX = this.x;
+    this.baseY = this.y;
+    this.radius = 1.5 + Math.random() * 2.5;
+    this.phase = Math.random() * Math.PI * 2;
+    this.speed = 0.3 + Math.random() * 0.7;
+    this.hue = Math.random() * 60 + 140; // cyan to purple range
+    this.brightness = 0.5 + Math.random() * 0.5;
+    this.pulsePhase = Math.random() * Math.PI * 2;
+    this.trail = [];
+    this.maxTrail = mode === 'wave' ? 30 : 15;
+  }
+
+  update(t) {
+    if (mode === 'bloom') this.updateBloom(t);
+    else if (mode === 'wave') this.updateWave(t);
+    else if (mode === 'firefly') this.updateFirefly(t);
+    else if (mode === 'void') this.updateVoid(t);
+
+    this.x += this.vx;
+    this.y += this.vy;
+    this.vx *= 0.92;
+    this.vy *= 0.92;
+
+    // Wrap edges with soft margin
+    const m = 50;
+    if (this.x < -m) this.x = W + m;
+    if (this.x > W + m) this.x = -m;
+    if (this.y < -m) this.y = H + m;
+    if (this.y > H + m) this.y = -m;
+
+    this.trail.push({ x: this.x, y: this.y });
+    if (this.trail.length > this.maxTrail) this.trail.shift();
+
+    this.hue = 140 + Math.sin(t * 0.0003 + this.phase) * 60 + 60;
+    this.pulsePhase += 0.02 + Math.random() * 0.01;
+  }
+
+  updateBloom(t) {
+    const dx = mouse.active ? mouse.x - this.x : W / 2 - this.x;
+    const dy = mouse.active ? mouse.y - this.y : H / 2 - this.y;
+    const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+    const force = Math.min(50 / dist, 0.8);
+    this.vx += (dx / dist) * force * 0.1;
+    this.vy += (dy / dist) * force * 0.1;
+    // Gentle orbit
+    this.vx += Math.cos(t * 0.001 + this.phase) * 0.03;
+    this.vy += Math.sin(t * 0.001 + this.phase) * 0.03;
+  }
+
+  updateWave(t) {
+    const wave = Math.sin(this.x * 0.008 + t * 0.003) * Math.cos(this.y * 0.006 + t * 0.002);
+    this.vx += wave * 0.15;
+    this.vy += Math.cos(this.x * 0.005 + t * 0.004) * 0.15;
+    if (mouse.active) {
+      const dx = mouse.x - this.x;
+      const dy = mouse.y - this.y;
+      const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+      const force = Math.max(0, 200 - dist) / 200;
+      this.vx += (dx / dist) * force * 1.5;
+      this.vy += (dy / dist) * force * 1.5;
+    }
+  }
+
+  updateFirefly(t) {
+    this.vx += (Math.random() - 0.5) * 0.3;
+    this.vy += (Math.random() - 0.5) * 0.3;
+    const maxSpeed = 1.5;
+    const spd = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
+    if (spd > maxSpeed) {
+      this.vx = (this.vx / spd) * maxSpeed;
+      this.vy = (this.vy / spd) * maxSpeed;
+    }
+    if (mouse.active) {
+      const dx = mouse.x - this.x;
+      const dy = mouse.y - this.y;
+      const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+      if (dist < 200) {
+        this.vx += (dx / dist) * 0.5;
+        this.vy += (dy / dist) * 0.5;
+      }
+    }
+  }
+
+  updateVoid(t) {
+    const cx = W / 2, cy = H / 2;
+    const dx = cx - this.x, dy = cy - this.y;
+    const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+    const angle = Math.atan2(dy, dx) + Math.sin(dist * 0.01 - t * 0.002) * 1.5;
+    this.vx += Math.cos(angle) * 0.2;
+    this.vy += Math.sin(angle) * 0.2;
+    if (mouse.active) {
+      const mdx = mouse.x - this.x, mdy = mouse.y - this.y;
+      const mdist = Math.sqrt(mdx * mdx + mdy * mdy) || 1;
+      if (mdist < 150) {
+        this.vx -= (mdx / mdist) * 2;
+        this.vy -= (mdy / mdist) * 2;
+      }
+    }
+  }
+
+  draw(ctx, t) {
+    const pulse = Math.sin(this.pulsePhase) * 0.4 + 0.6;
+    const alpha = this.brightness * pulse;
+    const hue = this.hue + Math.sin(t * 0.001 + this.phase) * 20;
+
+    // Draw trail
+    if (this.trail.length > 1) {
+      ctx.beginPath();
+      ctx.moveTo(this.trail[0].x, this.trail[0].y);
+      for (let i = 1; i < this.trail.length; i++) {
+        ctx.lineTo(this.trail[i].x, this.trail[i].y);
+      }
+      ctx.strokeStyle = `hsla(${hue}, 80%, 60%, ${alpha * 0.3})`;
+      ctx.lineWidth = this.radius * 0.5;
+      ctx.stroke();
+    }
+
+    // Glow
+    const glow = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.radius * 6);
+    glow.addColorStop(0, `hsla(${hue}, 90%, 70%, ${alpha * 0.4})`);
+    glow.addColorStop(0.5, `hsla(${hue}, 80%, 50%, ${alpha * 0.1})`);
+    glow.addColorStop(1, `hsla(${hue}, 80%, 40%, 0)`);
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.radius * 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Core
+    ctx.fillStyle = `hsla(${hue}, 90%, 80%, ${alpha})`;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function initNodes() {
+  nodes = [];
+  for (let i = 0; i < NODE_COUNT; i++) {
+    nodes.push(new Node());
+  }
+}
+initNodes();
+
+function drawConnections(ctx) {
+  const maxDist = mode === 'wave' ? 100 : mode === 'void' ? 130 : 90;
+  for (let i = 0; i < nodes.length; i++) {
+    for (let j = i + 1; j < nodes.length; j++) {
+      const dx = nodes[i].x - nodes[j].x;
+      const dy = nodes[i].y - nodes[j].y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < maxDist) {
+        const alpha = (1 - dist / maxDist) * 0.25;
+        const avgHue = (nodes[i].hue + nodes[j].hue) / 2;
+        ctx.strokeStyle = `hsla(${avgHue}, 70%, 60%, ${alpha})`;
+        ctx.lineWidth = 0.5;
+        ctx.beginPath();
+        ctx.moveTo(nodes[i].x, nodes[i].y);
+        ctx.lineTo(nodes[j].x, nodes[j].y);
+        ctx.stroke();
+      }
+    }
+  }
+}
+
+function drawPulse(ctx) {
+  if (!pulseWave) return;
+  pulseWave.r += 4;
+  pulseWave.life -= 0.015;
+  if (pulseWave.life <= 0) { pulseWave = null; return; }
+  ctx.strokeStyle = `rgba(150, 220, 255, ${pulseWave.life * 0.4})`;
+  ctx.lineWidth = 2 * pulseWave.life;
+  ctx.beginPath();
+  ctx.arc(pulseWave.x, pulseWave.y, pulseWave.r, 0, Math.PI * 2);
+  ctx.stroke();
+  // Push nearby nodes
+  nodes.forEach(n => {
+    const dx = n.x - pulseWave.x;
+    const dy = n.y - pulseWave.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    if (Math.abs(dist - pulseWave.r) < 40) {
+      const angle = Math.atan2(dy, dx);
+      n.vx += Math.cos(angle) * pulseWave.life * 3;
+      n.vy += Math.sin(angle) * pulseWave.life * 3;
+    }
+  });
+}
+
+function animate() {
+  time++;
+
+  // Fade background for motion blur
+  ctx.fillStyle = 'rgba(0, 0, 5, 0.15)';
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle background glow following mouse
+  if (mouse.active) {
+    const bgGlow = ctx.createRadialGradient(mouse.x, mouse.y, 0, mouse.x, mouse.y, 250);
+    bgGlow.addColorStop(0, 'rgba(60, 120, 180, 0.02)');
+    bgGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = bgGlow;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // Update & draw
+  nodes.forEach(n => { n.update(time); n.draw(ctx, time); });
+  drawConnections(ctx);
+  drawPulse(ctx);
+
+  requestAnimationFrame(animate);
+}
+
+animate();
+</script>
+</body>
+</html>
