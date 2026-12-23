@@ -3,250 +3,262 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Cosmic Flow Fields — Generative Art</title>
+<title>Cosmic Flow Fields</title>
 <style>
-* { margin: 0; padding: 0; box-sizing: border-box; }
-body {
-  background: #000;
-  overflow: hidden;
-  font-family: 'Courier New', monospace;
-  color: #fff;
-}
-canvas {
-  display: block;
-  position: fixed;
-  top: 0;
-  left: 0;
-}
-#overlay {
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  padding: 24px;
-  background: linear-gradient(transparent, rgba(0,0,0,0.85));
-  z-index: 10;
-  pointer-events: none;
-}
-h1 {
-  font-size: 1.2rem;
-  letter-spacing: 0.3em;
-  text-transform: uppercase;
-  margin-bottom: 6px;
-  background: linear-gradient(90deg, #00f5ff, #ff00e5, #ffff00);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-p {
-  font-size: 0.75rem;
-  opacity: 0.6;
-  letter-spacing: 0.15em;
-}
-#controls {
-  position: fixed;
-  top: 20px;
-  right: 20px;
-  z-index: 20;
-  display: flex;
-  gap: 8px;
-}
-button {
-  background: rgba(255,255,255,0.08);
-  border: 1px solid rgba(255,255,255,0.2);
-  color: #fff;
-  padding: 8px 16px;
-  cursor: pointer;
-  font-family: 'Courier New', monospace;
-  font-size: 0.7rem;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  transition: all 0.3s;
-  border-radius: 2px;
-}
-button:hover {
-  background: rgba(255,255,255,0.2);
-  border-color: rgba(255,255,255,0.5);
-}
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a1a;
+    overflow: hidden;
+    font-family: 'Courier New', monospace;
+    color: #aaa;
+  }
+  canvas { display: block; }
+  #info {
+    position: fixed;
+    top: 16px;
+    left: 16px;
+    z-index: 10;
+    font-size: 12px;
+    background: rgba(10,10,26,0.7);
+    padding: 10px 14px;
+    border-radius: 8px;
+    border: 1px solid rgba(100,200,255,0.15);
+    pointer-events: none;
+  }
+  #info h1 { font-size: 14px; color: #6cf; margin-bottom: 4px; }
+  #info span { color: #f8a; }
+  #controls {
+    position: fixed;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+    display: flex;
+    gap: 10px;
+    background: rgba(10,10,26,0.7);
+    padding: 10px 16px;
+    border-radius: 8px;
+    border: 1px solid rgba(100,200,255,0.15);
+    font-size: 12px;
+  }
+  #controls button {
+    background: rgba(100,200,255,0.1);
+    color: #6cf;
+    border: 1px solid rgba(100,200,255,0.3);
+    padding: 6px 14px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 11px;
+    transition: all 0.2s;
+  }
+  #controls button:hover {
+    background: rgba(100,200,255,0.25);
+    border-color: #6cf;
+  }
+  #controls button.active {
+    background: rgba(255,140,180,0.2);
+    color: #f8a;
+    border-color: #f8a;
+  }
+  #stats {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    font-size: 11px;
+    color: #666;
+    z-index: 10;
+    text-align: right;
+  }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="controls">
-  <button onclick="reset()">↻ Regenerate</button>
-  <button onclick="togglePause()">⏸ Pause</button>
+<div id="info">
+  <h1>✦ Cosmic Flow Fields ✦</h1>
+  Click &amp; drag to attract · Scroll to change hue<br>
+  Particles: <span id="pcount">0</span> · Mode: <span id="mode">Flow</span>
 </div>
-<div id="overlay">
-  <h1>Cosmic Flow Fields</h1>
-  <p>generative art — particles follow invisible vector fields — no two renders are alike</p>
+<div id="stats" id="stats"></div>
+<div id="controls">
+  <button id="btnFlow" class="active">Flow</button>
+  <button id="btnGalaxy">Galaxy</button>
+  <button id="btnNebula">Nebula</button>
+  <button id="btnBloom">Bloom</button>
+  <button id="btnClear">Clear</button>
 </div>
 
 <script>
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
-let W, H;
-let particles = [];
-let animationId;
-let paused = false;
-let flowField;
-const COLS = 80;
-const ROWS = 60;
-let time = 0;
-let palette;
-let noiseOffset;
+let W, H, DPR;
 
 function resize() {
-  W = canvas.width = window.innerWidth;
-  H = canvas.height = window.innerHeight;
+  DPR = window.devicePixelRatio || 1;
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W * DPR;
+  canvas.height = H * DPR;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
 }
-window.addEventListener('resize', () => { resize(); init(); });
 resize();
+window.addEventListener('resize', resize);
 
-// Color palettes - each evokes a different cosmic mood
-const palettes = [
-  { name: 'nebula', colors: ['#00f5ff', '#ff00e5', '#7b2fff', '#ff6b35', '#ffdd00'], bg: '#000010' },
-  { name: 'aurora', colors: ['#00ff87', '#60efff', '#0061ff', '#a855f7', '#ec4899'], bg: '#000a05' },
-  { name: 'solar', colors: ['#ff4500', '#ff8c00', '#ffd700', '#ff6347', '#ffffff'], bg: '#0a0000' },
-  { name: 'abyss', colors: ['#1e3a5f', '#00b4d8', '#90e0ef', '#caf0f8', '#48cae4'], bg: '#000510' },
-  { name: 'void', colors: ['#e0aaff', '#c77dff', '#9d4edd', '#7b2cbf', '#5a189a'], bg: '#05000a' },
-  { name: 'emerald', colors: ['#00ff41', '#00d4aa', '#00b4d8', '#48bb78', '#38b000'], bg: '#000a05' },
-];
+let mode = 'flow';
+let particles = [];
+let mouse = { x: W/2, y: H/2, active: false };
+let hueShift = 0;
+let frameCount = 0;
 
-// Simplex-like noise using sin combination
-function noise(x, y, z) {
-  const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z);
-  x -= X; y -= Y; z -= Z;
-  const u = x * x * (3 - 2 * x);
-  const v = y * y * (3 - 2 * y);
-  const w = z * z * (3 - 2 * z);
-  
-  function n(x, y, z) {
-    return Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453;
-  }
-  
-  const a = n(X, Y, Z);
-  const b = n(X+1, Y, Z);
-  const c = n(X, Y+1, Z);
-  const d = n(X+1, Y+1, Z);
-  const e = n(X, Y, Z+1);
-  const f = n(X+1, Y, Z+1);
-  const g = n(X, Y+1, Z+1);
-  const h = n(X+1, Y+1, Z+1);
-  
-  const i1 = a + (b-a)*u;
-  const i2 = c + (d-c)*u;
-  const i3 = e + (f-e)*u;
-  const i4 = g + (h-g)*u;
-  
-  const j1 = i1 + (i2-i1)*v;
-  const j2 = i3 + (i4-i3)*v;
-  
-  return j1 + (j2-j1)*w;
+document.getElementById('btnFlow').onclick = () => setMode('flow');
+document.getElementById('btnGalaxy').onclick = () => setMode('galaxy');
+document.getElementById('btnNebula').onclick = () => setMode('nebula');
+document.getElementById('btnBloom').onclick = () => setMode('bloom');
+document.getElementById('btnClear').onclick = () => { particles = []; ctx.clearRect(0,0,W,H); };
+
+function setMode(m) {
+  mode = m;
+  document.querySelectorAll('#controls button').forEach(b => b.classList.remove('active'));
+  document.getElementById('btn' + m[0].toUpperCase() + m.slice(1)).classList.add('active');
+  document.getElementById('mode').textContent = m[0].toUpperCase() + m.slice(1);
 }
 
-function getFlowAngle(x, y, t) {
-  const scale = 0.04;
-  const n1 = noise(x * scale, y * scale, t * 0.3);
-  const n2 = noise(x * scale + 100, y * scale + 100, t * 0.2);
-  return n1 * Math.PI * 4 + n2 * Math.PI * 2;
+canvas.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.active = true; });
+canvas.addEventListener('mouseleave', () => mouse.active = false);
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  mouse.x = e.touches[0].clientX;
+  mouse.y = e.touches[0].clientY;
+  mouse.active = true;
+}, { passive: false });
+canvas.addEventListener('touchend', () => mouse.active = false);
+
+canvas.addEventListener('wheel', e => {
+  hueShift = (hueShift + (e.deltaY > 0 ? 3 : -3) + 360) % 360;
+});
+
+// Simplex-like noise using sin permutations
+function noise(x, y, z) {
+  return Math.sin(x * 1.2 + z * 0.3) * Math.cos(y * 0.9 + z * 0.2) +
+         Math.sin((x + y) * 0.7 + z * 0.5) * 0.5 +
+         Math.cos(x * 2.1 - y * 1.3 + z * 0.8) * 0.25;
+}
+
+function flowAngle(x, y, t) {
+  const scale = 0.003;
+  switch(mode) {
+    case 'galaxy': {
+      const dx = x - W/2, dy = y - H/2;
+      const dist = Math.sqrt(dx*dx + dy*dy) + 1;
+      const swirl = 1.5 / (1 + dist * 0.003);
+      return Math.atan2(dy, dx) + Math.PI/2 * swirl + noise(x*0.01, y*0.01, t*0.5) * 0.8;
+    }
+    case 'nebula': {
+      return noise(x*0.004, y*0.004, t*0.3) * Math.PI * 2 +
+             noise(x*0.01 + 100, y*0.01 + 100, t*0.2) * Math.PI;
+    }
+    case 'bloom': {
+      const dx = x - W/2, dy = y - H/2;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      const angle = Math.atan2(dy, dx);
+      return angle + Math.sin(dist * 0.02 - t * 2) * 0.6 + noise(x*0.008, y*0.008, t*0.4) * 0.5;
+    }
+    default: // flow
+      return noise(x * scale, y * scale, t * 0.5) * Math.PI * 2;
+  }
 }
 
 class Particle {
-  constructor() {
-    this.reset();
-    this.x = Math.random() * W;
-    this.y = Math.random() * H;
-  }
-  
-  reset() {
-    this.x = Math.random() * W;
-    this.y = Math.random() * H;
-    this.prevX = this.x;
-    this.prevY = this.y;
-    this.speed = 0.5 + Math.random() * 2.5;
+  constructor(x, y) {
+    this.x = x || Math.random() * W;
+    this.y = y || Math.random() * H;
+    this.vx = 0;
+    this.vy = 0;
     this.life = 0;
-    this.maxLife = 100 + Math.random() * 300;
-    this.color = palette.colors[Math.floor(Math.random() * palette.colors.length)];
-    this.size = 0.5 + Math.random() * 2;
+    this.maxLife = 150 + Math.random() * 300;
+    this.size = 0.5 + Math.random() * 1.5;
+    this.hueOff = Math.random() * 40 - 20;
+    this.history = [];
   }
-  
-  update() {
-    this.prevX = this.x;
-    this.prevY = this.y;
-    
-    const angle = getFlowAngle(this.x, this.y, time);
-    this.x += Math.cos(angle) * this.speed;
-    this.y += Math.sin(angle) * this.speed;
-    
+  update(t) {
+    const angle = flowAngle(this.x, this.y, t);
+    const speed = 1.2;
+    this.vx += Math.cos(angle) * speed * 0.15;
+    this.vy += Math.sin(angle) * speed * 0.15;
+    this.vx *= 0.92;
+    this.vy *= 0.92;
+    this.x += this.vx;
+    this.y += this.vy;
     this.life++;
-    
-    // Wrap around
-    let wrapped = false;
-    if (this.x < 0) { this.x = W; this.prevX = this.x; wrapped = true; }
-    if (this.x > W) { this.x = 0; this.prevX = this.x; wrapped = true; }
-    if (this.y < 0) { this.y = H; this.prevY = this.y; wrapped = true; }
-    if (this.y > H) { this.y = 0; this.prevY = this.y; wrapped = true; }
-    
-    if (this.life > this.maxLife || wrapped) {
-      this.reset();
+
+    if (mouse.active) {
+      const dx = mouse.x - this.x, dy = mouse.y - this.y;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      if (dist < 200) {
+        const force = (200 - dist) / 200 * 0.4;
+        this.vx += (dx / (dist + 1)) * force;
+        this.vy += (dy / (dist + 1)) * force;
+      }
     }
+
+    // wrap
+    if (this.x < -10) this.x = W + 10;
+    if (this.x > W + 10) this.x = -10;
+    if (this.y < -10) this.y = H + 10;
+    if (this.y > H + 10) this.y = -10;
   }
-  
-  draw() {
-    const alpha = Math.min(1, this.life / 20) * Math.min(1, (this.maxLife - this.life) / 50) * 0.7;
-    ctx.strokeStyle = this.color + Math.floor(alpha * 255).toString(16).padStart(2, '0');
-    ctx.lineWidth = this.size;
+  draw(ctx, t) {
+    const lifeRatio = this.life / this.maxLife;
+    const alpha = lifeRatio < 0.1 ? lifeRatio * 10 : lifeRatio > 0.8 ? (1 - lifeRatio) * 5 : 1;
+    const hue = (hueShift + this.hueOff + t * 8) % 360;
+    const bright = 55 + Math.sin(this.life * 0.05) * 15;
+    ctx.strokeStyle = `hsla(${hue}, 80%, ${bright}%, ${alpha * 0.6})`;
+    ctx.lineWidth = this.size * alpha;
     ctx.beginPath();
-    ctx.moveTo(this.prevX, this.prevY);
-    ctx.lineTo(this.x, this.y);
+    ctx.moveTo(this.x, this.y);
+    ctx.lineTo(this.x - this.vx * 3, this.y - this.vy * 3);
     ctx.stroke();
   }
+  dead() { return this.life >= this.maxLife; }
 }
 
-function init() {
-  palette = palettes[Math.floor(Math.random() * palettes.length)];
-  noiseOffset = Math.random() * 1000;
-  time = 0;
-  
-  // Fill background
-  ctx.fillStyle = palette.bg;
-  ctx.fillRect(0, 0, W, H);
-  
-  // Create particles
-  const count = Math.min(3000, Math.floor((W * H) / 800));
-  particles = [];
+// Spawn particles
+const MAX_PARTICLES = 2000;
+function spawn(count) {
   for (let i = 0; i < count; i++) {
-    particles.push(new Particle());
+    if (particles.length < MAX_PARTICLES) particles.push(new Particle());
   }
 }
+
+// Initial burst
+spawn(600);
+
+// Fade overlay for trails
+ctx.fillStyle = 'rgba(10, 10, 26, 0.03)';
+ctx.fillRect(0, 0, W, H);
 
 function animate() {
-  if (!paused) {
-    // Subtle fade for trails
-    ctx.fillStyle = palette.bg + '0d';
-    ctx.fillRect(0, 0, W, H);
-    
-    time += 0.008;
-    
-    for (const p of particles) {
-      p.update();
-      p.draw();
-    }
-  }
-  animationId = requestAnimationFrame(animate);
-}
+  frameCount++;
+  const t = frameCount * 0.01;
 
-function reset() {
-  ctx.fillStyle = '#000';
+  // Subtle fade for motion trails
+  ctx.fillStyle = 'rgba(10, 10, 26, 0.025)';
   ctx.fillRect(0, 0, W, H);
-  init();
-}
 
-function togglePause() {
-  paused = !paused;
-}
+  spawn(3);
 
-init();
+  for (let i = particles.length - 1; i >= 0; i--) {
+    particles[i].update(t);
+    particles[i].draw(ctx, t);
+    if (particles[i].dead()) particles.splice(i, 1);
+  }
+
+  document.getElementById('pcount').textContent = particles.length;
+
+  requestAnimationFrame(animate);
+}
 animate();
 </script>
 </body>

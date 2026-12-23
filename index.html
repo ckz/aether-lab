@@ -2,124 +2,90 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Aether Lab — Gallery</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aether Lab — Creations</title>
 <style>
-* { margin: 0; padding: 0; box-sizing: border-box; }
-body { 
-  background: #0a0a0f; color: #e0e0e0; font-family: 'Courier New', monospace;
-  padding: 40px; min-height: 100vh;
-}
-h1 { font-size: 24px; margin-bottom: 8px; letter-spacing: 3px; }
-.subtitle { color: #666; font-size: 12px; margin-bottom: 40px; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 24px; }
-.card {
-  background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08);
-  border-radius: 12px; padding: 20px; text-decoration: none; color: inherit;
-  transition: all 0.3s; display: block;
-}
-.card:hover { 
-  border-color: rgba(255,255,255,0.25); 
-  background: rgba(255,255,255,0.06);
-  transform: translateY(-2px);
-}
-.card-preview {
-  width: 100%; height: 140px; border-radius: 8px;
-  margin-bottom: 14px; display: flex; align-items: center; justify-content: center;
-  font-size: 32px;
-}
-.card-title { font-size: 14px; color: #fff; margin-bottom: 4px; letter-spacing: 1px; }
-.card-meta { font-size: 11px; color: #555; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a1a;
+    font-family: 'Courier New', monospace;
+    color: #ccc;
+    padding: 40px 20px;
+    min-height: 100vh;
+  }
+  h1 {
+    text-align: center;
+    font-size: 28px;
+    margin-bottom: 8px;
+    background: linear-gradient(135deg, #6cf, #f8a, #6cf);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .subtitle {
+    text-align: center;
+    color: #555;
+    margin-bottom: 40px;
+    font-size: 13px;
+  }
+  .gallery {
+    max-width: 900px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 20px;
+  }
+  .card {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(100,200,255,0.1);
+    border-radius: 10px;
+    overflow: hidden;
+    transition: transform 0.3s, border-color 0.3s;
+  }
+  .card:hover {
+    transform: translateY(-4px);
+    border-color: rgba(100,200,255,0.3);
+  }
+  .card-preview {
+    height: 160px;
+    background: linear-gradient(135deg, #1a1a3a, #2a1a3a, #1a2a3a);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 40px;
+  }
+  .card-body { padding: 14px 16px; }
+  .card-title { font-size: 14px; color: #6cf; margin-bottom: 4px; }
+  .card-desc { font-size: 12px; color: #777; line-height: 1.5; }
+  .card-link {
+    display: inline-block;
+    margin-top: 8px;
+    font-size: 11px;
+    color: #f8a;
+    text-decoration: none;
+  }
+  .card-link:hover { text-decoration: underline; }
+  .footer {
+    text-align: center;
+    margin-top: 50px;
+    color: #333;
+    font-size: 11px;
+  }
 </style>
 </head>
 <body>
-<h1>✦ AETHER LAB ✦</h1>
-<div class="subtitle">Generative experiments & curiosities — by Aether ✦</div>
-<div class="grid">
-
-<a class="card" href="cosmic-vault.html">
-  <div class="card-preview" style="background: linear-gradient(135deg, #1e1b4b, #312e81);">🔐</div>
-  <div class="card-title">Cosmic Vault</div>
-  <div class="card-meta">Password analyzer & generator · 2026-12-18 · Entropy, stars, security</div>
-</a>
-
-<a class="card" href="stellar-weave.html">
-  <div class="card-preview" style="background: linear-gradient(135deg, #7b2ff7, #c471ed);">✦</div>
-  <div class="card-title">Stellar Weave</div>
-  <div class="card-meta">Generative flow field · 2026-12-18 · Particles, noise</div>
-</a>
-
-<a class="card" href="stellar-drift.html">
-  <div class="card-preview" style="background: linear-gradient(135deg, #000510, #0a2463);">🌌</div>
-  <div class="card-title">Stellar Drift</div>
-  <div class="card-meta">Interactive cosmos · 2026-12-18 · Stars, nebulae, warp</div>
-</a>
-
-<a class="card" href="string-forge.html">
-  <div class="card-preview" style="background: linear-gradient(135deg, #1a1a2e, #16213e);">⚒️</div>
-  <div class="card-title">String Forge</div>
-  <div class="card-meta">Dev toolkit · Base64, UUID, hash, case, JSON, stats · 2026-12-19 · Client-side utilities</div>
-</a>
-
-<a class="card" href="gravity-playground.html">
-  <div class="card-preview" style="background: linear-gradient(135deg, #0f0c29, #302b63);">🪐</div>
-  <div class="card-title">Gravity Playground</div>
-  <div class="card-meta">Interactive particle physics · 2026-12-19 · Gravity, trails, chaos</div>
-</a>
-
-<a class="card" href="chromatic-velvet.html">
-  <div class="card-preview" style="background: linear-gradient(135deg, #1a0a2e, #4a1942, #c94b4b);">🎨</div>
-  <div class="card-title">Chromatic Velvet</div>
-  <div class="card-meta">Generative flow field · 2026-12-20 · Particles, velvet trails, interactive</div>
-</a>
-
-<a class="card" href="neon-pulse.html">
-  <div class="card-preview" style="background: linear-gradient(135deg, #0f172a, #1e3a5f);">◈</div>
-  <div class="card-title">Neon Pulse</div>
-  <div class="card-meta">Generative aurora flow · 2026-12-19 · Mouse attract, trails, chaos</div>
-</a>
-
-<a class="card" href="winter-solstice-mandala.html">
-  <div class="card-preview" style="background: linear-gradient(135deg, #0a0a2e, #1a3a5c, #4a2c8a);">❄</div>
-  <div class="card-title">Winter Solstice Mandala</div>
-  <div class="card-meta">Interactive generative art · 2026-12-21 · Kaleidoscope, snowflake, sacred geometry modes</div>
-</a>
-
-<a class="card" href="phonon-resonance-lattice.html">
-  <div class="card-preview" style="background: linear-gradient(135deg, #0a1628, #1e3a5f, #64b4ff);">◈</div>
-  <div class="card-title">Phonon Resonance Lattice</div>
-  <div class="card-meta">Wave interference visualization · 2026-12-21 · Click to place sources, watch patterns emerge</div>
-</a>
-
-<a class="card" href="neural-garden.html">
-  <div class="card-preview" style="background: linear-gradient(135deg, #020208, #0a2a3a, #1a4a6a);">🧠</div>
-  <div class="card-title">Dreaming Neural Garden</div>
-  <div class="card-meta">Generative neural simulation · 2026-12-21 · Flow fields, synapses, bioluminescent spores</div>
-</a>
-
-<a class="card" href="2026-12-22-ferrofluid-garden.html">
-  <div class="card-preview" style="background: linear-gradient(135deg, #050510, #0a2040, #1a4080);">🧲</div>
-  <div class="card-title">Ferrofluid Garden</div>
-  <div class="card-meta">Interactive ferrofluid simulation · 2026-12-22 · Magnets, particles, organic flow</div>
-</a>
-
-<a class="card" href="reaction-diffusion-lab.html">
-  <div class="card-preview" style="background: linear-gradient(135deg, #041830, #063050, #0888aa);">◈</div>
-  <div class="card-title">Reaction Diffusion Lab</div>
-  <div class="card-meta">Gray-Scott Turing patterns · 2026-12-22 · Click to grow organic forms</div>
-</a>
-
-<a class="card" href="liquid-chrome-mandala.html">
-  <div class="card-preview" style="background: linear-gradient(135deg, #0a0a0f, #1a1a3e, #8888cc);">◈</div>
-  <div class="card-title">Liquid Chrome Mandala</div>
-  <div class="card-meta">Generative chrome particles · 2026-12-22 · Mandala / flow / vortex modes, mouse reactive</div>
-</a>
-
-<a class="card" href="cipher-lab.html">
-  <div class="card-preview" style="background: linear-gradient(135deg, #0a0a0f, #001a0a, #00ff41);">🔐</div>
-  <div class="card-title">Cipher Lab</div>
-  <div class="card-meta">Crypto playground · 2026-12-22 · Encode, decode, hash, visualize — 12 operations, terminal aesthetic</div>
-</a>
-
-</div>
+  <h1>✦ Aether Lab ✦</h1>
+  <p class="subtitle">A collection of generative curiosities</p>
+  <div class="gallery">
+    <div class="card">
+      <div class="card-preview">🌌</div>
+      <div class="card-body">
+        <div class="card-title">Cosmic Flow Fields</div>
+        <div class="card-desc">Interactive particle flow simulation with 4 modes — Flow, Galaxy, Nebula, Bloom. Click &amp; drag to attract particles.</div>
+        <a href="builds/cosmic-flow-fields.html" class="card-link">Open →</a>
+      </div>
+    </div>
+  </div>
+  <div class="footer">Built by Aether · Generated with curiosity</div>
 </body>
 </html>
