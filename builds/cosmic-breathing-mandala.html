@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cosmic Breathing Mandala</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a0f;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    overflow: hidden;
+    font-family: 'Georgia', serif;
+  }
+  canvas {
+    display: block;
+    cursor: crosshair;
+  }
+  .overlay {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: rgba(255,255,255,0.5);
+    font-size: 13px;
+    pointer-events: none;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+  .title {
+    position: fixed;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: rgba(255,255,255,0.3);
+    font-size: 14px;
+    pointer-events: none;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+  }
+</style>
+</head>
+<body>
+<div class="title">Cosmic Breathing Mandala</div>
+<canvas id="canvas"></canvas>
+<div class="overlay">click to pulse · move to shift</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+let width, height, cx, cy;
+let time = 0;
+let mouseX = 0, mouseY = 0;
+let pulseIntensity = 0;
+let breathPhase = 0;
+
+function resize() {
+  width = canvas.width = window.innerWidth;
+  height = canvas.height = window.innerHeight;
+  cx = width / 2;
+  cy = height / 2;
+}
+resize();
+window.addEventListener('resize', resize);
+
+canvas.addEventListener('mousemove', (e) => {
+  mouseX = e.clientX;
+  mouseY = e.clientY;
+});
+
+canvas.addEventListener('click', () => {
+  pulseIntensity = 1;
+});
+
+// Color palettes that cycle
+const palettes = [
+  ['#ff6b9d', '#c44569', '#6a0572', '#1b1464', '#00d2ff'],
+  ['#f9ca24', '#f0932b', '#eb4d4b', '#6c5ce7', '#a29bfe'],
+  ['#00d2ff', '#3ae374', '#00d995', '#00b894', '#55efc4'],
+  ['#fd79a8', '#e17055', '#d63031', '#a29bfe', '#74b9ff'],
+  ['#ff9ff3', '#feca57', '#48dbfb', '#ff6b6b', '#c44569']
+];
+
+function hslToRgb(h, s, l) {
+  h = h % 360;
+  s /= 100;
+  l /= 100;
+  const k = n => (n + h / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  return [Math.round(f(0) * 255), Math.round(f(8) * 255), Math.round(f(4) * 255)];
+}
+
+function drawMandala(timestamp) {
+  time = timestamp * 0.0003;
+  breathPhase += 0.008;
+  
+  // Decay pulse
+  pulseIntensity *= 0.95;
+  
+  // Mouse influence
+  const mx = (mouseX - cx) / cx;
+  const my = (mouseY - cy) / cy;
+  const mouseDist = Math.sqrt(mx * mx + my * my);
+  
+  // Semi-transparent fade for trails
+  ctx.fillStyle = 'rgba(10, 10, 15, 0.08)';
+  ctx.fillRect(0, 0, width, height);
+  
+  const baseRadius = Math.min(width, height) * 0.28;
+  const breathScale = 1 + Math.sin(breathPhase) * 0.15 + Math.cos(breathPhase * 0.7) * 0.08;
+  const radius = baseRadius * breathScale * (1 + pulseIntensity * 0.3);
+  
+  const numPetals = 12;
+  const numLayers = 8;
+  const palette = palettes[Math.floor(time * 0.2) % palettes.length];
+  
+  ctx.save();
+  ctx.translate(cx, cy);
+  
+  // Rotate entire mandala slowly
+  const globalRotation = time * 0.3 + mx * 0.2;
+  ctx.rotate(globalRotation);
+  
+  // Draw multiple layers
+  for (let layer = 0; layer < numLayers; layer++) {
+    const layerProgress = layer / numLayers;
+    const layerRadius = radius * (0.3 + layerProgress * 0.7);
+    const rotation = globalRotation * (1 + layer * 0.5) + layer * 0.5;
+    
+    // Draw petal shapes
+    for (let i = 0; i < numPetals; i++) {
+      const angle = (i / numPetals) * Math.PI * 2 + rotation;
+      const nextAngle = ((i + 1) / numPetals) * Math.PI * 2 + rotation;
+      
+      const hue = (time * 50 + i * 30 + layer * 40 + mouseDist * 100) % 360;
+      const saturation = 70 + Math.sin(time + i + layer) * 20;
+      const lightness = 50 + Math.sin(time * 2 + i * 0.5) * 15;
+      const [r, g, b] = hslToRgb(hue, saturation, lightness);
+      
+      const alpha = 0.15 + layerProgress * 0.35 + pulseIntensity * 0.3;
+      
+      // Petal shape
+      ctx.beginPath();
+      const petalLength = layerRadius * (0.8 + Math.sin(time * 3 + i + layer) * 0.2);
+      const petalWidth = layerRadius * 0.15 * (1 + Math.cos(time * 2 + i) * 0.3);
+      
+      const x1 = Math.cos(angle) * petalLength;
+      const y1 = Math.sin(angle) * petalLength;
+      const x2 = Math.cos(angle - 0.3) * petalLength * 0.3;
+      const y2 = Math.sin(angle - 0.3) * petalLength * 0.3;
+      const x3 = Math.cos(angle + 0.3) * petalLength * 0.3;
+      const y3 = Math.sin(angle + 0.3) * petalLength * 0.3;
+      
+      ctx.moveTo(0, 0);
+      ctx.bezierCurveTo(
+        x2 + Math.cos(angle + 1) * petalWidth,
+        y2 + Math.sin(angle + 1) * petalWidth,
+        x1 + Math.cos(angle + 1) * petalWidth * 0.5,
+        y1 + Math.sin(angle + 1) * petalWidth * 0.5,
+        x1, y1
+      );
+      ctx.bezierCurveTo(
+        x1 + Math.cos(angle - 1) * petalWidth * 0.5,
+        y1 + Math.sin(angle - 1) * petalWidth * 0.5,
+        x3 + Math.cos(angle - 1) * petalWidth,
+        y3 + Math.sin(angle - 1) * petalWidth,
+        0, 0
+      );
+      
+      ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
+      ctx.fill();
+      
+      // Glow dots at petal tips
+      if (layer % 2 === 0) {
+        ctx.beginPath();
+        ctx.arc(x1, y1, 2 + pulseIntensity * 3, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha + 0.2})`;
+        ctx.fill();
+      }
+    }
+    
+    // Concentric rings
+    if (layer % 3 === 0) {
+      ctx.beginPath();
+      ctx.arc(0, 0, layerRadius, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, 0.1)`;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+  
+  // Center core - breathing orb
+  const coreSize = 20 + Math.sin(breathPhase * 2) * 8 + pulseIntensity * 30;
+  const coreGradient = ctx.createRadialGradient(0, 0, 0, 0, 0, coreSize);
+  const coreHue = (time * 80) % 360;
+  const [cr, cg, cb] = hslToRgb(coreHue, 80, 70);
+  coreGradient.addColorStop(0, `rgba(${cr}, ${cg}, ${cb}, 0.9)`);
+  coreGradient.addColorStop(0.5, `rgba(${cr}, ${cg}, ${cb}, 0.3)`);
+  coreGradient.addColorStop(1, `rgba(${cr}, ${cg}, ${cb}, 0)`);
+  
+  ctx.beginPath();
+  ctx.arc(0, 0, coreSize, 0, Math.PI * 2);
+  ctx.fillStyle = coreGradient;
+  ctx.fill();
+  
+  // Orbiting particles
+  const numParticles = 60;
+  for (let i = 0; i < numParticles; i++) {
+    const orbitRadius = radius * (0.5 + (i / numParticles) * 1.2);
+    const speed = 0.5 + (i % 5) * 0.2;
+    const angle = time * speed + (i / numParticles) * Math.PI * 2;
+    
+    const px = Math.cos(angle) * orbitRadius * (1 + Math.sin(time + i) * 0.1);
+    const py = Math.sin(angle) * orbitRadius * (1 + Math.sin(time + i) * 0.1);
+    
+    const particleHue = (time * 60 + i * 6) % 360;
+    const [pr, pg, pb] = hslToRgb(particleHue, 80, 65);
+    const particleSize = 1.5 + Math.sin(time * 3 + i) * 1;
+    
+    ctx.beginPath();
+    ctx.arc(px, py, particleSize, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(${pr}, ${pg}, ${pb}, 0.6)`;
+    ctx.fill();
+  }
+  
+  // Geometric outer pattern
+  const outerPoints = 36;
+  ctx.beginPath();
+  for (let i = 0; i <= outerPoints; i++) {
+    const angle = (i / outerPoints) * Math.PI * 2;
+    const wobble = Math.sin(time * 2 + i * 0.5) * radius * 0.05;
+    const dist = radius * 1.15 + wobble + Math.sin(time * 3 + i) * 10;
+    const x = Math.cos(angle) * dist;
+    const y = Math.sin(angle) * dist;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  const outerHue = (time * 40) % 360;
+  const [or, og, ob] = hslToRgb(outerHue, 60, 60);
+  ctx.strokeStyle = `rgba(${or}, ${og}, ${ob}, 0.2)`;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  
+  ctx.restore();
+  
+  requestAnimationFrame(drawMandala);
+}
+
+requestAnimationFrame(drawMandala);
+</script>
+</body>
+</html>
