@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Name Crystal Forge — Christmas Eve</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #05060f;
+    font-family: 'Courier New', monospace;
+    color: #c8d8f0;
+    overflow: hidden;
+    height: 100vh;
+  }
+
+  #snow-canvas {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  #crystal-svg {
+    position: fixed;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 1;
+    filter: drop-shadow(0 0 30px rgba(120, 200, 255, 0.4))
+            drop-shadow(0 0 60px rgba(180, 140, 255, 0.2));
+    animation: crystalAppear 1.5s ease-out;
+  }
+
+  @keyframes crystalAppear {
+    from { opacity: 0; transform: translate(-50%, -50%) scale(0.3) rotate(-90deg); }
+    to   { opacity: 1; transform: translate(-50%, -50%) scale(1)   rotate(0deg);    }
+  }
+
+  @keyframes slowSpin {
+    from { transform: translate(-50%, -50%) rotate(0deg);   }
+    to   { transform: translate(-50%, -50%) rotate(360deg); }
+  }
+
+  #crystal-svg.spinning {
+    animation: slowSpin 40s linear infinite, crystalAppear 1.5s ease-out;
+  }
+
+  #controls {
+    position: fixed;
+    bottom: 30px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    background: rgba(5, 6, 20, 0.75);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(100, 180, 255, 0.15);
+    border-radius: 16px;
+    padding: 18px 28px;
+  }
+
+  #name-input {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(100, 180, 255, 0.25);
+    border-radius: 8px;
+    color: #c8d8f0;
+    font-family: 'Courier New', monospace;
+    font-size: 16px;
+    padding: 10px 16px;
+    width: 260px;
+    text-align: center;
+    outline: none;
+    transition: border-color 0.3s, box-shadow 0.3s;
+  }
+
+  #name-input:focus {
+    border-color: rgba(100, 180, 255, 0.6);
+    box-shadow: 0 0 20px rgba(100, 180, 255, 0.15);
+  }
+
+  #name-input::placeholder { color: #334; }
+
+  .btn-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .btn {
+    background: rgba(100, 180, 255, 0.08);
+    border: 1px solid rgba(100, 180, 255, 0.25);
+    border-radius: 8px;
+    color: #8ac8f0;
+    font-family: 'Courier New', monospace;
+    font-size: 12px;
+    padding: 7px 14px;
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+
+  .btn:hover {
+    background: rgba(100, 180, 255, 0.18);
+    border-color: rgba(100, 180, 255, 0.5);
+    color: #c8e8ff;
+    box-shadow: 0 0 15px rgba(100, 180, 255, 0.15);
+  }
+
+  .btn.primary {
+    background: rgba(100, 180, 255, 0.18);
+    border-color: rgba(100, 180, 255, 0.45);
+    color: #c8e8ff;
+  }
+
+  #status-msg {
+    font-size: 11px;
+    color: #446;
+    min-height: 14px;
+    text-align: center;
+    transition: color 0.3s;
+  }
+
+  #status-msg.success { color: #6c8; }
+  #status-msg.error   { color: #c66; }
+
+  #title-bar {
+    position: fixed;
+    top: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+    text-align: center;
+    pointer-events: none;
+  }
+
+  #title-bar h1 {
+    font-size: 18px;
+    font-weight: normal;
+    letter-spacing: 6px;
+    text-transform: uppercase;
+    background: linear-gradient(135deg, #6cf, #f8a, #6cf);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    text-shadow: none;
+  }
+
+  #title-bar p {
+    font-size: 11px;
+    color: #334;
+    margin-top: 4px;
+    letter-spacing: 2px;
+  }
+
+  #crystal-name-label {
+    position: fixed;
+    top: 80px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+    font-size: 12px;
+    color: #556;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    pointer-events: none;
+    transition: color 0.5s;
+  }
+
+  .palette-dot {
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    display: inline-block;
+    cursor: pointer;
+    border: 2px solid transparent;
+    transition: transform 0.2s, border-color 0.2s;
+  }
+  .palette-dot:hover, .palette-dot.active {
+    transform: scale(1.4);
+    border-color: white;
+  }
+
+  #palette-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .palette-label {
+    font-size: 10px;
+    color: #334;
+    letter-spacing: 1px;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="snow-canvas"></canvas>
+
+<div id="title-bar">
+  <h1>❄ Name Crystal Forge ❄</h1>
+  <p>Christmas Eve 2026</p>
+</div>
+
+<div id="crystal-name-label"></div>
+
+<svg id="crystal-svg" xmlns="http://www.w3.org/2000/svg" width="600" height="600"
+     viewBox="-300 -300 600 600">
+  <defs>
+    <radialGradient id="coreGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%"   stop-color="white"  stop-opacity="0.9"/>
+      <stop offset="40%"  stop-color="#aaf"   stop-opacity="0.5"/>
+      <stop offset="100%" stop-color="#28f"   stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <circle cx="0" cy="0" r="20" fill="url(#coreGlow)"/>
+  <g id="crystal-group"></g>
+</svg>
+
+<div id="controls">
+  <input id="name-input" type="text" placeholder="Type a name…" maxlength="30" autocomplete="off" spellcheck="false"/>
+  <div class="btn-row">
+    <button class="btn primary" onclick="forgeCrystal()">✦ Forge Crystal</button>
+    <button class="btn" onclick="downloadSVG()">↓ Save SVG</button>
+    <button class="btn" onclick="toggleSpin()">⟳ Spin</button>
+    <button class="btn" onclick="clearCrystal()">✕ Clear</button>
+  </div>
+  <div id="palette-row"></div>
+  <div id="status-msg"></div>
+</div>
+
+<script>
+// ─── State ───────────────────────────────────────────────
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const svg      = document.getElementById('crystal-svg');
+const group    = document.getElementById('crystal-group');
+const nameIn   = document.getElementById('name-input');
+const statusEl = document.getElementById('status-msg');
+const nameLabel= document.getElementById('crystal-name-label');
+const snowCvs  = document.getElementById('snow-canvas');
+const snowCtx  = snowCvs.getContext('2d');
+
+let currentPalette = 0;
+let snowflakes = [];
+let animId = null;
+let isSpinning = false;
+
+// ─── Snow ────────────────────────────────────────────────
+function resizeSnow() {
+  snowCvs.width  = window.innerWidth;
+  snowCvs.height = window.innerHeight;
+}
+resizeSnow();
+window.addEventListener('resize', resizeSnow);
+
+function makeSnowflake() {
+  return {
+    x: Math.random() * snowCvs.width,
+    y: Math.random() * snowCvs.height - snowCvs.height,
+    r: Math.random() * 2.5 + 0.5,
+    speed: Math.random() * 1.2 + 0.3,
+    wind: Math.random() * 0.6 - 0.3,
+    opacity: Math.random() * 0.6 + 0.2,
+  };
+}
+
+for (let i = 0; i < 120; i++) {
+  const s = makeSnowflake();
+  s.y = Math.random() * snowCvs.height; // initial spread
+  snowflakes.push(s);
+}
+
+function drawSnow() {
+  snowCtx.clearRect(0, 0, snowCvs.width, snowCvs.height);
+  snowflakes.forEach(s => {
+    snowCtx.beginPath();
+    snowCtx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    snowCtx.fillStyle = `rgba(200, 220, 255, ${s.opacity})`;
+    snowCtx.fill();
+    s.y += s.speed;
+    s.x += s.wind + Math.sin(Date.now() * 0.001 + s.x) * 0.2;
+    if (s.y > snowCvs.height + 5) { s.y = -5; s.x = Math.random() * snowCvs.width; }
+    if (s.x > snowCvs.width + 5)  s.x = -5;
+    if (s.x < -5)                 s.x = snowCvs.width + 5;
+  });
+  requestAnimationFrame(drawSnow);
+}
+drawSnow();
+
+// ─── Palettes ────────────────────────────────────────────
+const PALETTES = [
+  { name: 'Arctic',   colors: ['#c8e8ff','#8ac8f0','#4fa8e0','#1a6faa','#ffffff','#aaddff'] },
+  { name: 'Aurora',   colors: ['#7fffd4','#00ffaa','#ff88cc','#aa66ff','#88ddff','#ffffff'] },
+  { name: 'Fire',     colors: ['#ff6633','#ff9944','#ffcc44','#ff4422','#ffdd88','#ffffff'] },
+  { name: 'Gold',     colors: ['#ffd700','#ffaa00','#ff8800','#ffe066','#fff5cc','#ffffff'] },
+  { name: 'Ice',      colors: ['#aaffee','#66eedd','#22ccbb','#88ffff','#ccffee','#ffffff'] },
+  { name: 'Midnight', colors: ['#7766ff','#5533cc','#9988ff','#442299','#bb99ff','#ffffff'] },
+];
+
+function buildPaletteDots() {
+  const row = document.getElementById('palette-row');
+  row.innerHTML = '<span class="palette-label">PALETTE</span>';
+  PALETTES.forEach((p, i) => {
+    const dot = document.createElement('span');
+    dot.className = 'palette-dot' + (i === currentPalette ? ' active' : '');
+    dot.style.background = p.colors[0];
+    dot.title = p.name;
+    dot.onclick = () => {
+      currentPalette = i;
+      document.querySelectorAll('.palette-dot').forEach(d => d.classList.remove('active'));
+      dot.classList.add('active');
+      const name = nameIn.value.trim();
+      if (name) forgeCrystal(name);
+    };
+    row.appendChild(dot);
+  });
+}
+buildPaletteDots();
+
+// ─── Deterministic helpers ───────────────────────────────
+function charCode(str, i) {
+  const c = str.charCodeAt(i % str.length);
+  return ((c * 9301 + 49297) % 233280) / 233280; // 0..1
+}
+
+function paletteColor(str, i) {
+  const colors = PALETTES[currentPalette].colors;
+  return colors[Math.floor(charCode(str, i) * colors.length) % colors.length];
+}
+
+function pseudoNoise(str, i) {
+  // Simple seeded noise-ish value from name chars
+  let h = 0;
+  for (let j = 0; j < str.length; j++) h = (h * 31 + str.charCodeAt(j) + i + j) & 0xffff;
+  return (h % 1000) / 1000;
+}
+
+// ─── Crystal drawing ─────────────────────────────────────
+function drawCrystalBranch(str, depth, maxLen, angle, length, branchAngle, lineW, opacity) {
+  if (depth <= 0 || length < 3) return;
+
+  const color = paletteColor(str, depth * 3);
+  const x2 = Math.cos(angle) * length;
+  const y2 = Math.sin(angle) * length;
+
+  const line = document.createElementNS(SVG_NS, 'line');
+  line.setAttribute('x1', '0'); line.setAttribute('y1', '0');
+  line.setAttribute('x2', x2.toFixed(2)); line.setAttribute('y2', y2.toFixed(2));
+  line.setAttribute('stroke', color);
+  line.setAttribute('stroke-width', lineW.toFixed(2));
+  line.setAttribute('stroke-linecap', 'round');
+  line.setAttribute('opacity', opacity.toFixed(2));
+  group.appendChild(line);
+
+  // Translate to tip for children
+  const g = document.createElementNS(SVG_NS, 'g');
+  g.setAttribute('transform', `translate(${x2.toFixed(2)},${y2.toFixed(2)})`);
+
+  // Main sub-branch
+  const shrink = 0.65 + pseudoNoise(str, depth) * 0.15;
+  drawCrystalBranch(str, depth - 1, maxLen * shrink, branchAngle * (0.7 + pseudoNoise(str, depth+1)*0.6),
+                    length * shrink, branchAngle, lineW * 0.7, opacity * 0.88);
+
+  // Side branch (other direction, shorter)
+  if (depth > 1 && pseudoNoise(str, depth + 7) > 0.3) {
+    const sideG = document.createElementNS(SVG_NS, 'g');
+    sideG.setAttribute('transform', `translate(${x2.toFixed(2)},${y2.toFixed(2)})`);
+    // Use a nested group for the side branch (we'll just append to the parent group)
+  }
+
+  g.parentNode || group.appendChild(g); // handled in recursion differently
+}
+
+function forgeCrystal(name) {
+  if (!name) name = nameIn.value.trim();
+  if (!name) {
+    setStatus('Type a name and forge it ✦', '');
+    return;
+  }
+
+  // Clear previous
+  while (group.firstChild) group.removeChild(group.firstChild);
+
+  // Spin on new forge
+  if (!isSpinning) {
+    svg.classList.remove('spinning');
+    void svg.offsetWidth;
+    svg.classList.add('spinning');
+  }
+
+  nameLabel.textContent = name.toUpperCase();
+  nameLabel.style.color = paletteColor(name, 0);
+
+  const n = name.length;
+  const SYMMETRY = 6;
+  const MAX_DEPTH = 4 + Math.min(n, 8); // longer names = more branches
+  const BASE_LEN  = 70 + n * 4;
+  const BRANCH_ANGLE = Math.PI / 5.5;
+
+  for (let s = 0; s < SYMMETRY; s++) {
+    const baseAngle = (s / SYMMETRY) * Math.PI * 2;
+    const g = document.createElementNS(SVG_NS, 'g');
+    g.setAttribute('transform', `rotate(${(baseAngle * 180 / Math.PI).toFixed(2)})`);
+
+    // Main spoke
+    drawSpokeBranch(g, name, MAX_DEPTH, BASE_LEN, BRANCH_ANGLE, 2.8, 1.0);
+    group.appendChild(g);
+  }
+
+  // Inner core ring
+  const coreR = 8 + n * 1.5;
+  const core = document.createElementNS(SVG_NS, 'circle');
+  core.setAttribute('cx', 0); core.setAttribute('cy', 0);
+  core.setAttribute('r', coreR.toFixed(1));
+  core.setAttribute('fill', paletteColor(name, 99));
+  core.setAttribute('opacity', '0.9');
+  group.insertBefore(core, group.firstChild);
+
+  // Decorative outer ring of dots
+  const ringR = BASE_LEN + 15;
+  for (let i = 0; i < SYMMETRY * 3; i++) {
+    const a = (i / (SYMMETRY * 3)) * Math.PI * 2 + pseudoNoise(name, i) * 0.2;
+    const dot = document.createElementNS(SVG_NS, 'circle');
+    dot.setAttribute('cx', (Math.cos(a) * ringR).toFixed(1));
+    dot.setAttribute('cy', (Math.sin(a) * ringR).toFixed(1));
+    dot.setAttribute('r', (1.2 + pseudoNoise(name, i+50) * 2.5).toFixed(1));
+    dot.setAttribute('fill', paletteColor(name, i + 20));
+    dot.setAttribute('opacity', (0.4 + pseudoNoise(name, i+60) * 0.5).toFixed(2));
+    group.appendChild(dot);
+  }
+
+  setStatus(`✦ Crystal forged for "${name}" — ${SYMMETRY}-fold symmetry, ${MAX_DEPTH} branch depth`, 'success');
+}
+
+function drawSpokeBranch(parentG, str, depth, length, branchAngle, lineW, opacity) {
+  if (depth <= 0 || length < 4) return;
+
+  const color = paletteColor(str, depth * 3);
+  const endX = 0;
+  const endY = -length;
+
+  const line = document.createElementNS(SVG_NS, 'line');
+  line.setAttribute('x1', '0'); line.setAttribute('y1', '0');
+  line.setAttribute('x2', endX.toFixed(2)); line.setAttribute('y2', endY.toFixed(2));
+  line.setAttribute('stroke', color);
+  line.setAttribute('stroke-width', lineW.toFixed(2));
+  line.setAttribute('stroke-linecap', 'round');
+  line.setAttribute('opacity', opacity.toFixed(2));
+  parentG.appendChild(line);
+
+  // Midpoint sub-branches
+  if (depth > 1) {
+    const midY = -length * 0.55;
+    const midG = document.createElementNS(SVG_NS, 'g');
+    midG.setAttribute('transform', `translate(0,${midY.toFixed(2)})`);
+
+    // Left
+    const la = -branchAngle * (0.8 + pseudoNoise(str, depth+10)*0.4);
+    drawSpokeBranch(midG, str, depth - 1, length * 0.45, branchAngle, lineW * 0.7, opacity * 0.85);
+
+    // Right — flip by rotating parent
+    const rightG = document.createElementNS(SVG_NS, 'g');
+    rightG.setAttribute('transform', `rotate(${(branchAngle * 2 * 180 / Math.PI).toFixed(1)})`);
+    drawSpokeBranch(rightG, str, depth - 1, length * 0.45, branchAngle, lineW * 0.7, opacity * 0.85);
+    midG.appendChild(rightG);
+
+    // Small leaf dots
+    for (let side = -1; side <= 1; side += 2) {
+      const la = side * branchAngle * 0.6;
+      const leaf = document.createElementNS(SVG_NS, 'circle');
+      leaf.setAttribute('cx', (Math.cos(la) * length * 0.2).toFixed(1));
+      leaf.setAttribute('cy', (Math.sin(la) * length * 0.2).toFixed(1));
+      leaf.setAttribute('r', (lineW * 1.5).toFixed(1));
+      leaf.setAttribute('fill', paletteColor(str, depth + side));
+      leaf.setAttribute('opacity', (opacity * 0.7).toFixed(2));
+      midG.appendChild(leaf);
+    }
+
+    parentG.appendChild(midG);
+  }
+
+  // Terminal crystal at tip
+  if (depth <= 2) {
+    const tip = document.createElementNS(SVG_NS, 'polygon');
+    const tipSize = lineW * 2.5;
+    const pts = [
+      [0, -length - tipSize],
+      [-tipSize * 0.5, -length + tipSize * 0.3],
+      [ tipSize * 0.5, -length + tipSize * 0.3],
+    ].map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+    tip.setAttribute('points', pts);
+    tip.setAttribute('fill', paletteColor(str, depth * 5));
+    tip.setAttribute('opacity', (opacity * 0.9).toFixed(2));
+    parentG.appendChild(tip);
+  }
+}
+
+// ─── Controls ────────────────────────────────────────────
+function setStatus(msg, cls) {
+  statusEl.textContent = msg;
+  statusEl.className = cls;
+}
+
+function toggleSpin() {
+  isSpinning = !isSpinning;
+  if (isSpinning) {
+    svg.classList.add('spinning');
+    setStatus('⟳ Spinning crystal…', '');
+  } else {
+    svg.classList.remove('spinning');
+    setStatus('Spin paused', '');
+  }
+}
+
+function clearCrystal() {
+  while (group.firstChild) group.removeChild(group.firstChild);
+  nameIn.value = '';
+  nameLabel.textContent = '';
+  setStatus('Crystal cleared — forge a new one ✦', '');
+}
+
+function downloadSVG() {
+  const name = nameIn.value.trim() || 'crystal';
+  const clone = svg.cloneNode(true);
+  // Inline critical styles for standalone SVG
+  const style = document.createElementNS(SVG_NS, 'style');
+  style.textContent = `
+    @keyframes crystalAppear { from { opacity:0; transform:scale(0.3) rotate(-90deg);} to {opacity:1; transform:scale(1) rotate(0);} }
+    @keyframes slowSpin { from {transform:rotate(0deg);} to {transform:rotate(360deg);} }
+    svg { animation: crystalAppear 1.5s ease-out; }
+  `;
+  clone.insertBefore(style, clone.firstChild);
+
+  // Remove spin class for clean export
+  clone.classList.remove('spinning');
+  clone.style.animation = '';
+
+  const serializer = new XMLSerializer();
+  const svgString = serializer.serializeToString(clone);
+  const blob = new Blob([svgString], { type: 'image/svg+xml' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `crystal-${name.toLowerCase().replace(/[^a-z0-9]/g, '-')}.svg`;
+  a.click();
+  URL.revokeObjectURL(url);
+  setStatus(`↓ Saved crystal-${name.toLowerCase().replace(/[^a-z0-9]/g, '-')}.svg`, 'success');
+}
+
+// ─── Events ──────────────────────────────────────────────
+nameIn.addEventListener('keydown', e => {
+  if (e.key === 'Enter') forgeCrystal();
+});
+
+// Auto-forge initial crystal
+setTimeout(() => {
+  nameIn.value = 'Christmas';
+  forgeCrystal('Christmas');
+}, 300);
+</script>
+</body>
+</html>
