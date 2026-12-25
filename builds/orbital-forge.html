@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Orbital Forge — Gravitational Playground</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #000;
+    font-family: 'Courier New', monospace;
+    overflow: hidden;
+    cursor: crosshair;
+  }
+  canvas { display: block; }
+  #hud {
+    position: fixed;
+    top: 16px;
+    left: 16px;
+    color: rgba(255,255,255,0.7);
+    font-size: 12px;
+    line-height: 1.7;
+    pointer-events: none;
+    z-index: 10;
+    text-shadow: 0 0 8px rgba(0,0,0,0.9);
+  }
+  #hud .title {
+    font-size: 16px;
+    color: #6cf;
+    margin-bottom: 6px;
+    letter-spacing: 2px;
+  }
+  #controls {
+    position: fixed;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 8px;
+    z-index: 10;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .btn {
+    background: rgba(20,20,40,0.85);
+    border: 1px solid rgba(100,200,255,0.25);
+    color: #aaa;
+    padding: 6px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 11px;
+    letter-spacing: 1px;
+    transition: all 0.2s;
+    backdrop-filter: blur(8px);
+  }
+  .btn:hover { background: rgba(40,40,80,0.9); color: #fff; border-color: rgba(100,200,255,0.5); }
+  .btn.active { background: rgba(60,60,120,0.9); color: #6cf; border-color: #6cf; }
+  #msg {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    color: rgba(255,255,255,0.9);
+    font-size: 18px;
+    letter-spacing: 3px;
+    text-align: center;
+    pointer-events: none;
+    z-index: 20;
+    transition: opacity 1.5s;
+    text-shadow: 0 0 20px rgba(100,200,255,0.6);
+  }
+  #palette-indicator {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    display: flex;
+    gap: 6px;
+    z-index: 10;
+  }
+  .pal-dot {
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.2);
+    transition: all 0.3s;
+  }
+  .pal-dot.active { border-color: #fff; transform: scale(1.3); }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <div class="title">⬡ ORBITAL FORGE</div>
+  <div id="stats"></div>
+</div>
+<div id="palette-indicator"></div>
+<div id="controls">
+  <button class="btn" onclick="setMode('place')">PLACE</button>
+  <button class="btn" onclick="setMode('launch')">LAUNCH</button>
+  <button class="btn" onclick="setMode('attract')">ATTRACT</button>
+  <button class="btn" onclick="setMode('repel')">REPEL</button>
+  <button class="btn" onclick="toggleParticles()">TOGGLE PARTICLES</button>
+  <button class="btn" onclick="clearAll()">CLEAR</button>
+  <button class="btn" onclick="togglePause()">PAUSE</button>
+</div>
+<div id="msg">CLICK TO PLACE A STAR<br><small>drag to launch · scroll for mass</small></div>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H;
+function resize() { W = canvas.width = innerWidth; H = canvas.height = innerHeight; }
+resize();
+addEventListener('resize', resize);
+
+// State
+let bodies = [];
+let particles = [];
+let mode = 'place';
+let dragging = null;
+let mouse = { x: W/2, y: H/2, down: false };
+let time = 0;
+let paused = false;
+let particlesOn = true;
+let massSlider = 50; // scroll to change
+let currentPalette = 0;
+let launchStart = null;
+
+// Color palettes
+const palettes = [
+  { name: 'Aurora',  colors: ['#00ffcc','#00aaff','#ff00ff','#ffffff','#ffaa00','#00ff66'] },
+  { name: 'Solar',   colors: ['#ff6600','#ffaa00','#ffdd00','#ff3300','#ff8800','#ffee88'] },
+  { name: 'Nebula',  colors: ['#aa00ff','#ff0088','#6600ff','#ff00ff','#8800ff','#ff66cc'] },
+  { name: 'Ocean',   colors: ['#0066ff','#00aaff','#00ffcc','#0088ff','#00ddff','#44ffaa'] },
+  { name: 'Ghost',   colors: ['#ffffff','#aaddff','#88aacc','#ccddff','#ffffff','#aaccff'] },
+];
+
+function pal() { return palettes[currentPalette].colors; }
+function randCol() { return pal()[Math.floor(Math.random() * pal().length)]; }
+
+// HUD
+const statsEl = document.getElementById('stats');
+const msgEl = document.getElementById('msg');
+const palIndicator = document.getElementById('palette-indicator');
+
+function updatePalIndicator() {
+  palIndicator.innerHTML = '';
+  palettes.forEach((p, i) => {
+    const d = document.createElement('div');
+    d.className = 'pal-dot' + (i === currentPalette ? ' active' : '');
+    d.style.background = p.colors[0];
+    palIndicator.appendChild(d);
+  });
+}
+updatePalIndicator();
+
+function setPalette(n) {
+  currentPalette = ((n % palettes.length) + palettes.length) % palettes.length;
+  updatePalIndicator();
+}
+
+// Body class
+class Body {
+  constructor(x, y, vx, vy, mass, col) {
+    this.x = x; this.y = y;
+    this.vx = vx; this.vy = vy;
+    this.mass = mass;
+    this.col = col || randCol();
+    this.radius = Math.max(3, Math.sqrt(mass) * 0.8);
+    this.trail = [];
+    this.maxTrail = 60;
+    this.age = 0;
+    this.pulsePhase = Math.random() * Math.PI * 2;
+  }
+  update(dt) {
+    this.age += dt;
+    // Gravity from all other bodies
+    for (const b of bodies) {
+      if (b === this) continue;
+      let dx = b.x - this.x, dy = b.y - this.y;
+      let d2 = dx*dx + dy*dy;
+      d2 = Math.max(100, d2); // softening
+      let d = Math.sqrt(d2);
+      let f = 0.5 * b.mass / d2;
+      this.vx += f * dx / d * dt;
+      this.vy += f * dy / d * dt;
+    }
+    // Merge on collision
+    for (let i = bodies.length - 1; i >= 0; i--) {
+      const b = bodies[i];
+      if (b === this) continue;
+      let dx = b.x - this.x, dy = b.y - this.y;
+      if (dx*dx + dy*dy < (this.radius + b.radius) * (this.radius + b.radius)) {
+        // Merge: momentum + mass weighted
+        let tm = this.mass + b.mass;
+        this.vx = (this.vx * this.mass + b.vx * b.mass) / tm;
+        this.vy = (this.vy * this.mass + b.vy * b.mass) / tm;
+        this.mass = tm;
+        this.radius = Math.max(3, Math.sqrt(this.mass) * 0.8);
+        this.col = this.mass > b.mass ? this.col : b.col;
+        bodies.splice(i, 1);
+        // Burst particles
+        for (let j = 0; j < 20; j++) spawnParticle(this.x, this.y, this.col, 3);
+      }
+    }
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+    // Trail
+    this.trail.push({ x: this.x, y: this.y });
+    if (this.trail.length > this.maxTrail) this.trail.shift();
+    // Bounce softly off edges (wrap actually)
+    const margin = 50;
+    if (this.x < -margin) this.x = W + margin;
+    if (this.x > W + margin) this.x = -margin;
+    if (this.y < -margin) this.y = H + margin;
+    if (this.y > H + margin) this.y = -margin;
+  }
+  draw() {
+    const pulse = 1 + Math.sin(time * 0.05 + this.pulsePhase) * 0.15;
+    const r = this.radius * pulse;
+    // Trail
+    if (this.trail.length > 1) {
+      ctx.beginPath();
+      ctx.moveTo(this.trail[0].x, this.trail[0].y);
+      for (let i = 1; i < this.trail.length; i++) {
+        ctx.lineTo(this.trail[i].x, this.trail[i].y);
+      }
+      ctx.strokeStyle = this.col + '44';
+      ctx.lineWidth = Math.max(1, r * 0.3);
+      ctx.stroke();
+    }
+    // Glow
+    const grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, r * 4);
+    grad.addColorStop(0, this.col + 'cc');
+    grad.addColorStop(0.3, this.col + '44');
+    grad.addColorStop(1, this.col + '00');
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, r * 4, 0, Math.PI * 2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+    // Core
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = this.col;
+    ctx.fill();
+    // Hot center
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, r * 0.4, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+  }
+}
+
+// Ambient particles
+class Particle {
+  constructor(x, y, col, speed) {
+    this.x = x; this.y = y;
+    const a = Math.random() * Math.PI * 2;
+    const s = (Math.random() * 0.5 + 0.5) * (speed || 1);
+    this.vx = Math.cos(a) * s;
+    this.vy = Math.sin(a) * s;
+    this.col = col || randCol();
+    this.life = 1;
+    this.decay = 0.003 + Math.random() * 0.008;
+    this.size = 1 + Math.random() * 2;
+  }
+  update(dt) {
+    // Gravity from bodies
+    for (const b of bodies) {
+      let dx = b.x - this.x, dy = b.y - this.y;
+      let d2 = dx*dx + dy*dy + 200;
+      let d = Math.sqrt(d2);
+      let f = 0.02 * b.mass / d2;
+      this.vx += f * dx / d * dt;
+      this.vy += f * dy / d * dt;
+    }
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+    this.life -= this.decay * dt;
+  }
+  draw() {
+    ctx.globalAlpha = Math.max(0, this.life * 0.7);
+    ctx.fillStyle = this.col;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+}
+
+function spawnParticle(x, y, col, speed) {
+  if (!particlesOn) return;
+  for (let i = 0; i < (speed > 2 ? 15 : 5); i++) {
+    particles.push(new Particle(x, y, col, speed));
+  }
+  // Cap particles
+  if (particles.length > 3000) particles.splice(0, particles.length - 3000);
+}
+
+// Mouse attraction/repulsion force on bodies
+function applyMouseForce() {
+  if (!mouse.down || mode === 'place') return;
+  const strength = mode === 'attract' ? 0.3 : -0.3;
+  for (const b of bodies) {
+    let dx = mouse.x - b.x, dy = mouse.y - b.y;
+    let d2 = dx*dx + dy*dy + 100;
+    let d = Math.sqrt(d2);
+    let f = strength * 50 / d2;
+    b.vx += f * dx / d;
+    b.vy += f * dy / d;
+  }
+}
+
+// Input
+canvas.addEventListener('mousedown', e => {
+  mouse.down = true;
+  mouse.x = e.clientX; mouse.y = e.clientY;
+  if (mode === 'place' || mode === 'launch') {
+    launchStart = { x: e.clientX, y: e.clientY };
+    dragging = true;
+  }
+});
+canvas.addEventListener('mousemove', e => {
+  mouse.x = e.clientX; mouse.y = e.clientY;
+  // Spawn particles on mouse move when in attract/repel mode
+  if (mouse.down && (mode === 'attract' || mode === 'repel')) {
+    spawnParticle(e.clientX, e.clientY, mode === 'attract' ? pal()[0] : '#ff4444', 2);
+  }
+});
+canvas.addEventListener('mouseup', e => {
+  if (dragging && launchStart) {
+    let dx = e.clientX - launchStart.x;
+    let dy = e.clientY - launchStart.y;
+    let dist = Math.sqrt(dx*dx + dy*dy);
+    let vx = (dx / Math.max(dist, 1)) * Math.min(dist * 0.05, 5);
+    let vy = (dy / Math.max(dist, 1)) * Math.min(dist * 0.05, 5);
+    if (mode === 'place' && dist < 10) vx = vy = 0; // just place, no launch
+    let mass = massSlider + Math.floor(Math.random() * 20);
+    bodies.push(new Body(launchStart.x, launchStart.y, vx, vy, mass));
+    spawnParticle(launchStart.x, launchStart.y, '#fff', 4);
+  }
+  dragging = null;
+  launchStart = null;
+  mouse.down = false;
+});
+canvas.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  // Remove nearest body
+  let nearest = -1, nd = Infinity;
+  for (let i = 0; i < bodies.length; i++) {
+    let dx = bodies[i].x - e.clientX, dy = bodies[i].y - e.clientY;
+    let d = dx*dx + dy*dy;
+    if (d < nd) { nd = d; nearest = i; }
+  }
+  if (nearest >= 0 && nd < 900) {
+    let b = bodies[nearest];
+    for (let j = 0; j < 30; j++) spawnParticle(b.x, b.y, b.col, 3);
+    bodies.splice(nearest, 1);
+  }
+});
+addEventListener('wheel', e => {
+  massSlider = Math.max(10, Math.min(200, massSlider - Math.sign(e.deltaY) * 10));
+});
+addEventListener('keydown', e => {
+  if (e.key >= '1' && e.key <= '5') setPalette(parseInt(e.key) - 1);
+  if (e.key === ' ') { e.preventDefault(); clearAll(); }
+  if (e.key === 'p') togglePause();
+});
+
+// Controls
+function setMode(m) {
+  mode = m;
+  document.querySelectorAll('.btn').forEach(b => b.classList.remove('active'));
+  const map = { place: 0, launch: 1, attract: 2, repel: 3 };
+  if (map[m] !== undefined) document.querySelectorAll('.btn')[map[m]].classList.add('active');
+}
+function toggleParticles() { particlesOn = !particlesOn; }
+function clearAll() {
+  for (const b of bodies) for (let j = 0; j < 20; j++) spawnParticle(b.x, b.y, b.col, 3);
+  bodies = [];
+  showMsg('CLEARED');
+}
+function togglePause() { paused = !paused; }
+
+// Initial message
+let msgTimer = 0;
+function showMsg(text) {
+  msgEl.innerHTML = text;
+  msgEl.style.opacity = 1;
+  msgTimer = 120;
+}
+
+// Start with 2-3 bodies in a nice configuration
+function initSystem() {
+  const cx = W/2, cy = H/2;
+  bodies.push(new Body(cx, cy - 80, 0.8, 0, 80, pal()[0]));
+  bodies.push(new Body(cx - 120, cy + 40, -0.3, 0.5, 60, pal()[1]));
+  bodies.push(new Body(cx + 120, cy + 40, -0.5, -0.4, 50, pal()[2]));
+}
+initSystem();
+
+setMode('place');
+showMsg('CLICK TO PLACE · DRAG TO LAUNCH<br><small>scroll for mass · 1-5 palettes · right-click to remove · SPACE clear</small>');
+
+// Main loop
+function loop() {
+  requestAnimationFrame(loop);
+  if (paused) return;
+  time++;
+
+  // Fade for motion blur
+  ctx.fillStyle = 'rgba(0,0,0,0.12)';
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle background grid
+  ctx.strokeStyle = 'rgba(100,200,255,0.02)';
+  ctx.lineWidth = 0.5;
+  for (let x = 0; x < W; x += 80) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = 0; y < H; y += 80) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+  applyMouseForce();
+
+  // Update bodies
+  for (const b of bodies) b.update(1);
+
+  // Update particles
+  for (const p of particles) p.update(1);
+  particles = particles.filter(p => p.life > 0);
+
+  // Draw bodies
+  for (const b of bodies) b.draw();
+
+  // Draw particles
+  for (const p of particles) p.draw();
+
+  // Drag line
+  if (dragging && launchStart && mode === 'launch') {
+    ctx.beginPath();
+    ctx.moveTo(launchStart.x, launchStart.y);
+    ctx.lineTo(mouse.x, mouse.y);
+    ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 5]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // Preview circle
+    ctx.beginPath();
+    ctx.arc(launchStart.x, launchStart.y, Math.max(3, Math.sqrt(massSlider)*0.8), 0, Math.PI*2);
+    ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+    ctx.stroke();
+  }
+
+  // Mouse cursor glow
+  const mg = ctx.createRadialGradient(mouse.x, mouse.y, 0, mouse.x, mouse.y, 40);
+  mg.addColorStop(0, mode === 'repel' ? 'rgba(255,60,60,0.15)' : 'rgba(100,200,255,0.1)');
+  mg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = mg;
+  ctx.fillRect(mouse.x - 40, mouse.y - 40, 80, 80);
+
+  // HUD stats
+  statsEl.innerHTML = `
+    Bodies: ${bodies.length}<br>
+    Particles: ${particles.length}<br>
+    Palette: ${palettes[currentPalette].name}<br>
+    Mass: ${massSlider}<br>
+    Mode: ${mode.toUpperCase()}<br>
+    FPS: ${Math.round(1000/16)}
+  `;
+
+  // Message fade
+  if (msgTimer > 0) {
+    msgTimer--;
+    if (msgTimer < 30) msgEl.style.opacity = msgTimer / 30;
+  }
+}
+loop();
+</script>
+</body>
+</html>
