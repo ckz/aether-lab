@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mandelbrot Dive — Fractal Zoom Explorer</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #000;
+    overflow: hidden;
+    font-family: 'Courier New', monospace;
+    color: #aaa;
+    cursor: crosshair;
+  }
+  canvas { display: block; }
+  #ui {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    padding: 12px 20px;
+    background: linear-gradient(180deg, rgba(0,0,0,0.85) 0%, transparent 100%);
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    pointer-events: none;
+    z-index: 10;
+  }
+  #ui > * { pointer-events: auto; }
+  #title {
+    font-size: 14px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: #0ff;
+    text-shadow: 0 0 20px rgba(0,255,255,0.5);
+  }
+  #subtitle { font-size: 10px; color: #666; margin-top: 4px; letter-spacing: 1px; }
+  #stats {
+    text-align: right;
+    font-size: 11px;
+    line-height: 1.7;
+    color: #888;
+  }
+  #stats .val { color: #0f8; text-shadow: 0 0 8px rgba(0,255,136,0.4); }
+  #stats .label { color: #555; }
+  #controls {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 12px;
+    background: rgba(0,0,0,0.75);
+    padding: 10px 20px;
+    border-radius: 30px;
+    border: 1px solid rgba(0,255,255,0.15);
+    backdrop-filter: blur(10px);
+    z-index: 10;
+  }
+  .btn {
+    background: transparent;
+    border: 1px solid rgba(0,255,255,0.25);
+    color: #0aa;
+    padding: 6px 14px;
+    border-radius: 20px;
+    cursor: pointer;
+    font-family: 'Courier New', monospace;
+    font-size: 11px;
+    letter-spacing: 1px;
+    transition: all 0.3s;
+    text-transform: uppercase;
+  }
+  .btn:hover {
+    background: rgba(0,255,255,0.1);
+    border-color: #0ff;
+    color: #0ff;
+    box-shadow: 0 0 15px rgba(0,255,255,0.2);
+  }
+  #palette-bar {
+    position: fixed;
+    right: 20px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 10;
+  }
+  .pal-swatch {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    cursor: pointer;
+    border: 2px solid transparent;
+    transition: all 0.3s;
+  }
+  .pal-swatch:hover, .pal-swatch.active {
+    border-color: #fff;
+    box-shadow: 0 0 15px currentColor;
+    transform: scale(1.2);
+  }
+  #depth-display {
+    position: fixed;
+    bottom: 80px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 10px;
+    color: #555;
+    letter-spacing: 2px;
+    text-align: center;
+    z-index: 10;
+  }
+  #loading {
+    position: fixed;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    color: #0ff;
+    font-size: 13px;
+    letter-spacing: 3px;
+    z-index: 100;
+    display: none;
+    text-shadow: 0 0 20px rgba(0,255,255,0.5);
+  }
+  #hint {
+    position: fixed;
+    top: 80px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 10px;
+    color: #444;
+    letter-spacing: 1px;
+    z-index: 10;
+    opacity: 0;
+    transition: opacity 1s;
+  }
+  #hint.show { opacity: 1; }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<div id="ui">
+  <div>
+    <div id="title">Mandelbrot Dive</div>
+    <div id="subtitle">Fractal Zoom Explorer</div>
+  </div>
+  <div id="stats">
+    <span class="label">Zoom</span> <span class="val" id="s-zoom">1.0x</span><br>
+    <span class="label">Center</span> <span class="val" id="s-center">-0.5 + 0i</span><br>
+    <span class="label">Iter</span> <span class="val" id="s-iter">128</span><br>
+    <span class="label">FPS</span> <span class="val" id="s-fps">0</span>
+  </div>
+</div>
+
+<div id="depth-display" id="depth-display">CLICK TO ZOOM • SCROLL TO ADJUST ITERATIONS</div>
+
+<div id="controls">
+  <button class="btn" onclick="resetView()">Reset</button>
+  <button class="btn" onclick="toggleAutoExplore()">Auto Dive</button>
+  <button class="btn" onclick="goToInteresting()">Find Edge</button>
+  <button class="btn" onclick="saveSnapshot()">Save</button>
+</div>
+
+<div id="palette-bar"></div>
+
+<div id="loading">RENDERING...</div>
+<div id="hint">Click to zoom in • Hold Shift+Click to zoom out • Scroll to change iterations</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const loading = document.getElementById('loading');
+const hint = document.getElementById('hint');
+
+let W, H;
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', () => { resize(); render(); });
+
+// View state
+let view = {
+  cx: -0.75,
+  cy: 0,
+  zoom: 1,
+  maxIter: 128,
+  targetMaxIter: 128
+};
+
+// Interesting locations (mini-brot coordinates)
+const interestingSpots = [
+  { cx: -0.7435669, cy: 0.1314023, name: "Seahorse Valley" },
+  { cx: -0.16, cy: 1.0405, name: "Elephant Valley" },
+  { cx: -1.74998, cy: 0.0, name: "Lightning" },
+  { cx: -0.745, cy: 0.186, name: "Double Spiral" },
+  { cx: -0.235125, cy: 0.827215, name: "Mini-Brot" },
+  { cx: -1.9408, cy: 0.0, name: "Triple Spiral" },
+  { cx: -0.0452407, cy: 0.98616, name: "Octopus" },
+  { cx: -0.745428, cy: 0.113009, name: "Spiral Galaxy" },
+  { cx: -0.235, cy: 0.825, name: "Nebula" },
+  { cx: -1.401155, cy: 0.0, name: "Spiral Core" }
+];
+
+// Color palettes
+const palettes = {
+  'Fire':   (t) => { const h = t * 360; return `hsl(${h % 60 + (t<0.5?0:300)}, 100%, ${30 + t*40}%)`; },
+  'Ocean':  (t) => { const r = Math.floor(t*80), g = Math.floor(100+t*100), b = Math.floor(150+t*105); return `rgb(${r},${g},${b})`; },
+  'Aurora': (t) => { return `hsl(${120 + t*180}, 90%, ${20 + t*40}%)`; },
+  'Cosmic': (t) => { return `hsl(${200 + t*200 + Math.sin(t*20)*40}, 100%, ${15 + t*50}%)`; },
+  'Rainbow':(t) => `hsl(${t*360}, 100%, 50%)`,
+  'Ice':    (t) => { return `hsl(${180 + t*60}, 70%, ${30 + t*50}%)`; },
+  'Ghost':  (t) => { const v = Math.floor(20 + t*200); return `rgb(${v},${v},${v + Math.floor(t*30)})`; }
+};
+let currentPalette = 'Cosmic';
+
+// Build palette swatches
+const palBar = document.getElementById('palette-bar');
+Object.keys(palettes).forEach(name => {
+  const s = document.createElement('div');
+  s.className = 'pal-swatch' + (name === currentPalette ? ' active' : '');
+  s.style.background = palettes[name](0.5);
+  s.title = name;
+  s.onclick = () => {
+    currentPalette = name;
+    document.querySelectorAll('.pal-swatch').forEach(x => x.classList.remove('active'));
+    s.classList.add('active');
+    render();
+  };
+  palBar.appendChild(s);
+});
+
+// Mandelbrot iteration
+function mandelbrot(cx, cy, maxIter) {
+  let zx = 0, zy = 0;
+  let zx2 = 0, zy2 = 0;
+  let i = 0;
+  while (zx2 + zy2 <= 4 && i < maxIter) {
+    zy = 2 * zx * zy + cy;
+    zx = zx2 - zy2 + cx;
+    zx2 = zx * zx;
+    zy2 = zy * zy;
+    i++;
+  }
+
+  // Smooth coloring
+  if (i < maxIter) {
+    const log_zn = Math.log(zx2 + zy2) / 2;
+    const nu = Math.log(log_zn / Math.log(2)) / Math.log(2);
+    i = i + 1 - nu;
+  }
+
+  return i;
+}
+
+let renderQueued = false;
+function render() {
+  if (renderQueued) return;
+  renderQueued = true;
+
+  requestAnimationFrame(() => {
+    renderQueued = false;
+    doRender();
+  });
+}
+
+function doRender() {
+  const t0 = performance.now();
+  const maxIter = view.maxIter;
+  const pal = palettes[currentPalette];
+
+  // Step size in complex plane
+  const scale = 3.0 / (W * view.zoom);
+  const x0 = view.cx - W * scale / 2;
+  const y0 = view.cy - H * scale / 2;
+
+  const imageData = ctx.createImageData(W, H);
+  const data = imageData.data;
+
+  // Render at potentially lower resolution for speed
+  const step = view.zoom > 1000000 ? 2 : view.zoom > 10000 ? 1 : 1;
+
+  for (let py = 0; py < H; py += step) {
+    const cy = y0 + py * scale;
+    for (let px = 0; px < W; px += step) {
+      const cx = x0 + px * scale;
+      const it = mandelbrot(cx, cy, maxIter);
+
+      if (it >= maxIter) {
+        // Inside the set — deep black
+        const col = 0;
+        for (let dy = 0; dy < step && py+dy < H; dy++) {
+          for (let dx = 0; dx < step && px+dx < W; dx++) {
+            const idx = ((py+dy) * W + (px+dx)) * 4;
+            data[idx] = col; data[idx+1] = col; data[idx+2] = col; data[idx+3] = 255;
+          }
+        }
+      } else {
+        const t = it / maxIter;
+        const colStr = pal(t);
+        // Parse color
+        const match = colStr.match(/(\d+)/g);
+        const r = parseInt(match[0]), g = parseInt(match[1]), b = parseInt(match[2]);
+        for (let dy = 0; dy < step && py+dy < H; dy++) {
+          for (let dx = 0; dx < step && px+dx < W; dx++) {
+            const idx = ((py+dy) * W + (px+dx)) * 4;
+            data[idx] = r; data[idx+1] = g; data[idx+2] = b; data[idx+3] = 255;
+          }
+        }
+      }
+    }
+  }
+
+  ctx.putImageData(imageData, 0, 0);
+
+  const dt = performance.now() - t0;
+  updateStats(dt);
+}
+
+function updateStats(dt) {
+  const z = view.zoom;
+  let zoomStr;
+  if (z >= 1e12) zoomStr = (z/1e12).toFixed(1) + 'T';
+  else if (z >= 1e9) zoomStr = (z/1e9).toFixed(1) + 'B';
+  else if (z >= 1e6) zoomStr = (z/1e6).toFixed(1) + 'M';
+  else if (z >= 1e3) zoomStr = (z/1e3).toFixed(1) + 'K';
+  else zoomStr = z.toFixed(1);
+
+  document.getElementById('s-zoom').textContent = zoomStr + 'x';
+  document.getElementById('s-center').textContent =
+    (view.cx >= 0 ? '' : '-') + Math.abs(view.cx).toFixed(6) + (view.cy >= 0 ? '+' : '-') + Math.abs(view.cy).toFixed(6) + 'i';
+  document.getElementById('s-iter').textContent = view.maxIter;
+  document.getElementById('s-fps').textContent = dt > 0 ? Math.round(1000/dt) : '--';
+}
+
+// Interaction
+canvas.addEventListener('click', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const px = e.clientX - rect.left;
+  const py = e.clientY - rect.top;
+
+  const scale = 3.0 / (W * view.zoom);
+  const nx = view.cx + (px - W/2) * scale;
+  const ny = view.cy + (py - H/2) * scale;
+
+  if (e.shiftKey) {
+    view.zoom = Math.max(1, view.zoom / 3);
+  } else {
+    view.zoom *= 3;
+  }
+
+  view.cx = nx;
+  view.cy = ny;
+  view.maxIter = Math.min(500, Math.floor(128 + Math.log10(view.zoom) * 30));
+  view.targetMaxIter = view.maxIter;
+
+  render();
+});
+
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  view.targetMaxIter += e.deltaY > 0 ? -16 : 16;
+  view.targetMaxIter = Math.max(50, Math.min(800, view.targetMaxIter));
+  view.maxIter = view.targetMaxIter;
+  render();
+}, { passive: false });
+
+function resetView() {
+  view = { cx: -0.75, cy: 0, zoom: 1, maxIter: 128, targetMaxIter: 128 };
+  render();
+}
+
+let autoExplore = false;
+let autoInterval;
+function toggleAutoExplore() {
+  autoExplore = !autoExplore;
+  if (autoExplore) {
+    startAutoDive();
+  } else {
+    clearInterval(autoInterval);
+  }
+}
+
+function startAutoDive() {
+  let spotIndex = 0;
+  const dive = () => {
+    if (!autoExplore) return;
+    const spot = interestingSpots[spotIndex % interestingSpots.length];
+    view.cx = spot.cx;
+    view.cy = spot.cy;
+    view.zoom = 5000;
+    view.maxIter = 200;
+    view.targetMaxIter = 200;
+    render();
+    // Zoom deeper
+    const zoomIn = () => {
+      if (!autoExplore) return;
+      view.zoom *= 1.5;
+      view.maxIter = Math.min(500, Math.floor(200 + Math.log10(view.zoom) * 30));
+      view.targetMaxIter = view.maxIter;
+      render();
+    };
+    let steps = 0;
+    const zoomInterval = setInterval(() => {
+      if (!autoExplore || steps++ > 15) {
+        clearInterval(zoomInterval);
+        setTimeout(() => { spotIndex++; dive(); }, 2000);
+        return;
+      }
+      zoomIn();
+    }, 800);
+  };
+  dive();
+}
+
+function goToInteresting() {
+  const spot = interestingSpots[Math.floor(Math.random() * interestingSpots.length)];
+  view.cx = spot.cx;
+  view.cy = spot.cy;
+  view.zoom = 2000;
+  view.maxIter = 200;
+  view.targetMaxIter = 200;
+  render();
+}
+
+function saveSnapshot() {
+  const link = document.createElement('a');
+  link.download = 'mandelbrot-' + Date.now() + '.png';
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+}
+
+// Show hint briefly
+setTimeout(() => hint.classList.add('show'), 500);
+setTimeout(() => hint.classList.remove('show'), 6000);
+
+// Keyboard shortcuts
+document.addEventListener('keydown', (e) => {
+  switch(e.key) {
+    case 'r': resetView(); break;
+    case 'a': toggleAutoExplore(); break;
+    case 'f': goToInteresting(); break;
+    case 's': saveSnapshot(); break;
+  }
+});
+
+// Initial render
+render();
+</script>
+</body>
+</html>
