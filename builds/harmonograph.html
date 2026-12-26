@@ -3,455 +3,326 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Harmonograph — Orbital Resonance Visualizer</title>
+<title>Harmonograph — Pendulum Drawing Machine</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
-    background: radial-gradient(ellipse at center, #0a0a1a 0%, #000 100%);
-    color: #e8e8f0;
+    background: #0a0a1a;
     font-family: 'Courier New', monospace;
-    min-height: 100vh;
-    overflow-x: hidden;
-  }
-  header {
-    text-align: center;
-    padding: 2rem 1rem 1rem;
-  }
-  h1 {
-    font-size: 1.8rem;
-    font-weight: 300;
-    letter-spacing: 0.3em;
-    text-transform: uppercase;
-    background: linear-gradient(90deg, #ff6b9d, #ffd93d, #6bcfff, #ff6b9d);
-    background-size: 300% 100%;
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
-    animation: shimmer 6s linear infinite;
-  }
-  @keyframes shimmer {
-    0% { background-position: 0% 50%; }
-    100% { background-position: 300% 50%; }
-  }
-  .subtitle {
-    font-size: 0.75rem;
-    opacity: 0.6;
-    letter-spacing: 0.2em;
-    margin-top: 0.5rem;
-  }
-  main {
-    max-width: 1100px;
-    margin: 0 auto;
-    padding: 1rem;
-    display: grid;
-    grid-template-columns: 1fr 320px;
-    gap: 1.5rem;
-  }
-  @media (max-width: 800px) {
-    main { grid-template-columns: 1fr; }
-  }
-  .canvas-wrap {
-    background: rgba(255,255,255,0.02);
-    border: 1px solid rgba(255,255,255,0.08);
-    border-radius: 12px;
-    padding: 1rem;
-    aspect-ratio: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    color: #ccc;
+    overflow: hidden;
+    height: 100vh;
   }
   canvas {
-    width: 100%;
-    height: 100%;
-    border-radius: 8px;
+    display: block;
+    position: absolute;
+    top: 0; left: 0;
     cursor: crosshair;
   }
-  .panel {
-    background: rgba(255,255,255,0.03);
-    border: 1px solid rgba(255,255,255,0.08);
-    border-radius: 12px;
-    padding: 1.2rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.9rem;
+  .controls {
+    position: fixed;
+    top: 16px; left: 16px;
+    background: rgba(10,10,30,0.85);
+    border: 1px solid rgba(100,200,255,0.15);
+    border-radius: 10px;
+    padding: 14px 18px;
+    z-index: 10;
+    backdrop-filter: blur(10px);
+    min-width: 220px;
   }
-  .panel h2 {
-    font-size: 0.7rem;
-    text-transform: uppercase;
-    letter-spacing: 0.25em;
-    opacity: 0.7;
-    border-bottom: 1px solid rgba(255,255,255,0.1);
-    padding-bottom: 0.5rem;
+  .controls h2 {
+    font-size: 14px;
+    color: #6cf;
+    margin-bottom: 10px;
+    letter-spacing: 1px;
   }
-  .control {
-    display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
+  .controls label {
+    display: block;
+    font-size: 11px;
+    color: #888;
+    margin: 6px 0 2px;
   }
-  .control label {
-    font-size: 0.7rem;
-    text-transform: uppercase;
-    letter-spacing: 0.15em;
-    opacity: 0.8;
-    display: flex;
-    justify-content: space-between;
-  }
-  .control label span { opacity: 0.6; }
-  input[type="range"] {
-    -webkit-appearance: none;
-    appearance: none;
+  .controls input[type="range"] {
     width: 100%;
-    height: 4px;
-    background: rgba(255,255,255,0.15);
-    border-radius: 2px;
-    outline: none;
+    accent-color: #f8a;
   }
-  input[type="range"]::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background: #ff6b9d;
-    cursor: pointer;
-    box-shadow: 0 0 10px #ff6b9d88;
+  .controls select {
+    width: 100%;
+    background: #1a1a2e;
+    color: #ccc;
+    border: 1px solid rgba(100,200,255,0.15);
+    border-radius: 4px;
+    padding: 4px 8px;
+    font-family: 'Courier New', monospace;
+    font-size: 12px;
   }
-  input[type="range"]::-moz-range-thumb {
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background: #ff6b9d;
-    cursor: pointer;
-    border: none;
-  }
-  select, button {
-    background: rgba(255,255,255,0.08);
-    border: 1px solid rgba(255,255,255,0.15);
-    color: #e8e8f0;
-    padding: 0.5rem 0.8rem;
-    border-radius: 6px;
-    font-family: inherit;
-    font-size: 0.75rem;
+  .btn-row { display: flex; gap: 6px; margin-top: 10px; }
+  .btn {
+    flex: 1;
+    background: rgba(100,200,255,0.08);
+    border: 1px solid rgba(100,200,255,0.2);
+    color: #6cf;
+    border-radius: 5px;
+    padding: 6px 8px;
+    font-family: 'Courier New', monospace;
+    font-size: 11px;
     cursor: pointer;
     transition: all 0.2s;
-    letter-spacing: 0.05em;
   }
-  button:hover, select:hover {
-    background: rgba(255,255,255,0.15);
-    border-color: #ff6b9d88;
-  }
-  .btn-row {
-    display: flex;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-  }
-  .stats {
-    font-size: 0.65rem;
-    opacity: 0.5;
-    line-height: 1.6;
-    letter-spacing: 0.05em;
-  }
-  footer {
+  .btn:hover { background: rgba(100,200,255,0.2); }
+  .btn.accent { color: #f8a; border-color: rgba(255,136,170,0.2); background: rgba(255,136,170,0.08); }
+  .btn.accent:hover { background: rgba(255,136,170,0.2); }
+  .info {
+    position: fixed;
+    bottom: 12px; left: 50%;
+    transform: translateX(-50%);
+    font-size: 11px;
+    color: #444;
     text-align: center;
-    padding: 2rem 1rem;
-    font-size: 0.65rem;
-    opacity: 0.4;
-    letter-spacing: 0.1em;
+    z-index: 10;
+  }
+  .trail-count {
+    position: fixed;
+    top: 16px; right: 16px;
+    font-size: 11px;
+    color: #555;
+    z-index: 10;
+    text-align: right;
   }
 </style>
 </head>
 <body>
-<header>
-  <h1>Harmonograph</h1>
-  <div class="subtitle">Orbital Resonance Visualizer</div>
-</header>
-<main>
-  <div class="canvas-wrap">
-    <canvas id="canvas"></canvas>
+<canvas id="c"></canvas>
+
+<div class="controls">
+  <h2>✦ HARMONOGRAPH ✦</h2>
+  <label>Damping</label>
+  <input type="range" id="damping" min="0.980" max="0.9995" step="0.0001" value="0.996">
+  <label>Freq X</label>
+  <input type="range" id="freqX" min="0.5" max="10" step="0.1" value="2.0">
+  <label>Freq Y</label>
+  <input type="range" id="freqY" min="0.5" max="10" step="0.1" value="3.0">
+  <label>Harmonic X</label>
+  <input type="range" id="harmX" min="0.5" max="8" step="0.5" value="2">
+  <label>Harmonic Y</label>
+  <input type="range" id="harmY" min="0.5" max="8" step="0.5" value="3">
+  <label>Phase Shift</label>
+  <input type="range" id="phase" min="0" max="6.28" step="0.05" value="1.57">
+  <label>Color Palette</label>
+  <select id="palette">
+    <option value="aurora">Aurora</option>
+    <option value="solar">Solar Flare</option>
+    <option value="ocean">Deep Ocean</option>
+    <option value="neon">Neon Circuit</option>
+    <option value="mono">Mono</option>
+    <option value="fire">Inferno</option>
+  </select>
+  <div class="btn-row">
+    <button class="btn" onclick="resetPendulum()">↻ Reset</button>
+    <button class="btn" onclick="randomize()">⚄ Random</button>
+    <button class="btn accent" onclick="downloadSVG()">↓ Save SVG</button>
   </div>
-  <div class="panel">
-    <h2>Parameters</h2>
+</div>
 
-    <div class="control">
-      <label>Frequency X <span id="fxVal">2.00</span></label>
-      <input type="range" id="fx" min="0.5" max="6" step="0.01" value="2">
-    </div>
-    <div class="control">
-      <label>Frequency Y <span id="fyVal">3.00</span></label>
-      <input type="range" id="fy" min="0.5" max="6" step="0.01" value="3">
-    </div>
-    <div class="control">
-      <label>Phase <span id="phaseVal">0.00</span></label>
-      <input type="range" id="phase" min="0" max="6.28" step="0.01" value="0">
-    </div>
-    <div class="control">
-      <label>Damping <span id="dampVal">0.9990</span></label>
-      <input type="range" id="damp" min="0.990" max="1.000" step="0.0001" value="0.999">
-    </div>
-    <div class="control">
-      <label>Trail Length <span id="trailVal">800</span></label>
-      <input type="range" id="trail" min="100" max="3000" step="50" value="800">
-    </div>
-    <div class="control">
-      <label>Speed <span id="speedVal">1.0</span></label>
-      <input type="range" id="speed" min="0.2" max="3" step="0.1" value="1">
-    </div>
-
-    <div class="control">
-      <label>Palette</label>
-      <select id="palette">
-        <option value="neon">Neon Drift</option>
-        <option value="fire">Solar Flare</option>
-        <option value="ocean">Deep Ocean</option>
-        <option value="forest">Mycelium</option>
-        <option value="mono">Monochrome</option>
-        <option value="spectrum">Full Spectrum</option>
-      </select>
-    </div>
-
-    <div class="btn-row">
-      <button id="clearBtn">Clear</button>
-      <button id="pauseBtn">Pause</button>
-      <button id="randomBtn">Surprise</button>
-      <button id="saveBtn">Save</button>
-    </div>
-
-    <div class="stats" id="stats">Points: 0 | FPS: 0</div>
-  </div>
-</main>
-<footer>Drag on canvas to set center • Click to place attractor • Space to pause</footer>
+<div class="trail-count" id="trailCount"></div>
+<div class="info">Click to create new pendulum · Drag to attract · SPACE to pause</div>
 
 <script>
-const canvas = document.getElementById('canvas');
+const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
+
 let W, H, cx, cy;
-
 function resize() {
-  const wrap = canvas.parentElement;
-  const size = Math.min(wrap.clientWidth, wrap.clientHeight) - 32;
-  const dpr = window.devicePixelRatio || 1;
-  canvas.width = size * dpr;
-  canvas.height = size * dpr;
-  canvas.style.width = size + 'px';
-  canvas.style.height = size + 'px';
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  W = size; H = size; cx = W/2; cy = H/2;
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  cx = W / 2; cy = H / 2;
 }
-window.addEventListener('resize', resize);
 resize();
+window.addEventListener('resize', () => { resize(); resetPendulum(); });
 
+// State
+let penX = cx, penY = cy;
+let damping = 0.996;
+let freqX = 2.0, freqY = 3.0;
+let harmX = 2, harmY = 3;
+let phase = 1.57;
+let palette = 'aurora';
+let amplitudeX = 0, amplitudeY = 0;
+let t = 0;
+let points = [];
+let paused = false;
+let attractX = null, attractY = null;
+let attractStrength = 0;
+
+// Color palettes
 const palettes = {
-  neon:  [[255,107,157],[255,217,61],[107,207,255],[180,107,255]],
-  fire:  [[255,80,20],[255,160,20],[255,220,80],[255,120,40]],
-  ocean: [[20,80,200],[40,160,220],[80,220,255],[20,120,180]],
-  forest:[[40,160,80],[120,200,60],[200,220,100],[80,180,120]],
-  mono:  [[220,220,220],[180,180,180],[140,140,140],[100,100,100]],
-  spectrum: null
+  aurora: [[0,200,150], [100,100,255], [200,50,200], [50,200,255]],
+  solar: [[255,200,50], [255,100,30], [255,50,50], [255,220,100]],
+  ocean: [[10,30,80], [20,80,150], [50,150,200], [100,220,255]],
+  neon: [[255,0,200], [0,200,255], [200,0,255], [0,255,150]],
+  mono: [[200,200,200], [150,150,150], [100,100,100], [50,50,50]],
+  fire: [[255,60,0], [255,150,0], [255,220,50], [200,30,0]]
 };
 
-let fx=2, fy=3, phase=0, damp=0.999, trail=800, speed=1, palette='neon';
-let t=0, paused=false, points=[], total=0, fps=0, lastFpsTime=performance.now(), frames=0;
-let attractor=null, dragging=false, dragStart=null;
-
-function hslToRgb(h,s,l) {
-  h/=360; s/=100; l/=100;
-  let r,g,b;
-  if(s===0){r=g=b=l;}else{
-    const hue2rgb=(p,q,t)=>{if(t<0)t+=1;if(t>1)t-=1;if(t<1/6)return p+(q-p)*6*t;if(t<1/2)return q;if(t<2/3)return p+(q-p)*(2/3-t)*6;return p;};
-    const q=l<0.5?l*(1+s):l+s-l*s, p=2*l-q;
-    r=hue2rgb(p,q,h+1/3); g=hue2rgb(p,q,h); b=hue2rgb(p,q,h-1/3);
-  }
-  return [Math.round(r*255),Math.round(g*255),Math.round(b*255)];
+function getColor(i, total) {
+  const p = palettes[palette] || palettes.aurora;
+  const seg = total / p.length;
+  const idx = Math.floor(i / seg) % p.length;
+  const next = (idx + 1) % p.length;
+  const frac = (i / seg) % 1;
+  const c1 = p[idx], c2 = p[next];
+  const r = c1[0] + (c2[0] - c1[0]) * frac;
+  const g = c1[1] + (c2[1] - c1[1]) * frac;
+  const b = c1[2] + (c2[2] - c1[2]) * frac;
+  return [r | 0, g | 0, b | 0];
 }
 
-function getColor(i) {
-  const pal = palettes[palette];
-  if(palette==='spectrum') {
-    const h = (i*0.02 + t*0.1) % 360;
-    return hslToRgb(h, 90, 60);
-  }
-  const idx = Math.floor(i / 60) % pal.length;
-  const next = (idx+1) % pal.length;
-  const frac = (i/60) % 1;
-  return pal[idx].map((c,ci)=>Math.round(c + (pal[next][ci]-c)*frac));
-}
-
-function drawPoint(x, y, color, alpha) {
-  ctx.beginPath();
-  ctx.arc(x, y, 1.2, 0, Math.PI*2);
-  ctx.fillStyle = `rgba(${color[0]},${color[1]},${color[2]},${alpha})`;
-  ctx.fill();
-}
-
-function step() {
-  if(paused) return;
-  const stepsPerFrame = Math.round(speed * 3);
-  for(let s=0; s<stepsPerFrame; s++) {
-    const r = 0.35 * Math.min(W, H);
-    const px = cx + r * Math.sin(fx*t + phase) * Math.exp(-0.001*t);
-    const py = cy + r * Math.sin(fy*t) * Math.exp(-0.001*t);
-    if(attractor) {
-      const dx = attractor.x - px, dy = attractor.y - py;
-      const dist = Math.sqrt(dx*dx+dy*dy) + 1;
-      const force = 30 / dist;
-      points.push({ x: px + (dx/dist)*force, y: py + (dy/dist)*force });
-    } else {
-      points.push({x: px, y: py});
-    }
-    total++;
-    t += 0.01 * speed;
-  }
-  while(points.length > trail) points.shift();
-}
-
-function render() {
-  // Fade background
-  ctx.fillStyle = 'rgba(10, 10, 26, 0.08)';
-  ctx.fillRect(0, 0, W, H);
-
-  for(let i=0; i<points.length; i++) {
-    const p = points[i];
-    const alpha = i / points.length;
-    const color = getColor(i);
-    drawPoint(p.x, p.y, color, alpha * 0.9);
-  }
-
-  // Attractor indicator
-  if(attractor) {
-    ctx.beginPath();
-    ctx.arc(attractor.x, attractor.y, 6, 0, Math.PI*2);
-    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(attractor.x, attractor.y, 2, 0, Math.PI*2);
-    ctx.fillStyle = 'rgba(255,255,255,0.8)';
-    ctx.fill();
-  }
-
-  frames++;
-  const now = performance.now();
-  if(now - lastFpsTime > 1000) {
-    fps = frames;
-    frames = 0;
-    lastFpsTime = now;
-    document.getElementById('stats').textContent = `Points: ${total} | FPS: ${fps}`;
-  }
-}
-
-function loop() {
-  step();
-  render();
-  requestAnimationFrame(loop);
-}
-
-function init() {
+function resetPendulum() {
+  amplitudeX = Math.min(W, H) * 0.3;
+  amplitudeY = Math.min(W, H) * 0.3;
+  t = 0;
+  points = [];
   ctx.fillStyle = 'rgba(10, 10, 26, 1)';
   ctx.fillRect(0, 0, W, H);
-  points = [];
-  total = 0;
-  t = 0;
 }
 
-// Controls
-const bind = (id, key, parser=parseFloat) => {
-  const el = document.getElementById(id);
-  const val = document.getElementById(id+'Val');
-  el.addEventListener('input', () => {
-    const v = parser(el.value);
-    if(key==='damp') damp = v;
-    else if(key==='trail') trail = Math.round(v);
-    else if(key==='speed') speed = v;
-    else if(key==='fx') fx = v;
-    else if(key==='fy') fy = v;
-    else if(key==='phase') phase = v;
-    if(val) val.textContent = typeof v === 'number' ? (v<1&&v>0?v.toFixed(4):v.toFixed(2)) : el.value;
-  });
-};
-bind('fx','fx'); bind('fy','fy'); bind('phase','phase');
-bind('damp','damp'); bind('trail','trail'); bind('speed','speed');
+function randomize() {
+  document.getElementById('freqX').value = (Math.random() * 9.5 + 0.5).toFixed(1);
+  document.getElementById('freqY').value = (Math.random() * 9.5 + 0.5).toFixed(1);
+  document.getElementById('harmX').value = Math.floor(Math.random() * 16) / 2 + 0.5;
+  document.getElementById('harmY').value = Math.floor(Math.random() * 16) / 2 + 0.5;
+  document.getElementById('phase').value = (Math.random() * 6.28).toFixed(2);
+  document.getElementById('damping').value = (Math.random() * 0.015 + 0.98).toFixed(4);
+  const pals = Object.keys(palettes);
+  document.getElementById('palette').value = pals[Math.floor(Math.random() * pals.length)];
+  syncVars();
+  resetPendulum();
+}
 
-document.getElementById('palette').addEventListener('change', e => {
-  palette = e.target.value;
-  init();
+function syncVars() {
+  freqX = parseFloat(document.getElementById('freqX').value);
+  freqY = parseFloat(document.getElementById('freqY').value);
+  harmX = parseFloat(document.getElementById('harmX').value);
+  harmY = parseFloat(document.getElementById('harmY').value);
+  phase = parseFloat(document.getElementById('phase').value);
+  damping = parseFloat(document.getElementById('damping').value);
+  palette = document.getElementById('palette').value;
+}
+
+document.querySelectorAll('input, select').forEach(el => {
+  el.addEventListener('input', syncVars);
 });
 
-document.getElementById('clearBtn').addEventListener('click', init);
-
-document.getElementById('pauseBtn').addEventListener('click', () => {
-  paused = !paused;
-  document.getElementById('pauseBtn').textContent = paused ? 'Resume' : 'Pause';
+canvas.addEventListener('mousedown', (e) => {
+  attractX = e.clientX;
+  attractY = e.clientY;
+  attractStrength = 1;
 });
-
-document.getElementById('randomBtn').addEventListener('click', () => {
-  fx = 0.5 + Math.random()*5.5;
-  fy = 0.5 + Math.random()*5.5;
-  phase = Math.random()*6.28;
-  damp = 0.995 + Math.random()*0.005;
-  const pKeys = Object.keys(palettes);
-  palette = pKeys[Math.floor(Math.random()*pKeys.length)];
-  document.getElementById('fx').value = fx;
-  document.getElementById('fy').value = fy;
-  document.getElementById('phase').value = phase;
-  document.getElementById('damp').value = damp;
-  document.getElementById('fxVal').textContent = fx.toFixed(2);
-  document.getElementById('fyVal').textContent = fy.toFixed(2);
-  document.getElementById('phaseVal').textContent = phase.toFixed(2);
-  document.getElementById('dampVal').textContent = damp.toFixed(4);
-  document.getElementById('palette').value = palette;
-  init();
-});
-
-document.getElementById('saveBtn').addEventListener('click', () => {
-  const link = document.createElement('a');
-  link.download = 'harmonograph-' + Date.now() + '.png';
-  link.href = canvas.toDataURL();
-  link.click();
-});
-
-// Mouse interaction
-canvas.addEventListener('mousedown', e => {
-  const rect = canvas.getBoundingClientRect();
-  const x = e.clientX - rect.left, y = e.clientY - rect.top;
-  if(e.button === 2) {
-    attractor = null;
-    return;
+canvas.addEventListener('mousemove', (e) => {
+  if (attractX !== null) {
+    attractX = e.clientX;
+    attractY = e.clientY;
   }
-  dragging = true;
-  dragStart = {x: cx - x, y: cy - y};
 });
-
-canvas.addEventListener('mousemove', e => {
-  if(!dragging || !dragStart) return;
-  const rect = canvas.getBoundingClientRect();
-  const x = e.clientX - rect.left, y = e.clientY - rect.top;
-  cx = x + dragStart.x;
-  cy = y + dragStart.y;
-});
-
 canvas.addEventListener('mouseup', () => {
-  dragging = false;
-  dragStart = null;
+  attractX = null; attractY = null; attractStrength = 0;
+});
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') { e.preventDefault(); paused = !paused; }
 });
 
-canvas.addEventListener('contextmenu', e => e.preventDefault());
+function step() {
+  if (paused) return;
+  t += 0.008;
 
-canvas.addEventListener('click', e => {
-  if(dragging) return;
-  const rect = canvas.getBoundingClientRect();
-  const x = e.clientX - rect.left, y = e.clientY - rect.top;
-  attractor = {x, y};
-});
+  let x = amplitudeX * Math.sin(freqX * t + harmX * Math.sin(freqX * t * 0.3) + phase);
+  let y = amplitudeY * Math.sin(freqY * t + harmY * Math.cos(freqY * t * 0.3));
 
-window.addEventListener('keydown', e => {
-  if(e.code === 'Space') {
-    e.preventDefault();
-    paused = !paused;
-    document.getElementById('pauseBtn').textContent = paused ? 'Resume' : 'Pause';
+  if (attractX !== null) {
+    x += (attractX - cx - x) * 0.03 * attractStrength;
+    y += (attractY - cy - y) * 0.03 * attractStrength;
   }
-});
 
-init();
-loop();
+  amplitudeX *= damping;
+  amplitudeY *= damping;
+
+  penX = cx + x;
+  penY = cy + y;
+  points.push({ x: penX, y: penY, t: t });
+  if (points.length > 3000) points.shift();
+}
+
+function draw() {
+  if (points.length < 2) return;
+
+  ctx.lineWidth = 1.2;
+  ctx.lineCap = 'round';
+
+  // Fade trail
+  ctx.fillStyle = 'rgba(10, 10, 26, 0.015)';
+  ctx.fillRect(0, 0, W, H);
+
+  const len = points.length;
+  const maxLen = Math.min(len, 2000);
+  const start = len - maxLen;
+
+  for (let i = start + 1; i < len; i++) {
+    const p0 = points[i - 1];
+    const p1 = points[i];
+    const [r, g, b] = getColor(i - start, maxLen);
+    const alpha = Math.min(1, (i - start) / 100) * (i > len - 200 ? (len - i) / 200 : 1);
+    ctx.strokeStyle = `rgba(${r},${g},${b},${alpha})`;
+    ctx.beginPath();
+    ctx.moveTo(p0.x, p0.y);
+    ctx.lineTo(p1.x, p1.y);
+    ctx.stroke();
+  }
+
+  // Glow on pen
+  const glow = ctx.createRadialGradient(penX, penY, 0, penX, penY, 6);
+  const [gr, gg, gb] = getColor(len - start, maxLen);
+  glow.addColorStop(0, `rgba(${gr},${gg},${gb},0.8)`);
+  glow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(penX, penY, 6, 0, Math.PI * 2);
+  ctx.fill();
+
+  document.getElementById('trailCount').textContent = `${len} points`;
+}
+
+function animate() {
+  for (let i = 0; i < 4; i++) step();
+  draw();
+  requestAnimationFrame(animate);
+}
+
+// Fade-in initial
+ctx.fillStyle = 'rgba(10, 10, 26, 1)';
+ctx.fillRect(0, 0, W, H);
+
+// Build SVG download from current points
+function downloadSVG() {
+  if (points.length < 2) return;
+  let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}">\n`;
+  svg += `<rect width="${W}" height="${H}" fill="#0a0a1a"/>\n`;
+  const len = points.length;
+  for (let i = 1; i < len; i++) {
+    const p0 = points[i - 1], p1 = points[i];
+    const [r, g, b] = getColor(i, len);
+    const alpha = 0.7;
+    svg += `<line x1="${p0.x.toFixed(1)}" y1="${p0.y.toFixed(1)}" x2="${p1.x.toFixed(1)}" y2="${p1.y.toFixed(1)}" stroke="rgb(${r},${g},${b})" stroke-width="1" stroke-opacity="${alpha}" stroke-linecap="round"/>\n`;
+  }
+  svg += `</svg>`;
+  const blob = new Blob([svg], { type: 'image/svg+xml' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `harmonograph-${Date.now()}.svg`; a.click();
+  URL.revokeObjectURL(url);
+}
+
+resetPendulum();
+animate();
 </script>
 </body>
 </html>
