@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Thermal Bloom</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #050508;
+    overflow: hidden;
+    font-family: 'Courier New', monospace;
+    color: #aaa;
+    cursor: crosshair;
+  }
+  canvas { display: block; }
+  #ui {
+    position: fixed;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+    z-index: 10;
+    pointer-events: none;
+  }
+  #title {
+    font-size: 22px;
+    font-weight: bold;
+    background: linear-gradient(90deg, #f44, #f84, #ff4, #f84, #f44);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    letter-spacing: 4px;
+    text-shadow: none;
+  }
+  #subtitle {
+    font-size: 11px;
+    color: #555;
+    margin-top: 4px;
+  }
+  #controls {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 12px;
+    z-index: 10;
+    flex-wrap: wrap;
+    justify-content: center;
+    pointer-events: all;
+  }
+  .btn {
+    background: rgba(20, 10, 5, 0.8);
+    border: 1px solid rgba(255, 100, 30, 0.3);
+    color: #f84;
+    padding: 6px 14px;
+    font-family: 'Courier New', monospace;
+    font-size: 12px;
+    cursor: pointer;
+    border-radius: 4px;
+    transition: all 0.2s;
+  }
+  .btn:hover {
+    background: rgba(255, 80, 20, 0.15);
+    border-color: rgba(255, 100, 30, 0.7);
+    color: #fa6;
+  }
+  .btn.active {
+    background: rgba(255, 80, 20, 0.2);
+    border-color: #f84;
+    color: #ffa;
+  }
+  #stats {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    font-size: 11px;
+    color: #444;
+    text-align: right;
+    z-index: 10;
+    pointer-events: none;
+  }
+  #hint {
+    position: fixed;
+    bottom: 60px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 11px;
+    color: #333;
+    z-index: 10;
+    pointer-events: none;
+    transition: opacity 2s;
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="ui">
+  <div id="title">THERMAL BLOOM</div>
+  <div id="subtitle">move mouse to warm · click to burst · scroll for heat</div>
+</div>
+<div id="stats"></div>
+<div id="hint">keys 1-4 switch palettes · SPACE burst · R regenerate</div>
+<div id="controls">
+  <button class="btn active" data-palette="0">🔥 Inferno</button>
+  <button class="btn" data-palette="1">🌊 Cool Heat</button>
+  <button class="btn" data-palette="2">🌿 Aurora Heat</button>
+  <button class="btn" data-palette="3">⚪ Mono</button>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let W, H;
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// Simplex-like noise (simplified 2D)
+const perm = new Uint8Array(512);
+const grad = [[1,1],[-1,1],[1,-1],[-1,-1],[1,0],[-1,0],[0,1],[0,-1]];
+(function seed() {
+  const p = new Uint8Array(256);
+  for (let i = 0; i < 256; i++) p[i] = i;
+  for (let i = 255; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [p[i], p[j]] = [p[j], p[i]];
+  }
+  for (let i = 0; i < 512; i++) perm[i] = p[i & 255];
+})();
+
+function noise2D(x, y) {
+  const X = Math.floor(x) & 255, Y = Math.floor(y) & 255;
+  const xf = x - Math.floor(x), yf = y - Math.floor(y);
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const aa = perm[perm[X] + Y], ba = perm[perm[X + 1] + Y];
+  const ab = perm[perm[X] + Y + 1], bb = perm[perm[X + 1] + Y + 1];
+  const g00 = grad[aa & 7], g10 = grad[ba & 7], g01 = grad[ab & 7], g11 = grad[bb & 7];
+  const n00 = g00[0] * xf + g00[1] * yf;
+  const n10 = g10[0] * (xf - 1) + g10[1] * yf;
+  const n01 = g01[0] * xf + g01[1] * (yf - 1);
+  const n11 = g11[0] * (xf - 1) + g11[1] * (yf - 1);
+  const nx0 = n00 + u * (n10 - n00), nx1 = n01 + u * (n11 - n01);
+  return nx0 + v * (nx1 - nx0);
+}
+
+function fbm(x, y, octaves = 4) {
+  let val = 0, amp = 0.5, freq = 1;
+  for (let i = 0; i < octaves; i++) {
+    val += amp * noise2D(x * freq, y * freq);
+    amp *= 0.5; freq *= 2.1;
+  }
+  return val;
+}
+
+// Palette system
+const palettes = [
+  { // Inferno — warm reds to gold
+    name: 'Inferno',
+    bg: [5, 3, 2],
+    colors: (t) => {
+      // t: 0=cool dark → 1=hot white
+      const r = Math.min(255, t * 400);
+      const g = Math.max(0, Math.min(255, (t - 0.3) * 300));
+      const b = Math.max(0, Math.min(200, (t - 0.7) * 500));
+      return [r, g, b];
+    }
+  },
+  { // Cool Heat — teal to warm white
+    name: 'Cool Heat',
+    bg: [2, 3, 5],
+    colors: (t) => {
+      const r = Math.min(255, t * 350);
+      const g = Math.min(255, 80 + t * 250);
+      const b = Math.min(255, 120 + t * 200);
+      return [r, g, b];
+    }
+  },
+  { // Aurora Heat — green-cyan-purple warm
+    name: 'Aurora Heat',
+    bg: [2, 3, 4],
+    colors: (t) => {
+      const r = Math.min(255, t * 400);
+      const g = Math.min(255, 50 + t * 350);
+      const b = Math.min(255, 100 + t * 250);
+      return [r, g, b];
+    }
+  },
+  { // Mono Heat — grayscale with warm center
+    name: 'Mono',
+    bg: [3, 3, 3],
+    colors: (t) => {
+      const v = Math.min(255, t * 400);
+      return [v, v, v];
+    }
+  }
+];
+
+// Particle system
+const MAX_PARTICLES = 2000;
+let particles = [];
+let currentPalette = 0;
+let heatLevel = 1.0; // 0.2 to 3.0
+let mouse = { x: W / 2, y: H / 2, active: false };
+let time = 0;
+
+class Particle {
+  constructor(x, y, burst = false) {
+    this.x = x !== undefined ? x : Math.random() * W;
+    this.y = y !== undefined ? y : Math.random() * H;
+    this.vx = (Math.random() - 0.5) * 0.5;
+    this.vy = (Math.random() - 0.5) * 0.5;
+    this.life = 1.0;
+    this.decay = 0.0008 + Math.random() * 0.003;
+    this.size = 1.2 + Math.random() * 2.5;
+    this.heat = Math.random(); // 0=cool → 1=hot
+    this.phase = Math.random() * Math.PI * 2;
+    if (burst) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 1 + Math.random() * 4;
+      this.vx = Math.cos(angle) * speed;
+      this.vy = Math.sin(angle) * speed;
+      this.life = 0.9 + Math.random() * 0.1;
+      this.heat = 0.6 + Math.random() * 0.4;
+      this.size = 1.5 + Math.random() * 3;
+    }
+  }
+
+  update(dt) {
+    // FBM noise-driven flow
+    const scale = 0.003 * heatLevel;
+    const n1 = fbm(this.x * scale + time * 0.3, this.y * scale, 4);
+    const n2 = fbm(this.x * scale + 100, this.y * scale + time * 0.3, 4);
+    const angle = n1 * Math.PI * 4;
+    const strength = n2 * 0.6;
+
+    this.vx += Math.cos(angle) * strength * 0.15 * dt;
+    this.vy += Math.sin(angle) * strength * 0.15 * dt;
+
+    // Heat rises slightly
+    this.vy -= 0.008 * heatLevel * dt;
+
+    // Mouse heat attraction
+    if (mouse.active) {
+      const dx = mouse.x - this.x, dy = mouse.y - this.y;
+      const dist = Math.sqrt(dx * dx + dy * dy) + 1;
+      const radius = 200;
+      if (dist < radius) {
+        const force = (1 - dist / radius) * 0.5 * dt;
+        this.vx += (dx / dist) * force;
+        this.vy += (dy / dist) * force;
+        this.heat = Math.min(1, this.heat + force * 0.5);
+      }
+    }
+
+    // Damping
+    this.vx *= 0.985;
+    this.vy *= 0.985;
+
+    // Speed clamp
+    const speed = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
+    const maxSpeed = 3.5 * heatLevel;
+    if (speed > maxSpeed) {
+      this.vx = (this.vx / speed) * maxSpeed;
+      this.vy = (this.vy / speed) * maxSpeed;
+    }
+
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+
+    // Life & heat decay
+    this.life -= this.decay * dt;
+    this.heat = Math.max(0, this.heat - 0.001 * dt);
+
+    // Wrap edges
+    if (this.x < -10) this.x = W + 10;
+    if (this.x > W + 10) this.x = -10;
+    if (this.y < -10) this.y = H + 10;
+    if (this.y > H + 10) this.y = -10;
+
+    return this.life > 0;
+  }
+
+  draw(ctx) {
+    const pal = palettes[currentPalette];
+    const t = this.heat * this.life;
+    const [r, g, b] = pal.colors(t);
+    const alpha = t * 0.8;
+    const sz = this.size * (0.5 + t * 0.8);
+
+    // Glow
+    const grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, sz * 3);
+    grad.addColorStop(0, `rgba(${r},${g},${b},${alpha})`);
+    grad.addColorStop(0.3, `rgba(${r},${g},${b},${alpha * 0.4})`);
+    grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(this.x - sz * 3, this.y - sz * 3, sz * 6, sz * 6);
+
+    // Core
+    ctx.fillStyle = `rgba(${Math.min(255,r+50)},${Math.min(255,g+50)},${Math.min(255,b+50)},${alpha})`;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, sz * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function init() {
+  particles = [];
+  for (let i = 0; i < MAX_PARTICLES; i++) {
+    particles.push(new Particle());
+  }
+}
+
+function burst(x, y, count = 80) {
+  for (let i = 0; i < count; i++) {
+    if (particles.length < MAX_PARTICLES + 200) {
+      particles.push(new Particle(x, y, true));
+    }
+  }
+}
+
+// Input
+canvas.addEventListener('mousemove', (e) => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+  mouse.active = true;
+});
+canvas.addEventListener('mouseleave', () => { mouse.active = false; });
+canvas.addEventListener('mousedown', (e) => {
+  if (e.button === 0) burst(e.clientX, e.clientY, 60);
+});
+canvas.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  burst(e.clientX, e.clientY, 100);
+});
+window.addEventListener('wheel', (e) => {
+  heatLevel = Math.max(0.2, Math.min(3.0, heatLevel - e.deltaY * 0.001));
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.key >= '1' && e.key <= '4') {
+    setPalette(parseInt(e.key) - 1);
+  }
+  if (e.key === ' ') { e.preventDefault(); burst(W / 2, H / 2, 150); }
+  if (e.key === 'r' || e.key === 'R') { init(); }
+});
+
+document.querySelectorAll('.btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    setPalette(parseInt(btn.dataset.palette));
+  });
+});
+
+function setPalette(p) {
+  currentPalette = p;
+  document.querySelectorAll('.btn').forEach((b, i) => {
+    b.classList.toggle('active', i === p);
+  });
+}
+
+// Fade hint
+setTimeout(() => {
+  const hint = document.getElementById('hint');
+  if (hint) hint.style.opacity = '0';
+}, 6000);
+
+// Main loop
+let last = performance.now();
+let frameCount = 0;
+let fps = 60;
+let fpsTimer = 0;
+
+function animate(now) {
+  const rawDt = (now - last) / 16.667;
+  const dt = Math.min(rawDt, 3);
+  last = now;
+  time += 0.005 * dt;
+
+  // FPS counter
+  frameCount++;
+  fpsTimer += rawDt;
+  if (fpsTimer > 60) {
+    fps = Math.round(frameCount / fpsTimer * 60);
+    frameCount = 0; fpsTimer = 0;
+  }
+
+  // Fade background for trails
+  const pal = palettes[currentPalette];
+  const fadeAlpha = 0.04 + (1 - heatLevel) * 0.03;
+  ctx.fillStyle = `rgba(${pal.bg[0]},${pal.bg[1]},${pal.bg[2]},${fadeAlpha})`;
+  ctx.fillRect(0, 0, W, H);
+
+  // Update & draw
+  particles = particles.filter(p => p.update(dt));
+  // Replenish
+  while (particles.length < MAX_PARTICLES) {
+    particles.push(new Particle());
+  }
+
+  // Sort by heat for draw order (hot on top)
+  particles.sort((a, b) => a.heat - b.heat);
+  for (const p of particles) p.draw(ctx);
+
+  // Mouse glow indicator
+  if (mouse.active) {
+    const mGrad = ctx.createRadialGradient(mouse.x, mouse.y, 0, mouse.x, mouse.y, 40);
+    mGrad.addColorStop(0, `rgba(255,200,100,0.06)`);
+    mGrad.addColorStop(1, `rgba(255,100,30,0)`);
+    ctx.fillStyle = mGrad;
+    ctx.fillRect(mouse.x - 40, mouse.y - 40, 80, 80);
+  }
+
+  // Stats
+  document.getElementById('stats').innerHTML =
+    `particles: ${particles.length}<br>heat: ${heatLevel.toFixed(1)}<br>fps: ${fps}`;
+
+  requestAnimationFrame(animate);
+}
+
+init();
+// Fill background initially
+ctx.fillStyle = '#050508';
+ctx.fillRect(0, 0, W, H);
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
