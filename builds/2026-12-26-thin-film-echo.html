@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Thin Film Echo — Aether Lab</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    background: #05050f;
+    color: #ccc;
+    font-family: 'Courier New', monospace;
+    height: 100%;
+    overflow: hidden;
+  }
+  #app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 20px;
+    background: rgba(0,0,0,0.5);
+    border-bottom: 1px solid #1a1a2e;
+    z-index: 2;
+  }
+  h1 {
+    font-size: 16px;
+    background: linear-gradient(135deg, #6cf, #f8a);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .controls {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .btn {
+    background: rgba(100,200,255,0.1);
+    border: 1px solid rgba(100,200,255,0.2);
+    color: #6cf;
+    padding: 4px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 11px;
+    transition: all 0.2s;
+  }
+  .btn:hover {
+    background: rgba(100,200,255,0.2);
+    border-color: rgba(100,200,255,0.5);
+  }
+  .btn.active {
+    background: rgba(255,136,255,0.15);
+    border-color: rgba(255,136,255,0.4);
+    color: #f8a;
+  }
+  label {
+    font-size: 11px;
+    color: #777;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  input[type="range"] {
+    accent-color: #f8a;
+    width: 80px;
+  }
+  #canvas {
+    flex: 1;
+    display: block;
+    cursor: crosshair;
+  }
+  .hint {
+    position: fixed;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 11px;
+    color: #444;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>🫧 Thin Film Echo</h1>
+    <div class="controls">
+      <label>Blobs
+        <input type="range" id="blobCount" min="2" max="8" value="4">
+      </label>
+      <label>Complexity
+        <input type="range" id="complexity" min="2" max="6" value="3">
+      </label>
+      <label>Speed
+        <input type="range" id="speed" min="1" max="10" value="4">
+      </label>
+      <button class="btn" id="modeBtn">Mode: Flow</button>
+      <button class="btn" id="resetBtn">Reset</button>
+      <button class="btn" id="pauseBtn">Pause</button>
+    </div>
+  </header>
+  <canvas id="canvas"></canvas>
+  <div class="hint">Click to place disturbance · Drag to attract film · Scroll to zoom thickness</div>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+let W, H, DPR = Math.min(window.devicePixelRatio || 1, 2);
+function resize() {
+  const rect = canvas.getBoundingClientRect();
+  W = rect.width;
+  H = rect.height;
+  canvas.width = W * DPR;
+  canvas.height = H * DPR;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+resize();
+window.addEventListener('resize', resize);
+
+// State
+let blobCount = 4;
+let complexity = 3;
+let speed = 4;
+let thickness = 400; // nm
+let mode = 0; // 0=flow, 1=pulse, 2=orbit
+const modes = ['Flow', 'Pulse', 'Orbit'];
+let paused = false;
+let mouse = { x: W/2, y: H/2, down: false };
+let disturbances = [];
+
+// Thin film interference -> RGB
+// Simplified: use phase from optical path difference, sample 3 wavelengths
+function thinFilmColor(t) {
+  // t is normalized thickness * wavelength scale
+  const wavelengths = [450, 540, 700]; // blue, green, red nm
+  const intensity = [];
+  for (let i = 0; i < 3; i++) {
+    const phase = (4 * Math.PI * thickness * 1.0) / wavelengths[i] + t;
+    // Two-beam interference with slight phase shift for realism
+    const delta = phase % (2 * Math.PI);
+    intensity.push(0.5 + 0.5 * Math.cos(delta));
+  }
+  return intensity;
+}
+
+class Blob {
+  constructor() {
+    this.x = Math.random() * W;
+    this.y = Math.random() * H;
+    this.baseX = this.x;
+    this.baseY = this.y;
+    this.radius = 80 + Math.random() * 200;
+    this.baseRadius = this.radius;
+    this.phase = Math.random() * Math.PI * 2;
+    this.speed = 0.3 + Math.random() * 0.7;
+    this.amp = 0.3 + Math.random() * 0.7;
+    this.harmonics = [];
+    for (let i = 0; i < complexity; i++) {
+      this.harmonics.push({
+        amp: (0.3 / (i + 1)) * (0.5 + Math.random()),
+        freq: 2 + Math.random() * 4,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+    this.orbitAmp = 0;
+    this.orbitFreq = 0;
+    this.orbitPhase = Math.random() * Math.PI * 2;
+  }
+
+  update(t) {
+    const s = speed * 0.2;
+    this.phase += 0.01 * s;
+    if (mode === 0) { // flow
+      this.x = this.baseX + Math.sin(this.phase * this.speed + this.harmonics[0].phase) * this.radius * this.amp;
+      this.y = this.baseY + Math.cos(this.phase * this.speed * 0.7 + this.harmonics[1].phase) * this.radius * this.amp;
+    } else if (mode === 1) { // pulse
+      this.radius = this.baseRadius * (1 + 0.3 * Math.sin(this.phase * this.speed));
+      this.x = this.baseX + Math.sin(this.phase * 0.3) * 30;
+      this.y = this.baseY + Math.cos(this.phase * 0.4) * 30;
+    } else { // orbit
+      this.x = this.baseX + Math.cos(this.phase * this.speed * 0.5) * this.radius;
+      this.y = this.baseY + Math.sin(this.phase * this.speed * 0.5) * this.radius * 0.6;
+    }
+
+    // Mouse attraction
+    if (mouse.down) {
+      const dx = mouse.x - this.x;
+      const dy = mouse.y - this.y;
+      const d = Math.hypot(dx, dy) + 1;
+      const f = Math.min(80 / d, 40);
+      this.x += (dx / d) * f * 0.1;
+      this.y += (dy / d) * f * 0.1;
+    }
+  }
+
+  dist(x, y) {
+    const dx = x - this.x;
+    const dy = y - this.y;
+    return Math.hypot(dx, dy);
+  }
+
+  influence(x, y, t) {
+    const dx = x - this.x;
+    const dy = y - this.y;
+    const d = Math.hypot(dx, dy) + 0.001;
+    const maxD = this.radius * 2.5;
+    if (d > maxD) return 0;
+    const falloff = 1 - d / maxD;
+    let angle = Math.atan2(dy, dx) + this.phase;
+    let wave = 0;
+    for (const h of this.harmonics) {
+      wave += h.amp * Math.sin(d * 0.02 * h.freq + t + h.phase);
+    }
+    return falloff * (0.5 + 0.5 * wave);
+  }
+}
+
+let blobs = [];
+function initBlobs() {
+  blobs = [];
+  for (let i = 0; i < blobCount; i++) blobs.push(new Blob());
+}
+initBlobs();
+
+// ImageData renderer
+let imageData, pixels;
+
+function render(t) {
+  if (!imageData || imageData.width !== canvas.width || imageData.height !== canvas.height) {
+    imageData = ctx.createImageData(canvas.width, canvas.height);
+    pixels = imageData.data;
+  }
+
+  const w = canvas.width;
+  const h = canvas.height;
+  const tSec = t * 0.001;
+
+  // Process disturbances
+  for (let i = disturbances.length - 1; i >= 0; i--) {
+    disturbances[i].life -= 0.005 * speed;
+    if (disturbances[i].life <= 0) disturbances.splice(i, 1);
+  }
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = (y * w + x) * 4;
+
+      // Sample all blob influences
+      let totalInfluence = 0;
+      let localT = 0;
+      for (const b of blobs) {
+        const inf = b.influence(x, y, tSec);
+        totalInfluence += inf;
+        localT += inf * (b.phase + tSec * 0.5);
+      }
+
+      // Disturbance boost
+      for (const d of disturbances) {
+        const dist = Math.hypot(x - d.x, y - d.y);
+        const radius = d.radius * DPR;
+        if (dist < radius) {
+          const falloff = 1 - dist / radius;
+          totalInfluence += falloff * d.life * 2;
+          localT += falloff * d.life * 3;
+        }
+      }
+
+      // Normalize
+      totalInfluence = Math.min(totalInfluence, 1);
+
+      // Thin film color from influence
+      const color = thinFilmColor(localT * 4 + totalInfluence * 2);
+
+      // Darken background by influence (more influence = brighter/more colorful)
+      const brightness = 0.02 + totalInfluence * 0.9;
+
+      // Apply with slight vignette from center
+      const cx = (x / w - 0.5) * 2;
+      const cy = (y / h - 0.5) * 2;
+      const vignette = 1 - (cx * cx + cy * cy) * 0.25;
+
+      pixels[idx]     = Math.min(255, color[0] * 255 * brightness * vignette); // R
+      pixels[idx + 1] = Math.min(255, color[1] * 255 * brightness * vignette); // G
+      pixels[idx + 2] = Math.min(255, color[2] * 255 * brightness * vignette); // B
+      pixels[idx + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(imageData, 0, 0);
+}
+
+let lastTime = 0;
+function loop(t) {
+  if (!paused) {
+    for (const b of blobs) b.update(t * 0.001);
+    render(t);
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// Events
+canvas.addEventListener('mousedown', (e) => {
+  mouse.down = true;
+  mouse.x = e.offsetX;
+  mouse.y = e.offsetY;
+});
+canvas.addEventListener('mousemove', (e) => {
+  mouse.x = e.offsetX;
+  mouse.y = e.offsetY;
+});
+canvas.addEventListener('mouseup', () => mouse.down = false);
+canvas.addEventListener('mouseleave', () => mouse.down = false);
+
+canvas.addEventListener('click', (e) => {
+  disturbances.push({
+    x: e.offsetX * DPR,
+    y: e.offsetY * DPR,
+    radius: 100 + Math.random() * 150,
+    life: 1
+  });
+  if (disturbances.length > 8) disturbances.shift();
+});
+
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  thickness = Math.max(50, Math.min(1200, thickness + (e.deltaY > 0 ? 30 : -30)));
+}, { passive: false });
+
+document.getElementById('blobCount').addEventListener('input', (e) => {
+  blobCount = parseInt(e.target.value);
+  initBlobs();
+});
+document.getElementById('complexity').addEventListener('input', (e) => {
+  complexity = parseInt(e.target.value);
+  initBlobs();
+});
+document.getElementById('speed').addEventListener('input', (e) => {
+  speed = parseInt(e.target.value);
+});
+document.getElementById('modeBtn').addEventListener('click', (e) => {
+  mode = (mode + 1) % modes.length;
+  e.target.textContent = 'Mode: ' + modes[mode];
+});
+document.getElementById('resetBtn').addEventListener('click', () => {
+  thickness = 400;
+  disturbances = [];
+  initBlobs();
+});
+document.getElementById('pauseBtn').addEventListener('click', (e) => {
+  paused = !paused;
+  e.target.textContent = paused ? 'Play' : 'Pause';
+  e.target.classList.toggle('active', paused);
+});
+
+// Touch support
+canvas.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  const touch = e.touches[0];
+  const rect = canvas.getBoundingClientRect();
+  mouse.down = true;
+  mouse.x = touch.clientX - rect.left;
+  mouse.y = touch.clientY - rect.top;
+  disturbances.push({
+    x: mouse.x * DPR,
+    y: mouse.y * DPR,
+    radius: 120,
+    life: 1
+  });
+  if (disturbances.length > 8) disturbances.shift();
+}, { passive: false });
+canvas.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  const touch = e.touches[0];
+  const rect = canvas.getBoundingClientRect();
+  mouse.x = touch.clientX - rect.left;
+  mouse.y = touch.clientY - rect.top;
+}, { passive: false });
+canvas.addEventListener('touchend', () => mouse.down = false);
+</script>
+</body>
+</html>
