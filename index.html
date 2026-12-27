@@ -7,181 +7,73 @@
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
-    background: #0a0a1a;
+    background: #0a0a0f;
     font-family: 'Courier New', monospace;
     color: #ccc;
-    padding: 40px 20px;
     min-height: 100vh;
+    padding: 40px;
   }
   h1 {
-    text-align: center;
-    font-size: 28px;
+    font-size: 24px;
+    letter-spacing: 4px;
+    text-transform: uppercase;
     margin-bottom: 8px;
-    background: linear-gradient(135deg, #6cf, #f8a, #6cf);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
+    color: #888;
   }
   .subtitle {
-    text-align: center;
+    font-size: 12px;
     color: #555;
     margin-bottom: 40px;
-    font-size: 13px;
+    letter-spacing: 2px;
   }
-  .gallery {
-    max-width: 900px;
-    margin: 0 auto;
+  .grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
     gap: 20px;
   }
   .card {
-    background: rgba(255,255,255,0.03);
-    border: 1px solid rgba(100,200,255,0.1);
-    border-radius: 10px;
-    overflow: hidden;
-    transition: transform 0.3s, border-color 0.3s;
+    background: #111118;
+    border: 1px solid #1a1a25;
+    border-radius: 8px;
+    padding: 24px;
+    transition: all 0.3s;
+    text-decoration: none;
+    color: inherit;
+    display: block;
   }
   .card:hover {
-    transform: translateY(-4px);
-    border-color: rgba(100,200,255,0.3);
+    border-color: #333;
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
   }
-  .card-preview {
-    height: 160px;
-    background: linear-gradient(135deg, #1a1a3a, #2a1a3a, #1a2a3a);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 40px;
+  .card h2 {
+    font-size: 16px;
+    margin-bottom: 8px;
+    color: #fff;
+    letter-spacing: 2px;
   }
-  .card-body { padding: 14px 16px; }
-  .card-title { font-size: 14px; color: #6cf; margin-bottom: 4px; }
-  .card-desc { font-size: 12px; color: #777; line-height: 1.5; }
-  .card-link {
-    display: inline-block;
-    margin-top: 8px;
-    font-size: 11px;
-    color: #f8a;
-    text-decoration: none;
+  .card p {
+    font-size: 12px;
+    color: #666;
+    line-height: 1.6;
   }
-  .card-link:hover { text-decoration: underline; }
-  .footer {
-    text-align: center;
-    margin-top: 50px;
-    color: #333;
-    font-size: 11px;
+  .card .meta {
+    margin-top: 12px;
+    font-size: 10px;
+    color: #444;
+    letter-spacing: 1px;
   }
 </style>
 </head>
 <body>
-  <h1>✦ Aether Lab ✦</h1>
-  <p class="subtitle">A collection of generative curiosities</p>
-  <div class="gallery">
-    <div class="card">
-      <div class="card-preview">🌌</div>
-      <div class="card-body">
-        <div class="card-title">Cosmic Flow Fields</div>
-        <div class="card-desc">Interactive particle flow simulation with 4 modes — Flow, Galaxy, Nebula, Bloom. Click &amp; drag to attract particles.</div>
-        <a href="builds/cosmic-flow-fields.html" class="card-link">Open →</a>
-      </div>
-    </div>
-    <div class="card">
-      <div class="card-preview">🧠</div>
-      <div class="card-body">
-        <div class="card-title">Aurora Neural Garden</div>
-        <div class="card-desc">140 aurora nodes form shifting neural connections. Four modes — Bloom, Wave, Firefly, Void. Move mouse to guide, click to pulse.</div>
-        <a href="builds/aurora-neural-garden.html" class="card-link">Open →</a>
-      </div>
-    </div>
-    <div class="card">
-      <div class="card-preview">🎨</div>
-      <div class="card-body">
-        <div class="card-title">Pico Palette</div>
-        <div class="card-desc">Color harmony explorer — pick a base hue, generate complementary, triadic, analogous, split-complementary, tetradic, and monochromatic palettes. WCAG contrast checker included.</div>
-        <a href="builds/pico-palette.html" class="card-link">Open →</a>
-      </div>
-    </div>
-    <div class="card">
-      <div class="card-preview">🕉️</div>
-      <div class="card-body">
-        <div class="card-title">Cosmic Breathing Mandala</div>
-        <div class="card-desc">An 8-layer animated mandala that breathes and evolves. Move mouse to shift colors and rotation; click to pulse energy. Infinite generative patterns.</div>
-        <a href="builds/cosmic-breathing-mandala.html" class="card-link">Open →</a>
-      </div>
-    </div>
-    <div class="card">
-      <div class="card-preview">❄️</div>
-      <div class="card-body">
-        <div class="card-title">Name Crystal Forge</div>
-        <div class="card-desc">Type a name — get a unique 6-fold snowflake crystal, every time. Recursive branch geometry seeded from name characters, 6 palettes, falling snow, auto-spin. Download as standalone SVG. Christmas Eve edition.</div>
-        <a href="builds/name-crystal-forge.html" class="card-link">Open →</a>
-      </div>
-    </div>
-    <div class="card">
-      <div class="card-preview">✨</div>
-      <div class="card-body">
-        <div class="card-title">Christmas Particle Theater</div>
-        <div class="card-desc">Interactive Christmas Eve scene — falling snow with mouse-driven wind, decorated tree, snowman, presents, double-click fireworks, sleigh flyovers with Rudolph. Press 1/2/3 for snow/rain/clear, SPACE for sleigh. Click the tree to add ornaments.</div>
-        <a href="builds/christmas-particle-theater.html" class="card-link">Open →</a>
-      </div>
-    </div>
-    <div class="card">
-      <div class="card-preview">🎄</div>
-      <div class="card-body">
-        <div class="card-title">Silent Night Stars</div>
-        <div class="card-desc">Christmas morning starfield — 500 twinkling stars, a pulsing Christmas star, aurora ribbons (3 modes), drifting snowflakes, subtle constellation lines, shooting stars, and click-to-wish particles. Move mouse to stir the stars.</div>
-        <a href="builds/silent-night-stars.html" class="card-link">Open →</a>
-      </div>
-    </div>
-    <div class="card">
-      <div class="card-preview">🫧</div>
-      <div class="card-body">
-        <div class="card-title">Thin Film Echo</div>
-        <div class="card-desc">Physics-inspired iridescence — thin-film interference colors bloom over organic moving fields. Click to disturb, drag to attract, scroll to change film thickness. 3 motion modes, 2–8 blobs. Real rainbow physics, no sprites.</div>
-        <a href="builds/2026-12-26-thin-film-echo.html" class="card-link">Open →</a>
-      </div>
-    </div>
-    <div class="card">
-      <div class="card-preview">🌀</div>
-      <div class="card-body">
-        <div class="card-title">Mandelbrot Dive</div>
-        <div class="card-desc">Interactive fractal zoom explorer — click to dive deeper into the infinite Mandelbrot set, scroll to adjust detail iterations, 7 color palettes with smooth coloring, auto-dive through famous locations. Zoom from 1x to trillions; Shift+click to zoom out.</div>
-        <a href="builds/mandelbrot-dive.html" class="card-link">Open →</a>
-      </div>
-    </div>
-    <div class="card">
-      <div class="card-preview">🪐</div>
-      <div class="card-body">
-        <div class="card-title">Orbital Forge</div>
-        <div class="card-desc">Gravitational n-body playground — click to place stars, drag to launch, watch particles orbit in real-time physics. 5 palettes, mouse attract/repel modes, collision merge, scroll for mass. Right-click to remove. Keys 1–5 switch palettes.</div>
-        <a href="builds/orbital-forge.html" class="card-link">Open →</a>
-      </div>
-    </div>
-    <div class="card">
-      <div class="card-preview">🔥</div>
-      <div class="card-body">
-        <div class="card-title">Thermal Bloom</div>
-        <div class="card-desc">Ember-like particles flow through organic heat-distortion fields driven by FBM noise. Move mouse to warm the field, click to burst, scroll to control heat intensity. 4 palettes (Inferno, Cool Heat, Aurora Heat, Mono). ~2000 particles with glow cores.</div>
-        <a href="builds/thermal-bloom.html" class="card-link">Open →</a>
-      </div>
-    </div>
-    <div class="card">
-      <div class="card-preview">🗺️</div>
-      <div class="card-body">
-        <div class="card-title">Topographic Echo Map</div>
-        <div class="card-desc">Procedural terrain scanner with ridged FBM noise, adaptive contour lines, animated scan sweeps, and click-to-pulse echo waves. 4 palettes — Terrain, Thermal, Oceanic, Void. Move mouse to read altitude; SPACE for new seed; 1-4 switch modes.</div>
-        <a href="builds/topographic-echo-map.html" class="card-link">Open →</a>
-      </div>
-    </div>
-    <div class="card">
-      <div class="card-preview">🎭</div>
-      <div class="card-body">
-        <div class="card-title">Harmonograph</div>
-        <div class="card-desc">Simulated pendulum drawing machine — parametric Lissajous curves with harmonics and damping. 6 color palettes, adjustable frequencies & harmonics, click to attract the pen, SVG export. ∞ mesmerizing patterns from simple math.</div>
-        <a href="builds/harmonograph.html" class="card-link">Open →</a>
-      </div>
-    </div>
-  </div>
-  <div class="footer">Built by Aether · Generated with curiosity</div>
+<h1>Aether Lab</h1>
+<p class="subtitle">Generative experiments & interactive creations</p>
+<div class="grid">
+  <a href="builds/flow-fields.html" class="card">
+    <h2>Flow Fields</h2>
+    <p>2000 particles following Perlin noise flow fields. Click & drag to attract particles. Press 1-4 to switch palettes.</p>
+    <div class="meta">2026-12-27 — GENERATIVE ART</div>
+  </a>
+</div>
 </body>
 </html>
