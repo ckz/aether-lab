@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cymatic Resonance Chamber</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a0f;
+    font-family: 'Courier New', monospace;
+    color: #ccc;
+    overflow: hidden;
+    height: 100vh;
+  }
+  canvas {
+    display: block;
+    cursor: crosshair;
+  }
+  .panel {
+    position: fixed;
+    top: 20px;
+    left: 20px;
+    background: rgba(10, 10, 20, 0.85);
+    border: 1px solid #2a2a3a;
+    border-radius: 8px;
+    padding: 20px;
+    font-size: 12px;
+    z-index: 10;
+    backdrop-filter: blur(10px);
+    min-width: 240px;
+  }
+  .panel h1 {
+    font-size: 14px;
+    letter-spacing: 3px;
+    color: #aaa;
+    margin-bottom: 4px;
+    text-transform: uppercase;
+  }
+  .panel .subtitle {
+    font-size: 10px;
+    color: #555;
+    margin-bottom: 16px;
+    letter-spacing: 2px;
+  }
+  .control {
+    margin-bottom: 14px;
+  }
+  .control label {
+    display: block;
+    font-size: 10px;
+    color: #777;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .control input[type="range"] {
+    width: 100%;
+    background: transparent;
+    -webkit-appearance: none;
+  }
+  .control input[type="range"]::-webkit-slider-track {
+    background: #1a1a2a;
+    height: 4px;
+    border-radius: 2px;
+  }
+  .control input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px;
+    height: 14px;
+    background: #666;
+    border-radius: 50%;
+    margin-top: -5px;
+    cursor: pointer;
+  }
+  .value {
+    display: inline-block;
+    color: #999;
+    font-size: 11px;
+    margin-top: 4px;
+  }
+  .btn {
+    background: #1a1a2a;
+    border: 1px solid #333;
+    color: #999;
+    padding: 8px 14px;
+    font-size: 11px;
+    cursor: pointer;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    border-radius: 4px;
+    margin-right: 6px;
+    margin-top: 6px;
+    font-family: 'Courier New', monospace;
+  }
+  .btn:hover {
+    background: #2a2a3a;
+    color: #fff;
+  }
+  .hint {
+    font-size: 10px;
+    color: #444;
+    margin-top: 12px;
+    line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+<canvas id="cymatics"></canvas>
+<div class="panel">
+  <h1>Cymatic Resonance</h1>
+  <div class="subtitle">sound shaping matter</div>
+  <div class="control">
+    <label>Frequency X</label>
+    <input type="range" id="freqX" min="1" max="15" step="0.1" value="5.2">
+    <div class="value" id="freqXVal">5.2</div>
+  </div>
+  <div class="control">
+    <label>Frequency Y</label>
+    <input type="range" id="freqY" min="1" max="15" step="0.1" value="3.8">
+    <div class="value" id="freqYVal">3.8</div>
+  </div>
+  <div class="control">
+    <label>Amplitude</label>
+    <input type="range" id="amp" min="0.1" max="3" step="0.1" value="1.2">
+    <div class="value" id="ampVal">1.2</div>
+  </div>
+  <div class="control">
+    <label>Sand Density</label>
+    <input type="range" id="density" min="500" max="8000" step="500" value="3000">
+    <div class="value" id="densityVal">3000</div>
+  </div>
+  <button class="btn" onclick="randomize()">Randomize</button>
+  <button class="btn" onclick="toggleMode()">Mode</button>
+  <button class="btn" onclick="saveImage()">Save PNG</button>
+  <div class="hint">
+    Click & drag to attract particles<br>
+    Press SPACE to pause<br>
+    Scroll to zoom amplitude
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('cymatics');
+const ctx = canvas.getContext('2d');
+
+let W, H;
+let particles = [];
+let freqX = 5.2, freqY = 3.8, amp = 1.2;
+let mouseX = -9999, mouseY = -9999, mouseDown = false;
+let mode = 0; // 0 = chladni, 1 = interference, 2 = radial
+let paused = false;
+let time = 0;
+let zoom = 1;
+
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  initParticles();
+}
+
+function chladni(x, y, t) {
+  const nx = freqX, ny = freqY;
+  return Math.sin(nx * Math.PI * x) * Math.sin(ny * Math.PI * y) +
+         Math.sin(ny * Math.PI * x) * Math.sin(nx * Math.PI * y) * 0.5;
+}
+
+function interference(x, y, t) {
+  const k = 2;
+  const d1 = Math.sqrt((x - 0.3) ** 2 + (y - 0.3) ** 2);
+  const d2 = Math.sqrt((x - 0.7) ** 2 + (y - 0.7) ** 2);
+  return Math.sin(k * d1 * 30 - t) + Math.sin(k * d2 * 30 - t);
+}
+
+function radial(x, y, t) {
+  const cx = 0.5, cy = 0.5;
+  const d = Math.sqrt((x - cx) ** 2 + (y - cy) ** 2);
+  return Math.sin(d * freqX * 20 - t * 2) * Math.cos(Math.atan2(y - cy, x - cx) * freqY);
+}
+
+function getField(x, y) {
+  const nx = x / W, ny = y / H;
+  if (mode === 0) return chladni(nx, ny, time);
+  if (mode === 1) return interference(nx, ny, time);
+  return radial(nx, ny, time);
+}
+
+function initParticles() {
+  const count = parseInt(document.getElementById('density').value);
+  particles = [];
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      vx: 0,
+      vy: 0,
+      hue: Math.random() * 60 + 180
+    });
+  }
+}
+
+function update() {
+  if (paused) return;
+  time += 0.02;
+
+  for (let p of particles) {
+    let fx = 0, fy = 0;
+
+    // Cymatic force
+    const step = 3;
+    const v = getField(p.x, p.y);
+    const vx = getField(p.x + step, p.y);
+    const vy = getField(p.x, p.y + step);
+    fx += (vx - v) * amp * 2;
+    fy += (vy - v) * amp * 2;
+
+    // Mouse attraction
+    if (mouseDown) {
+      const dx = mouseX - p.x, dy = mouseY - p.y;
+      const d = Math.sqrt(dx * dx + dy * dy) + 1;
+      if (d < 200) {
+        const force = (200 - d) / 200 * 0.5;
+        fx += (dx / d) * force;
+        fy += (dy / d) * force;
+      }
+    }
+
+    // Damping
+    p.vx = (p.vx + fx) * 0.92;
+    p.vy = (p.vy + fy) * 0.92;
+    p.x += p.vx;
+    p.y += p.vy;
+
+    // Wrap
+    if (p.x < 0) p.x = W;
+    if (p.x > W) p.x = 0;
+    if (p.y < 0) p.y = H;
+    if (p.y > H) p.y = 0;
+
+    // Color based on velocity
+    const speed = Math.sqrt(p.vx ** 2 + p.vy ** 2);
+    p.hue = 190 + speed * 80 + Math.sin(time + p.x * 0.01) * 20;
+  }
+}
+
+function draw() {
+  // Trails
+  ctx.fillStyle = 'rgba(10, 10, 18, 0.15)';
+  ctx.fillRect(0, 0, W, H);
+
+  for (let p of particles) {
+    const speed = Math.sqrt(p.vx ** 2 + p.vy ** 2);
+    const alpha = Math.min(1, speed * 0.8 + 0.2);
+    const size = Math.min(2.5, speed * 1.5 + 0.5);
+    ctx.fillStyle = `hsla(${p.hue}, 80%, 60%, ${alpha})`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+// Controls
+document.getElementById('freqX').addEventListener('input', e => {
+  freqX = parseFloat(e.target.value);
+  document.getElementById('freqXVal').textContent = freqX.toFixed(1);
+});
+document.getElementById('freqY').addEventListener('input', e => {
+  freqY = parseFloat(e.target.value);
+  document.getElementById('freqYVal').textContent = freqY.toFixed(1);
+});
+document.getElementById('amp').addEventListener('input', e => {
+  amp = parseFloat(e.target.value);
+  document.getElementById('ampVal').textContent = amp.toFixed(1);
+});
+document.getElementById('density').addEventListener('input', e => {
+  document.getElementById('densityVal').textContent = e.target.value;
+  initParticles();
+});
+
+canvas.addEventListener('mousedown', e => { mouseDown = true; mouseX = e.clientX; mouseY = e.clientY; });
+canvas.addEventListener('mousemove', e => { mouseX = e.clientX; mouseY = e.clientY; });
+canvas.addEventListener('mouseup', () => mouseDown = false);
+canvas.addEventListener('wheel', e => { amp = Math.max(0.1, Math.min(3, amp - e.deltaY * 0.001)); document.getElementById('amp').value = amp; document.getElementById('ampVal').textContent = amp.toFixed(1); });
+
+window.addEventListener('resize', resize);
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space') { paused = !paused; e.preventDefault(); }
+});
+
+function randomize() {
+  freqX = (Math.random() * 14 + 1).toFixed(1) * 1;
+  freqY = (Math.random() * 14 + 1).toFixed(1) * 1;
+  amp = (Math.random() * 2.9 + 0.1).toFixed(1) * 1;
+  mode = Math.floor(Math.random() * 3);
+  document.getElementById('freqX').value = freqX;
+  document.getElementById('freqY').value = freqY;
+  document.getElementById('amp').value = amp;
+  document.getElementById('freqXVal').textContent = freqX.toFixed(1);
+  document.getElementById('freqYVal').textContent = freqY.toFixed(1);
+  document.getElementById('ampVal').textContent = amp.toFixed(1);
+  ctx.fillStyle = '#0a0a12';
+  ctx.fillRect(0, 0, W, H);
+}
+
+function toggleMode() {
+  mode = (mode + 1) % 3;
+  ctx.fillStyle = '#0a0a12';
+  ctx.fillRect(0, 0, W, H);
+}
+
+function saveImage() {
+  const link = document.createElement('a');
+  link.download = 'cymatic-resonance.png';
+  link.href = canvas.toDataURL();
+  link.click();
+}
+
+resize();
+loop();
+</script>
+</body>
+</html>
