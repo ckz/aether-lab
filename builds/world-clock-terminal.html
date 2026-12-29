@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World Clock Terminal — Aether Lab</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --green: #00ff41;
+    --amber: #ffb000;
+    --cyan: #00e5ff;
+    --magenta: #ff00ff;
+    --bg: #0a0a0a;
+    --panel: #0f1a0f;
+    --border: #1a3a1a;
+    --text: #c8e6c8;
+    --dim: #3a5a3a;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--green);
+    font-family: 'Courier New', 'Fira Code', monospace;
+    min-height: 100vh;
+    padding: 20px;
+    overflow-x: hidden;
+  }
+
+  /* Scanline overlay */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0, 0, 0, 0.15) 2px,
+      rgba(0, 0, 0, 0.15) 4px
+    );
+    pointer-events: none;
+    z-index: 1000;
+  }
+
+  /* CRT flicker */
+  @keyframes flicker {
+    0%, 100% { opacity: 1; }
+    92% { opacity: 1; }
+    93% { opacity: 0.8; }
+    94% { opacity: 1; }
+  }
+
+  body { animation: flicker 8s infinite; }
+
+  .boot-text {
+    color: var(--amber);
+    font-size: 11px;
+    line-height: 1.6;
+    margin-bottom: 16px;
+    border: 1px solid var(--border);
+    padding: 12px;
+    background: var(--panel);
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+
+  .boot-text .cursor {
+    animation: blink 1s step-end infinite;
+  }
+
+  @keyframes blink {
+    50% { opacity: 0; }
+  }
+
+  h1 {
+    color: var(--amber);
+    font-size: 18px;
+    margin-bottom: 4px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    text-shadow: 0 0 10px var(--amber);
+  }
+
+  .subtitle {
+    color: var(--dim);
+    font-size: 11px;
+    margin-bottom: 20px;
+    letter-spacing: 2px;
+  }
+
+  .header-bar {
+    border: 1px solid var(--border);
+    border-bottom: none;
+    background: var(--panel);
+    padding: 10px 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    color: var(--amber);
+  }
+
+  .header-bar .uptime { color: var(--dim); }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 16px;
+    margin-top: 16px;
+  }
+
+  .clock-card {
+    border: 1px solid var(--border);
+    background: var(--panel);
+    padding: 0;
+    transition: border-color 0.3s;
+  }
+
+  .clock-card:hover {
+    border-color: var(--green);
+  }
+
+  .clock-card.highlighted {
+    border-color: var(--amber);
+    box-shadow: 0 0 20px rgba(255, 176, 0, 0.1);
+  }
+
+  .card-header {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #0a1a0a;
+    font-size: 10px;
+    color: var(--dim);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  .card-header .city-name {
+    color: var(--cyan);
+    font-size: 13px;
+    letter-spacing: 2px;
+  }
+
+  .card-body {
+    padding: 14px 12px;
+  }
+
+  .analog-clock {
+    display: inline-block;
+    vertical-align: middle;
+    margin-right: 16px;
+  }
+
+  .clock-info {
+    display: inline-block;
+    vertical-align: middle;
+  }
+
+  .time-large {
+    font-size: 32px;
+    color: var(--green);
+    letter-spacing: 2px;
+    text-shadow: 0 0 8px var(--green);
+    line-height: 1;
+  }
+
+  .date-line {
+    font-size: 10px;
+    color: var(--dim);
+    margin-top: 4px;
+    letter-spacing: 1px;
+  }
+
+  .offset-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border: 1px solid var(--border);
+    font-size: 10px;
+    color: var(--magenta);
+    margin-top: 6px;
+    letter-spacing: 1px;
+  }
+
+  .progress-bar {
+    height: 2px;
+    background: #1a2a1a;
+    margin-top: 10px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .progress-bar .fill {
+    height: 100%;
+    background: var(--green);
+    transition: width 1s linear;
+    box-shadow: 0 0 4px var(--green);
+  }
+
+  .status-bar {
+    border: 1px solid var(--border);
+    border-top: none;
+    background: var(--panel);
+    padding: 8px 14px;
+    font-size: 10px;
+    color: var(--dim);
+    display: flex;
+    justify-content: space-between;
+    margin-top: 16px;
+    letter-spacing: 1px;
+  }
+
+  .status-bar .active { color: var(--green); }
+  .status-bar .warn { color: var(--amber); }
+
+  .matrix-rain {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    opacity: 0.06;
+    pointer-events: none;
+  }
+
+  .title-section {
+    margin-bottom: 16px;
+  }
+
+  .title-section h1 {
+    margin-bottom: 0;
+  }
+
+  .pulse-dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--green);
+    animation: pulse 2s infinite;
+    margin-right: 6px;
+    vertical-align: middle;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; box-shadow: 0 0 4px var(--green); }
+    50% { opacity: 0.3; box-shadow: 0 0 1px var(--green); }
+  }
+
+  .day-progress-label {
+    font-size: 9px;
+    color: var(--dim);
+    margin-top: 3px;
+    letter-spacing: 1px;
+  }
+
+  @media (max-width: 480px) {
+    .time-large { font-size: 24px; }
+    .grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<canvas class="matrix-rain" id="matrixCanvas"></canvas>
+
+<div class="title-section">
+  <h1>⬡ WORLD CLOCK TERMINAL</h1>
+  <div class="subtitle">v2.4 — SYNC ACTIVE — <span class="pulse-dot"></span>LIVE</div>
+</div>
+
+<div class="boot-text" id="bootText"></div>
+
+<div class="header-bar">
+  <span>◆ ACTIVE ZONES: <span id="zoneCount">0</span></span>
+  <span>◆ SYNC: <span class="active">NTP±12ms</span></span>
+  <span class="uptime">UPTIME: <span id="uptime">00:00:00</span></span>
+</div>
+
+<div class="grid" id="clockGrid"></div>
+
+<div class="status-bar">
+  <span>SYS: <span class="active">NOMINAL</span></span>
+  <span>REFRESH: <span id="refreshRate">1s</span></span>
+  <span>BUILD: <span id="buildInfo">AETHER-LAB/2026-12-29</span></span>
+</div>
+
+<script>
+// ==================== MATRIX RAIN BACKGROUND ====================
+const matrixCanvas = document.getElementById('matrixCanvas');
+const mctx = matrixCanvas.getContext('2d');
+let matrixColumns = [];
+const matrixChars = '01アイウエオカキクケコ█▓▒░';
+
+function initMatrix() {
+  matrixCanvas.width = window.innerWidth;
+  matrixCanvas.height = window.innerHeight;
+  const fontSize = 14;
+  matrixColumns = Array(Math.floor(matrixCanvas.width / fontSize)).fill(0).map(() => Math.random() * -100);
+}
+
+function drawMatrix() {
+  mctx.fillStyle = 'rgba(0,0,0,0.05)';
+  mctx.fillRect(0, 0, matrixCanvas.width, matrixCanvas.height);
+  mctx.fillStyle = '#00ff41';
+  mctx.font = '14px Courier New';
+
+  matrixColumns.forEach((y, i) => {
+    const char = matrixChars[Math.floor(Math.random() * matrixChars.length)];
+    mctx.globalAlpha = Math.random() * 0.5 + 0.2;
+    mctx.fillText(char, i * 14, y * 14);
+    matrixColumns[i] += 0.5;
+    if (y * 14 > matrixCanvas.height && Math.random() > 0.98) {
+      matrixColumns[i] = 0;
+    }
+  });
+  mctx.globalAlpha = 1;
+  requestAnimationFrame(drawMatrix);
+}
+
+initMatrix();
+drawMatrix();
+window.addEventListener('resize', initMatrix);
+
+// ==================== BOOT SEQUENCE ====================
+const bootLines = [
+  '> INITIALIZING WORLD CLOCK TERMINAL v2.4...',
+  '> LOADING TIME ZONE DATABASE [47 ENTRIES]... OK',
+  '> CONNECTING NTP SERVERS [pool.ntp.org]... OK ±12ms',
+  '> CALIBRATING ANALOG DIALS... OK',
+  '> RENDERING MATRIX BACKGROUND... OK',
+  '> ALL SYSTEMS NOMINAL. WELCOME, OPERATOR.',
+  '',
+  '> TIP: Hover over cards for detail. Local time auto-detected.',
+  '> Refreshes every 1s. Watch the day-progress bars.',
+];
+
+let bootIndex = 0;
+const bootText = document.getElementById('bootText');
+
+function typeBoot() {
+  if (bootIndex < bootLines.length) {
+    const line = document.createElement('div');
+    line.textContent = bootLines[bootIndex];
+    line.style.color = bootIndex < 5 ? 'var(--green)' : 'var(--dim)';
+    if (bootLines[bootIndex].includes('OK')) {
+      line.style.color = 'var(--green)';
+    }
+    bootText.appendChild(line);
+    bootIndex++;
+    setTimeout(typeBoot, 60 + Math.random() * 60);
+  } else {
+    const cursorLine = document.createElement('div');
+    cursorLine.innerHTML = '<span class="cursor">█</span>';
+    bootText.appendChild(cursorLine);
+  }
+}
+
+setTimeout(typeBoot, 300);
+
+// ==================== CLOCK LOGIC ====================
+const cities = [
+  { name: 'NEW YORK',    abbr: 'NYC',  zone: 'America/New_York',   icon: '🗽', lat: 40.7 },
+  { name: 'LONDON',      abbr: 'LDN',  zone: 'Europe/London',      icon: '🏰', lat: 51.5 },
+  { name: 'TOKYO',       abbr: 'TYO',  zone: 'Asia/Tokyo',         icon: '🗼', lat: 35.7 },
+  { name: 'SAN FRANCISCO', abbr: 'SFO', zone: 'America/Los_Angeles', icon: '🌉', lat: 37.8 },
+  { name: 'SYDNEY',      abbr: 'SYD',  zone: 'Australia/Sydney',   icon: '🦘', lat: -33.9 },
+  { name: 'DUBAI',       abbr: 'DXB',  zone: 'Asia/Dubai',         icon: '🏙', lat: 25.2 },
+  { name: 'BERLIN',      abbr: 'BER',  zone: 'Europe/Berlin',      icon: '🚪', lat: 52.5 },
+  { name: 'SÃO PAULO',   abbr: 'GRU',  zone: 'America/Sao_Paulo',  icon: '🌴', lat: -23.5 },
+  { name: 'SINGAPORE',   abbr: 'SIN',  zone: 'Asia/Singapore',     icon: '🦁', lat: 1.3 },
+  { name: 'REYKJAVIK',   abbr: 'KEF',  zone: 'Atlantic/Reykjavik', icon: '🌋', lat: 64.1 },
+  { name: 'MUMBAI',      abbr: 'BOM',  zone: 'Asia/Kolkata',       icon: '🕌', lat: 19.1 },
+  { name: 'HONOLULU',    abbr: 'HNL',  zone: 'Pacific/Honolulu',   icon: '🌺', lat: 21.3 },
+];
+
+function getTime(zone) {
+  try {
+    return new Date().toLocaleString('en-US', {
+      timeZone: zone,
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    });
+  } catch (e) {
+    return '--:--:--';
+  }
+}
+
+function getDate(zone) {
+  try {
+    return new Date().toLocaleString('en-US', {
+      timeZone: zone,
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+  } catch (e) {
+    return '';
+  }
+}
+
+function getOffset(zone) {
+  try {
+    const fmt = new Intl.DateTimeFormat('en-US', {
+      timeZone: zone,
+      timeZoneName: 'shortOffset',
+    });
+    const parts = fmt.formatToParts(new Date());
+    return parts.find(p => p.type === 'timeZoneName')?.value || '';
+  } catch (e) {
+    return '';
+  }
+}
+
+function getHours(zone) {
+  try {
+    return parseInt(new Date().toLocaleString('en-US', {
+      timeZone: zone,
+      hour: '2-digit',
+      hour12: false,
+    }));
+  } catch (e) {
+    return 12;
+  }
+}
+
+function isNight(hours) {
+  return hours < 6 || hours >= 20;
+}
+
+function isBusinessHours(hours) {
+  return hours >= 9 && hours < 18;
+}
+
+function drawAnalogClock(ctx, cx, cy, r, hours, minutes, seconds, isLocalNight) {
+  ctx.clearRect(cx - r - 5, cy - r - 5, r * 2 + 10, r * 2 + 10);
+
+  // Outer ring
+  ctx.strokeStyle = isLocalNight ? 'rgba(255,0,255,0.3)' : 'rgba(0,255,65,0.2)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Tick marks
+  for (let i = 0; i < 60; i++) {
+    const angle = (i / 60) * Math.PI * 2 - Math.PI / 2;
+    const isHour = i % 5 === 0;
+    const innerR = isHour ? r - 8 : r - 4;
+    ctx.strokeStyle = isHour
+      ? (isLocalNight ? 'rgba(255,0,255,0.8)' : 'rgba(0,255,65,0.6)')
+      : 'rgba(58,90,58,0.5)';
+    ctx.lineWidth = isHour ? 1.5 : 0.5;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(angle) * innerR, cy + Math.sin(angle) * innerR);
+    ctx.lineTo(cx + Math.cos(angle) * r, cy + Math.sin(angle) * r);
+    ctx.stroke();
+  }
+
+  // Hour hand
+  const hourAngle = ((hours % 12) + minutes / 60) * (Math.PI * 2 / 12) - Math.PI / 2;
+  ctx.strokeStyle = isLocalNight ? 'var(--magenta)' : 'var(--green)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(cx + Math.cos(hourAngle) * (r * 0.5), cy + Math.sin(hourAngle) * (r * 0.5));
+  ctx.stroke();
+
+  // Minute hand
+  const minAngle = (minutes + seconds / 60) * (Math.PI * 2 / 60) - Math.PI / 2;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(cx + Math.cos(minAngle) * (r * 0.7), cy + Math.sin(minAngle) * (r * 0.7));
+  ctx.stroke();
+
+  // Second hand
+  const secAngle = seconds * (Math.PI * 2 / 60) - Math.PI / 2;
+  ctx.strokeStyle = 'var(--amber)';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(cx + Math.cos(secAngle) * (r * 0.8), cy + Math.sin(secAngle) * (r * 0.8));
+  ctx.stroke();
+
+  // Center dot
+  ctx.fillStyle = 'var(--amber)';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 2, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function renderGrid() {
+  const grid = document.getElementById('clockGrid');
+  grid.innerHTML = '';
+  document.getElementById('zoneCount').textContent = cities.length;
+
+  const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+  cities.forEach((city, idx) => {
+    const timeStr = getTime(city.zone);
+    const dateStr = getDate(city.zone);
+    const offset = getOffset(city.zone);
+    const hours = getHours(city.zone);
+    const minutes = parseInt(getTime(city.zone).split(':')[1]);
+    const seconds = parseInt(getTime(city.zone).split(':')[2]);
+    const isLocal = city.zone === localZone;
+    const night = isNight(hours);
+    const biz = isBusinessHours(hours);
+
+    const card = document.createElement('div');
+    card.className = 'clock-card' + (isLocal ? ' highlighted' : '');
+    card.id = `clock-${idx}`;
+
+    const dayProgress = ((hours * 3600 + minutes * 60 + seconds) / 86400) * 100;
+
+    card.innerHTML = `
+      <div class="card-header">
+        <span class="city-name">${city.icon} ${city.name}</span>
+        <span>${city.abbr} ${isLocal ? '◉ LOCAL' : ''} ${night ? '🌙' : biz ? '☀' : '🌆'}</span>
+      </div>
+      <div class="card-body">
+        <canvas class="analog-clock" id="analog-${idx}" width="80" height="80"></canvas>
+        <div class="clock-info">
+          <div class="time-large" id="time-${idx}">--:--:--</div>
+          <div class="date-line" id="date-${idx}">---</div>
+          <div class="offset-badge" id="offset-${idx}">UTC±--</div>
+          <div class="day-progress-label" id="daylabel-${idx}">DAY PROGRESS: 0%</div>
+        </div>
+      </div>
+      <div class="progress-bar">
+        <div class="fill" id="progress-${idx}" style="width: 0%"></div>
+      </div>
+    `;
+
+    grid.appendChild(card);
+
+    // Draw analog clock
+    const canvas = document.getElementById(`analog-${idx}`);
+    if (canvas) {
+      const actx = canvas.getContext('2d');
+      drawAnalogClock(actx, 40, 40, 34, hours, minutes, seconds, night);
+    }
+  });
+}
+
+function updateClocks() {
+  const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+  cities.forEach((city, idx) => {
+    const timeStr = getTime(city.zone);
+    const dateStr = getDate(city.zone);
+    const offset = getOffset(city.zone);
+    const hours = getHours(city.zone);
+    const minutes = parseInt(timeStr.split(':')[1]);
+    const seconds = parseInt(timeStr.split(':')[2]);
+    const night = isNight(hours);
+    const dayProgress = ((hours * 3600 + minutes * 60 + seconds) / 86400) * 100;
+
+    const timeEl = document.getElementById(`time-${idx}`);
+    const dateEl = document.getElementById(`date-${idx}`);
+    const offsetEl = document.getElementById(`offset-${idx}`);
+    const progressEl = document.getElementById(`progress-${idx}`);
+    const dayLabelEl = document.getElementById(`daylabel-${idx}`);
+
+    if (timeEl) {
+      timeEl.textContent = timeStr;
+      timeEl.style.color = night ? 'var(--magenta)' : 'var(--green)';
+    }
+    if (dateEl) dateEl.textContent = dateStr;
+    if (offsetEl) offsetEl.textContent = offset || 'UTC±--';
+    if (progressEl) progressEl.style.width = dayProgress.toFixed(2) + '%';
+    if (dayLabelEl) dayLabelEl.textContent = `DAY PROGRESS: ${dayProgress.toFixed(1)}%`;
+
+    // Redraw analog clock
+    const canvas = document.getElementById(`analog-${idx}`);
+    if (canvas) {
+      const actx = canvas.getContext('2d');
+      drawAnalogClock(actx, 40, 40, 34, hours, minutes, seconds, night);
+    }
+  });
+}
+
+// ==================== UPTIME COUNTER ====================
+const startTime = Date.now();
+
+function updateUptime() {
+  const elapsed = Math.floor((Date.now() - startTime) / 1000);
+  const h = String(Math.floor(elapsed / 3600)).padStart(2, '0');
+  const m = String(Math.floor((elapsed % 3600) / 60)).padStart(2, '0');
+  const s = String(elapsed % 60).padStart(2, '0');
+  const uptimeEl = document.getElementById('uptime');
+  if (uptimeEl) uptimeEl.textContent = `${h}:${m}:${s}`;
+}
+
+// ==================== INIT ====================
+renderGrid();
+setInterval(updateClocks, 1000);
+setInterval(updateUptime, 1000);
+updateUptime();
+</script>
+</body>
+</html>
