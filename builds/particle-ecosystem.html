@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Particle Ecosystem</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #050508;
+    overflow: hidden;
+    font-family: 'Courier New', monospace;
+    color: #888;
+  }
+  canvas { display: block; }
+  .controls {
+    position: fixed;
+    top: 16px;
+    left: 16px;
+    background: rgba(10,10,15,0.85);
+    border: 1px solid #1a1a25;
+    border-radius: 8px;
+    padding: 16px;
+    font-size: 11px;
+    z-index: 10;
+    backdrop-filter: blur(8px);
+    min-width: 220px;
+  }
+  .controls h2 {
+    font-size: 12px;
+    color: #fff;
+    letter-spacing: 2px;
+    margin-bottom: 12px;
+    text-transform: uppercase;
+  }
+  .row { margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; }
+  .row label { color: #666; }
+  .row input[type="range"] { width: 100px; }
+  .row input[type="number"] {
+    width: 50px;
+    background: #111118;
+    border: 1px solid #222;
+    color: #ccc;
+    padding: 4px;
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: 11px;
+  }
+  button {
+    background: #111118;
+    border: 1px solid #333;
+    color: #ccc;
+    padding: 6px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 11px;
+    letter-spacing: 1px;
+    transition: all 0.2s;
+  }
+  button:hover { border-color: #555; color: #fff; }
+  .btn-row { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  .stats {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    background: rgba(10,10,15,0.85);
+    border: 1px solid #1a1a25;
+    border-radius: 8px;
+    padding: 12px 16px;
+    font-size: 10px;
+    color: #555;
+    letter-spacing: 1px;
+    backdrop-filter: blur(8px);
+  }
+  .stats span { color: #888; }
+  .hint {
+    position: fixed;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 10px;
+    color: #333;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+</style>
+</head>
+<body>
+<div class="controls">
+  <h2>Particle Ecosystem</h2>
+  <div class="row">
+    <label>Particles</label>
+    <input type="number" id="particleCount" value="500" min="50" max="2000" step="50">
+  </div>
+  <div class="row">
+    <label>Trail</label>
+    <input type="range" id="trailLen" min="0" max="0.98" step="0.01" value="0.92">
+  </div>
+  <div class="row">
+    <label>Force</label>
+    <input type="range" id="forceMul" min="0.1" max="3" step="0.1" value="1">
+  </div>
+  <div class="row">
+    <label>Damping</label>
+    <input type="range" id="damping" min="0.9" max="0.999" step="0.001" value="0.99">
+  </div>
+  <div class="row">
+    <label>Preset</label>
+  </div>
+  <div class="btn-row">
+    <button onclick="applyPreset('balanced')">Balanced</button>
+    <button onclick="applyPreset('swarms')">Swarms</button>
+    <button onclick="applyPreset('chains')">Chains</button>
+    <button onclick="applyPreset('ecosystem')">Eco</button>
+    <button onclick="applyPreset('chaos')">Chaos</button>
+  </div>
+  <div class="btn-row">
+    <button onclick="resetParticles()">Reset</button>
+    <button onclick="randomizeRules()">Randomize</button>
+  </div>
+</div>
+<div class="stats">
+  FPS: <span id="fps">0</span><br>
+  Particles: <span id="pcount">0</span>
+</div>
+<div class="hint">Click to attract · Space to pause</div>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H;
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// Particle types with colors
+const TYPES = [
+  { name: 'cyan',    r: 0,   g: 220, b: 255, a: [1, 1, -1, 1, -1, 1] },
+  { name: 'magenta', r: 255, g: 0,   b: 180, a: [-1, -1, 1, -1, 1, -1] },
+  { name: 'lime',    r: 120, g: 255, b: 80,  a: [1, -1, -1, -1, 1, 1] },
+  { name: 'gold',    r: 255, g: 200, b: 60,  a: [-1, 1, -1, 1, -1, -1] },
+  { name: 'violet',  r: 180, g: 100, b: 255, a: [1, 1, 1, -1, -1, -1] },
+  { name: 'coral',   r: 255, g: 120, b: 100, a: [-1, -1, 1, 1, -1, 1] }
+];
+
+let rules = [];
+function initRules() {
+  rules = [];
+  for (let i = 0; i < TYPES.length; i++) {
+    rules[i] = [];
+    for (let j = 0; j < TYPES.length; j++) {
+      rules[i][j] = (Math.random() * 2 - 1) * 0.5;
+    }
+  }
+}
+initRules();
+
+let particles = [];
+let trailFade = 0.92;
+let forceMul = 1;
+let damping = 0.99;
+let paused = false;
+let mouse = { x: W/2, y: H/2, active: false };
+let frameCount = 0;
+let lastFpsTime = performance.now();
+
+class Particle {
+  constructor(type) {
+    this.type = type;
+    this.x = Math.random() * W;
+    this.y = Math.random() * H;
+    this.vx = 0;
+    this.vy = 0;
+  }
+  update() {
+    // Apply rules
+    for (let i = 0; i < particles.length; i++) {
+      const other = particles[i];
+      if (other === this) continue;
+      const dx = other.x - this.x;
+      const dy = other.y - this.y;
+      let d2 = dx * dx + dy * dy;
+      if (d2 < 1) d2 = 1;
+      if (d2 > 40000) continue; // max range 200
+      const d = Math.sqrt(d2);
+      const f = rules[this.type][other.type] * forceMul / d2;
+      this.vx += dx * f;
+      this.vy += dy * f;
+    }
+    // Mouse attraction
+    if (mouse.active) {
+      const dx = mouse.x - this.x;
+      const dy = mouse.y - this.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < 100000 && d2 > 1) {
+        const d = Math.sqrt(d2);
+        const f = 0.5 / d;
+        this.vx += dx * f;
+        this.vy += dy * f;
+      }
+    }
+    // Damping
+    this.vx *= damping;
+    this.vy *= damping;
+    // Clamp speed
+    const speed = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
+    if (speed > 8) {
+      this.vx = (this.vx / speed) * 8;
+      this.vy = (this.vy / speed) * 8;
+    }
+    this.x += this.vx;
+    this.y += this.vy;
+    // Wrap edges
+    if (this.x < 0) this.x += W;
+    if (this.x > W) this.x -= W;
+    if (this.y < 0) this.y += H;
+    if (this.y > H) this.y -= H;
+  }
+  draw() {
+    const c = TYPES[this.type];
+    const speed = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
+    const alpha = 0.4 + Math.min(speed / 6, 0.6);
+    ctx.fillStyle = `rgba(${c.r},${c.g},${c.b},${alpha})`;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, 1.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function resetParticles() {
+  const count = parseInt(document.getElementById('particleCount').value) || 500;
+  particles = [];
+  for (let i = 0; i < count; i++) {
+    particles.push(new Particle(Math.floor(Math.random() * TYPES.length)));
+  }
+  document.getElementById('pcount').textContent = particles.length;
+}
+
+function randomizeRules() {
+  initRules();
+}
+
+function applyPreset(name) {
+  initRules();
+  const presets = {
+    balanced: () => {},
+    swarms: () => {
+      for (let i = 0; i < TYPES.length; i++) {
+        for (let j = 0; j < TYPES.length; j++) {
+          rules[i][j] = (i === j) ? 0.6 : (i % 2 === j % 2 ? 0.2 : -0.3);
+        }
+      }
+    },
+    chains: () => {
+      for (let i = 0; i < TYPES.length; i++) {
+        for (let j = 0; j < TYPES.length; j++) {
+          const diff = Math.abs(i - j);
+          rules[i][j] = (diff === 1) ? 0.5 : (diff === 0 ? -0.1 : -0.4);
+        }
+      }
+    },
+    ecosystem: () => {
+      for (let i = 0; i < TYPES.length; i++) {
+        for (let j = 0; j < TYPES.length; j++) {
+          rules[i][j] = (i === j) ? -0.3 : (Math.random() > 0.5 ? 0.4 : -0.4);
+        }
+      }
+    },
+    chaos: () => {
+      for (let i = 0; i < TYPES.length; i++) {
+        for (let j = 0; j < TYPES.length; j++) {
+          rules[i][j] = (Math.random() * 2 - 1) * 1.2;
+        }
+      }
+    }
+  };
+  if (presets[name]) presets[name]();
+}
+
+// Controls
+document.getElementById('trailLen').addEventListener('input', e => { trailFade = parseFloat(e.target.value); });
+document.getElementById('forceMul').addEventListener('input', e => { forceMul = parseFloat(e.target.value); });
+document.getElementById('damping').addEventListener('input', e => { damping = parseFloat(e.target.value); });
+document.getElementById('particleCount').addEventListener('change', resetParticles);
+
+canvas.addEventListener('mousedown', e => { mouse.active = true; mouse.x = e.clientX; mouse.y = e.clientY; });
+canvas.addEventListener('mouseup', () => { mouse.active = false; });
+canvas.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+window.addEventListener('keydown', e => { if (e.code === 'Space') { paused = !paused; e.preventDefault(); } });
+
+// Init
+resetParticles();
+
+// Main loop
+function loop() {
+  if (!paused) {
+    // Fade background
+    ctx.fillStyle = `rgba(5,5,8,${1 - trailFade})`;
+    ctx.fillRect(0, 0, W, H);
+    // Update and draw
+    for (let i = 0; i < particles.length; i++) {
+      particles[i].update();
+      particles[i].draw();
+    }
+  }
+  frameCount++;
+  const now = performance.now();
+  if (now - lastFpsTime >= 1000) {
+    document.getElementById('fps').textContent = frameCount;
+    frameCount = 0;
+    lastFpsTime = now;
+  }
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>
