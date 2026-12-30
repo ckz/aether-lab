@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fractal Tree Genome</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a0f;
+    font-family: 'Courier New', monospace;
+    color: #ccc;
+    overflow: hidden;
+    height: 100vh;
+  }
+  canvas {
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 1;
+  }
+  #controls {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    z-index: 10;
+    background: rgba(10, 10, 15, 0.85);
+    border: 1px solid #1a1a25;
+    border-radius: 8px;
+    padding: 20px;
+    min-width: 260px;
+    backdrop-filter: blur(10px);
+  }
+  #controls h1 {
+    font-size: 14px;
+    letter-spacing: 3px;
+    margin-bottom: 4px;
+    color: #fff;
+  }
+  #controls .subtitle {
+    font-size: 10px;
+    color: #555;
+    margin-bottom: 16px;
+    letter-spacing: 2px;
+  }
+  .control-group {
+    margin-bottom: 14px;
+  }
+  .control-group label {
+    display: block;
+    font-size: 10px;
+    color: #666;
+    letter-spacing: 2px;
+    margin-bottom: 6px;
+    text-transform: uppercase;
+  }
+  .control-group input[type="range"] {
+    width: 100%;
+    accent-color: #4a9eff;
+  }
+  .value {
+    font-size: 11px;
+    color: #4a9eff;
+    float: right;
+  }
+  button {
+    background: #111118;
+    border: 1px solid #2a2a35;
+    color: #ccc;
+    padding: 8px 14px;
+    font-family: 'Courier New', monospace;
+    font-size: 11px;
+    letter-spacing: 2px;
+    cursor: pointer;
+    border-radius: 4px;
+    transition: all 0.2s;
+    margin-right: 6px;
+    margin-bottom: 6px;
+  }
+  button:hover {
+    border-color: #4a9eff;
+    color: #4a9eff;
+    transform: translateY(-1px);
+  }
+  button.active {
+    border-color: #4a9eff;
+    color: #4a9eff;
+    background: rgba(74, 158, 255, 0.1);
+  }
+  #stats {
+    font-size: 10px;
+    color: #444;
+    margin-top: 12px;
+    letter-spacing: 1px;
+  }
+  #instructions {
+    position: absolute;
+    bottom: 20px;
+    left: 20px;
+    z-index: 10;
+    font-size: 10px;
+    color: #333;
+    letter-spacing: 1px;
+  }
+  .season-spring { color: #ffb3ba; }
+  .season-summer { color: #baffc9; }
+  .season-autumn { color: #ffdfba; }
+  .season-winter { color: #bae1ff; }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="controls">
+  <h1>FRACTAL TREE GENOME</h1>
+  <div class="subtitle">GENERATIVE BOTANY LAB</div>
+
+  <div class="control-group">
+    <label>Species</label>
+    <button onclick="setSpecies('oak')" class="active" id="btn-oak">Oak</button>
+    <button onclick="setSpecies('willow')" id="btn-willow">Willow</button>
+    <button onclick="setSpecies('pine')" id="btn-pine">Pine</button>
+    <button onclick="setSpecies('birch')" id="btn-birch">Birch</button>
+  </div>
+
+  <div class="control-group">
+    <label>Season</label>
+    <button onclick="setSeason('spring')" class="active season-spring" id="btn-spring">Spring</button>
+    <button onclick="setSeason('summer')" class="season-summer" id="btn-summer">Summer</button>
+    <button onclick="setSeason('autumn')" class="season-autumn" id="btn-autumn">Autumn</button>
+    <button onclick="setSeason('winter')" class="season-winter" id="btn-winter">Winter</button>
+  </div>
+
+  <div class="control-group">
+    <label>Recursion Depth <span class="value" id="depth-val">10</span></label>
+    <input type="range" min="6" max="13" value="10" step="1" id="depth" oninput="updateParams()">
+  </div>
+
+  <div class="control-group">
+    <label>Branch Angle <span class="value" id="angle-val">25°</span></label>
+    <input type="range" min="10" max="45" value="25" step="1" id="angle" oninput="updateParams()">
+  </div>
+
+  <div class="control-group">
+    <label>Mutation Rate <span class="value" id="mutation-val">0.15</span></label>
+    <input type="range" min="0" max="50" value="15" step="1" id="mutation" oninput="updateParams()">
+  </div>
+
+  <div class="control-group">
+    <label>Wind <span class="value" id="wind-val">0.3</span></label>
+    <input type="range" min="0" max="100" value="30" step="1" id="wind" oninput="updateParams()">
+  </div>
+
+  <button onclick="growNew()">🌱 Grow New</button>
+  <button onclick="saveImage()">📷 Save PNG</button>
+
+  <div id="stats">
+    <div>Branches: <span id="branch-count">0</span></div>
+    <div>Leaves: <span id="leaf-count">0</span></div>
+    <div>Generation: <span id="generation">1</span></div>
+  </div>
+</div>
+
+<div id="instructions">CLICK & DRAG to prune branches · SCROLL to zoom · SPACE to randomize</div>
+
+<canvas id="bg-canvas"></canvas>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const bgCanvas = document.getElementById('bg-canvas');
+const bgCtx = bgCanvas.getContext('2d');
+
+let W, H;
+let scale = 1;
+let offsetX = 0, offsetY = 0;
+let isDragging = false;
+let dragStart = { x: 0, y: 0 };
+let mouseX = 0, mouseY = 0;
+let windTime = 0;
+let branchCount = 0;
+let leafCount = 0;
+let generation = 1;
+let tree = null;
+
+let params = {
+  species: 'oak',
+  season: 'spring',
+  depth: 10,
+  angle: 25,
+  mutation: 0.15,
+  wind: 0.3
+};
+
+const speciesProfiles = {
+  oak: { baseWidth: 0.7, lengthRatio: 0.72, spread: 0.35, leafDensity: 0.6, color: '#5a3921' },
+  willow: { baseWidth: 0.5, lengthRatio: 0.78, spread: 0.5, leafDensity: 0.9, color: '#6b4423' },
+  pine: { baseWidth: 0.65, lengthRatio: 0.68, spread: 0.3, leafDensity: 0.4, color: '#4a3728' },
+  birch: { baseWidth: 0.45, lengthRatio: 0.75, spread: 0.4, leafDensity: 0.5, color: '#c9c9c9' }
+};
+
+const seasonPalettes = {
+  spring: { leaf: ['#ffb3ba', '#ffdfba', '#ffffba', '#baffc9', '#bae1ff'], sky: '#1a1a2e', ground: '#16213e' },
+  summer: { leaf: ['#2d5a27', '#3a7d34', '#4a9e41', '#5fb050', '#7bc262'], sky: '#0f0f23', ground: '#162213' },
+  autumn: { leaf: ['#d35400', '#e67e22', '#f39c12', '#c0392b', '#8e44ad'], sky: '#1a1a1a', ground: '#2d1f1a' },
+  winter: { leaf: ['#ecf0f1', '#bdc3c7', '#dfe6e9'], sky: '#0a0a12', ground: '#1a1a25' }
+};
+
+function resize() {
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W;
+  canvas.height = H;
+  bgCanvas.width = W;
+  bgCanvas.height = H;
+  drawBackground();
+  if (tree) drawTree();
+}
+
+function drawBackground() {
+  const pal = seasonPalettes[params.season];
+  bgCtx.fillStyle = pal.sky;
+  bgCtx.fillRect(0, 0, W, H);
+
+  // Stars
+  if (params.season === 'winter') {
+    for (let i = 0; i < 200; i++) {
+      const x = Math.random() * W;
+      const y = Math.random() * H * 0.7;
+      const size = Math.random() * 2;
+      const opacity = Math.random() * 0.8;
+      bgCtx.fillStyle = `rgba(255, 255, 255, ${opacity})`;
+      bgCtx.fillRect(x, y, size, size);
+    }
+  }
+
+  // Ground gradient
+  const groundY = H * 0.85;
+  const grad = bgCtx.createLinearGradient(0, groundY, 0, H);
+  grad.addColorStop(0, pal.ground);
+  grad.addColorStop(1, '#000');
+  bgCtx.fillStyle = grad;
+  bgCtx.fillRect(0, groundY, W, H - groundY);
+
+  // Moon
+  if (params.season === 'winter' || params.season === 'spring') {
+    const moonX = W * 0.8;
+    const moonY = H * 0.15;
+    const moonGrad = bgCtx.createRadialGradient(moonX, moonY, 0, moonX, moonY, 50);
+    moonGrad.addColorStop(0, 'rgba(255, 255, 240, 0.9)');
+    moonGrad.addColorStop(0.5, 'rgba(255, 255, 240, 0.3)');
+    moonGrad.addColorStop(1, 'rgba(255, 255, 240, 0)');
+    bgCtx.fillStyle = moonGrad;
+    bgCtx.fillRect(moonX - 60, moonY - 60, 120, 120);
+  }
+}
+
+function mutate(value, range) {
+  return value + (Math.random() - 0.5) * range * params.mutation;
+}
+
+function drawBranch(x, y, length, angle, depth, maxDepth, parentWidth) {
+  if (depth > maxDepth || length < 2) return;
+
+  branchCount++;
+  const profile = speciesProfiles[params.species];
+  const windOffset = Math.sin(windTime + depth * 0.5) * params.wind * depth * 0.3;
+  const mutatedAngle = mutate(angle, 5);
+
+  const endX = x + Math.cos(mutatedAngle * Math.PI / 180) * length;
+  const endY = y + Math.sin(mutatedAngle * Math.PI / 180) * length;
+
+  // Branch width tapers
+  const width = parentWidth * (1 - depth / maxDepth * 0.6);
+  const depthRatio = depth / maxDepth;
+
+  // Branch color
+  const baseColor = profile.color;
+  ctx.strokeStyle = depthRatio < 0.5 ? baseColor : shadeColor(baseColor, 20 + depthRatio * 30);
+  ctx.lineWidth = Math.max(1, width);
+  ctx.lineCap = 'round';
+
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(endX, endY);
+  ctx.stroke();
+
+  // Leaves at terminal branches
+  if (depth >= maxDepth - 2) {
+    const pal = seasonPalettes[params.season];
+    const leafColor = pal.leaf[Math.floor(Math.random() * pal.leaf.length)];
+    const leafSize = 3 + Math.random() * 4 * profile.leafDensity;
+
+    // Draw leaf cluster
+    for (let i = 0; i < 3 + Math.random() * 3; i++) {
+      const lx = endX + (Math.random() - 0.5) * 15;
+      const ly = endY + (Math.random() - 0.5) * 15;
+      leafCount++;
+
+      ctx.fillStyle = leafColor;
+      ctx.globalAlpha = 0.6 + Math.random() * 0.4;
+      ctx.beginPath();
+      ctx.arc(lx, ly, leafSize, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Recurse - two main branches
+  const newLength = length * (profile.lengthRatio + mutate(0, 0.05));
+  const newAngle = params.angle + mutate(0, 8);
+  const spread = profile.spread * 100 + mutate(0, 10);
+
+  // Left branch
+  drawBranch(endX, endY, newLength, mutatedAngle - spread, depth + 1, maxDepth, width);
+  // Right branch
+  drawBranch(endX, endY, newLength, mutatedAngle + spread, depth + 1, maxDepth, width);
+
+  // Occasional third branch (willow/pine feature)
+  if (params.species === 'willow' && depth < maxDepth * 0.5 && Math.random() < 0.3) {
+    drawBranch(endX, endY, newLength * 0.8, mutatedAngle + mutate(0, 15), depth + 2, maxDepth, width * 0.7);
+  }
+  if (params.species === 'pine' && depth < maxDepth * 0.4 && Math.random() < 0.4) {
+    drawBranch(endX, endY, newLength * 0.9, mutatedAngle + mutate(0, 20), depth + 2, maxDepth, width * 0.8);
+  }
+}
+
+function shadeColor(color, percent) {
+  const num = parseInt(color.replace('#', ''), 16);
+  const amt = Math.round(2.55 * percent);
+  const R = Math.min(255, (num >> 16) + amt);
+  const G = Math.min(255, ((num >> 8) & 0x00FF) + amt);
+  const B = Math.min(255, (num & 0x0000FF) + amt);
+  return '#' + (0x1000000 + R * 0x10000 + G * 0x100 + B).toString(16).slice(1);
+}
+
+function drawTree() {
+  branchCount = 0;
+  leafCount = 0;
+
+  ctx.clearRect(0, 0, W, H);
+
+  // Apply zoom and pan
+  ctx.save();
+  ctx.translate(W / 2 + offsetX, H * 0.85 + offsetY);
+  ctx.scale(scale, scale);
+
+  const baseLength = H * 0.22;
+  const baseWidth = speciesProfiles[params.species].baseWidth * 12;
+
+  drawBranch(0, 0, baseLength, -90, 0, params.depth, baseWidth);
+
+  ctx.restore();
+
+  document.getElementById('branch-count').textContent = branchCount.toLocaleString();
+  document.getElementById('leaf-count').textContent = leafCount.toLocaleString();
+  document.getElementById('generation').textContent = generation;
+}
+
+function growNew() {
+  generation++;
+  drawTree();
+}
+
+function updateParams() {
+  params.depth = parseInt(document.getElementById('depth').value);
+  params.angle = parseInt(document.getElementById('angle').value);
+  params.mutation = parseInt(document.getElementById('mutation').value) / 100;
+  params.wind = parseInt(document.getElementById('wind').value) / 100;
+
+  document.getElementById('depth-val').textContent = params.depth;
+  document.getElementById('angle-val').textContent = params.angle + '°';
+  document.getElementById('mutation-val').textContent = params.mutation.toFixed(2);
+  document.getElementById('wind-val').textContent = params.wind.toFixed(2);
+
+  drawTree();
+}
+
+function setSpecies(s) {
+  params.species = s;
+  document.querySelectorAll('[id^="btn-"]').forEach(b => b.classList.remove('active'));
+  document.getElementById('btn-' + s).classList.add('active');
+  generation++;
+  drawTree();
+}
+
+function setSeason(s) {
+  params.season = s;
+  document.querySelectorAll('[id^="btn-"]').forEach(b => b.classList.remove('active'));
+  document.getElementById('btn-' + s).classList.add('active');
+  drawBackground();
+  generation++;
+  drawTree();
+}
+
+function saveImage() {
+  const link = document.createElement('a');
+  link.download = `fractal-tree-${params.species}-${Date.now()}.png`;
+  link.href = canvas.toDataURL();
+  link.click();
+}
+
+function animate() {
+  windTime += 0.02;
+  drawTree();
+  requestAnimationFrame(animate);
+}
+
+// Mouse interactions
+canvas.addEventListener('mousedown', (e) => {
+  isDragging = true;
+  dragStart = { x: e.clientX - offsetX, y: e.clientY - offsetY };
+});
+
+canvas.addEventListener('mousemove', (e) => {
+  mouseX = e.clientX;
+  mouseY = e.clientY;
+  if (isDragging) {
+    offsetX = e.clientX - dragStart.x;
+    offsetY = e.clientY - dragStart.y;
+  }
+});
+
+canvas.addEventListener('mouseup', () => isDragging = false);
+canvas.addEventListener('mouseleave', () => isDragging = false);
+
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const zoom = e.deltaY > 0 ? 0.95 : 1.05;
+  scale *= zoom;
+  scale = Math.max(0.2, Math.min(5, scale));
+});
+
+window.addEventListener('resize', resize);
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    const species = ['oak', 'willow', 'pine', 'birch'][Math.floor(Math.random() * 4)];
+    const seasons = ['spring', 'summer', 'autumn', 'winter'][Math.floor(Math.random() * 4)];
+    setSpecies(species);
+    setSeason(seasons);
+    document.getElementById('depth').value = 8 + Math.floor(Math.random() * 5);
+    document.getElementById('angle').value = 15 + Math.floor(Math.random() * 25);
+    updateParams();
+    generation++;
+    drawTree();
+  }
+});
+
+// Initialize
+resize();
+animate();
+</script>
+</body>
+</html>
