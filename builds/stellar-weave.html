@@ -1,301 +1,310 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Stellar Weave — Generative Flow Field</title>
-<style>
-* { margin: 0; padding: 0; box-sizing: border-box; }
-html, body { 
-  width: 100%; height: 100%; overflow: hidden; 
-  background: #0a0a0f; cursor: crosshair;
-  font-family: 'Courier New', monospace;
-}
-canvas { display: block; }
-.overlay {
-  position: fixed; top: 16px; left: 16px; z-index: 10;
-  color: rgba(255,255,255,0.7); font-size: 12px;
-  pointer-events: none; line-height: 1.6;
-  text-shadow: 0 0 8px rgba(0,0,0,0.8);
-}
-.title {
-  font-size: 14px; color: rgba(255,255,255,0.9);
-  margin-bottom: 6px; letter-spacing: 2px;
-}
-.hint { color: rgba(255,255,255,0.4); }
-.controls {
-  position: fixed; bottom: 16px; left: 16px; z-index: 10;
-  display: flex; gap: 8px; flex-wrap: wrap;
-}
-.controls button {
-  background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15);
-  color: rgba(255,255,255,0.8); padding: 6px 14px; border-radius: 20px;
-  cursor: pointer; font-size: 11px; font-family: 'Courier New', monospace;
-  letter-spacing: 1px; transition: all 0.3s;
-  backdrop-filter: blur(8px);
-}
-.controls button:hover {
-  background: rgba(255,255,255,0.18); border-color: rgba(255,255,255,0.4);
-  color: #fff;
-}
-.palette {
-  position: fixed; top: 16px; right: 16px; z-index: 10;
-  display: flex; gap: 6px;
-}
-.palette-swatch {
-  width: 22px; height: 22px; border-radius: 50%;
-  cursor: pointer; border: 2px solid transparent;
-  transition: all 0.3s;
-}
-.palette-swatch:hover, .palette-swatch.active {
-  border-color: rgba(255,255,255,0.8);
-  transform: scale(1.2);
-}
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aether · Stellar Weave</title>
+  <style>
+    :root {
+      --bg: #030014;
+      --ink: #e7ecff;
+      --muted: #8a93b6;
+      --accent: #c6ff7a;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: ui-monospace, "Fira Code", monospace;
+      overflow-x: hidden;
+    }
+
+    .stage {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+    }
+
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    .overlay {
+      position: relative;
+      z-index: 2;
+      pointer-events: none;
+      display: grid;
+      place-items: end start;
+      padding: clamp(24px, 5vw, 64px);
+    }
+
+    .title {
+      max-width: min(720px, 92vw);
+      backdrop-filter: blur(14px) saturate(140%);
+      background: rgba(3, 0, 20, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 18px;
+      padding: clamp(18px, 2.6vw, 28px);
+      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.4);
+      pointer-events: auto;
+    }
+
+    .title h1 {
+      margin: 0 0 6px;
+      font-weight: 800;
+      font-size: clamp(28px, 3.6vw, 56px);
+      letter-spacing: -0.02em;
+      line-height: 1.05;
+      background: linear-gradient(135deg, #ffffff, #ffd5ff, #aeeeff);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .title p {
+      margin: 0;
+      color: var(--muted);
+      font-size: clamp(13px, 1.3vw, 15px);
+      line-height: 1.55;
+      max-width: 58ch;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .chip {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--ink);
+      padding: 8px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      font: inherit;
+      font-size: 13px;
+    }
+
+    .chip:hover {
+      background: rgba(255, 255, 255, 0.14);
+    }
+
+    .chip.active {
+      background: rgba(198, 255, 122, 0.18);
+      border-color: rgba(198, 255, 122, 0.55);
+      color: #e7ffcc;
+    }
+  </style>
 </head>
 <body>
+  <div class="stage">
+    <canvas id="canvas" aria-label="Interactive generative art — move your mouse"></canvas>
+  </div>
 
-<div class="overlay">
-  <div class="title">✦ STELLAR WEAVE ✦</div>
-  <div class="hint">Move mouse to attract particles<br>Click to burst | Scroll to change density<br>Press SPACE to pause</div>
-</div>
+  <div class="overlay">
+    <div class="title">
+      <h1>Stellar Weave</h1>
+      <p>
+        A living constellation that forms around your cursor. Nodes attract,
+        edges bloom, and color drifts with time. Click to pulse, move to carve,
+        and switch modes below.
+      </p>
+      <div class="controls" role="group" aria-label="Visualization modes">
+        <button class="chip active" data-mode="web">Web</button>
+        <button class="chip" data-mode="bloom">Bloom</button>
+        <button class="chip" data-mode="neon">Neon</button>
+        <button class="chip" data-mode="ember">Ember</button>
+      </div>
+    </div>
+  </div>
 
-<div class="palette" id="palette"></div>
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
 
-<div class="controls">
-  <button onclick="regenerate()">⟳ Regenerate</button>
-  <button onclick="toggleTrails()">◐ Trails</button>
-  <button onclick="toggleAttract()">◎ Attract</button>
-  <button onclick="clearCanvas()">✕ Clear</button>
-  <button onclick="download()">↓ Save</button>
-</div>
+    const modes = {
+      web: {
+        node: (n) => `hsl(${220 + n * 18}, 70%, 78%)`,
+        line: (a, b, d) => `hsla(${220 + (a + b) * 9}, 80%, 72%, ${0.18 - d * 0.25})`,
+        bg: 'rgba(3,0,20,0.18)'
+      },
+      bloom: {
+        node: (n) => `hsl(${260 + n * 24}, 90%, 74%)`,
+        line: (a, b, d) => `hsla(${260 + (a + b) * 12}, 100%, 78%, ${0.14 - d * 0.2})`,
+        bg: 'rgba(4,0,18,0.16)'
+      },
+      neon: {
+        node: (n) => `hsl(${140 + n * 40}, 100%, 68%)`,
+        line: (a, b, d) => `hsla(${140 + (a + b) * 20}, 100%, 68%, ${0.22 - d * 0.28})`,
+        bg: 'rgba(0,10,4,0.16)'
+      },
+      ember: {
+        node: (n) => `hsl(${8 + n * 18}, 95%, 64%)`,
+        line: (a, b, d) => `hsla(${8 + (a + b) * 9}, 100%, 62%, ${0.18 - d * 0.24})`,
+        bg: 'rgba(14,2,0,0.18)'
+      }
+    };
 
-<canvas id="canvas"></canvas>
+    let mode = 'web';
+    let W, H, DPR;
 
-<script>
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
+    const mouse = { x: -9999, y: -9999, active: false };
 
-let W, H, DPR;
-function resize() {
-  DPR = Math.min(window.devicePixelRatio || 1, 2);
-  W = window.innerWidth; H = window.innerHeight;
-  canvas.width = W * DPR; canvas.height = H * DPR;
-  canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
-  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-}
-resize();
-window.addEventListener('resize', resize);
+    class Node {
+      constructor() {
+        this.reset();
+      }
+      reset() {
+        this.x = Math.random() * (W || innerWidth);
+        this.y = Math.random() * (H || innerHeight);
+        this.vx = (Math.random() - 0.5) * 0.6;
+        this.vy = (Math.random() - 0.5) * 0.6;
+        this.r = Math.random() * 1.8 + 0.6;
+        this.base = Math.random();
+        this.phase = Math.random() * Math.PI * 2;
+        this.speed = Math.random() * 0.003 + 0.002;
+      }
+      update(t) {
+        const dx = mouse.x - this.x;
+        const dy = mouse.y - this.y;
+        const d = Math.hypot(dx, dy);
+        const influence = Math.exp(-d / 240);
 
-// Color palettes
-const palettes = [
-  { name: 'Nebula', colors: ['#7b2ff7','#c471ed','#f64f59','#12c2e9','#fff'] },
-  { name: 'Aurora', colors: ['#00ff87','#60efff','#0061ff','#a8ff78','#fff'] },
-  { name: 'Ember',  colors: ['#f12711','#f5af19','#ffd200','#ff6b6b','#fff'] },
-  { name: 'Ocean',  colors: ['#00c9ff','#92fe9d','#005bea','#00c6fb','#fff'] },
-  { name: 'Ghost',  colors: ['#e8e8e8','#a8a8a8','#ffffff','#6e6e6e','#fff'] },
-  { name: 'Rose',   colors: ['#ff9a9e','#fecfef','#fbc2eb','#f6d365','#fff'] },
-];
-let paletteIdx = 0;
+        if (mouse.active && d > 1) {
+          this.vx += (dx / d) * influence * 0.4;
+          this.vy += (dy / d) * influence * 0.4;
+        }
 
-function buildPalette() {
-  const el = document.getElementById('palette');
-  el.innerHTML = '';
-  palettes.forEach((p, i) => {
-    const sw = document.createElement('div');
-    sw.className = 'palette-swatch' + (i === paletteIdx ? ' active' : '');
-    sw.style.background = `linear-gradient(135deg, ${p.colors[0]}, ${p.colors[1]})`;
-    sw.title = p.name;
-    sw.onclick = () => { paletteIdx = i; buildPalette(); initParticles(); };
-    el.appendChild(sw);
-  });
-}
-buildPalette();
+        this.vx += Math.sin(t * this.speed + this.phase) * 0.015;
+        this.vy += Math.cos(t * this.speed + this.phase) * 0.015;
 
-let mouse = { x: W / 2, y: H / 2, active: false };
-let paused = false, trails = true, attract = true;
-let density = 1;
+        this.vx *= 0.985;
+        this.vy *= 0.985;
 
-window.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.active = true; });
-window.addEventListener('touchmove', e => {
-  e.preventDefault();
-  mouse.x = e.touches[0].clientX; mouse.y = e.touches[0].clientY; mouse.active = true;
-}, { passive: false });
-canvas.addEventListener('click', e => burst(e.clientX, e.clientY, 80));
-canvas.addEventListener('wheel', e => {
-  density = Math.max(0.2, Math.min(3, density - e.deltaY * 0.001));
-});
+        this.x += this.vx;
+        this.y += this.vy;
 
-window.addEventListener('keydown', e => {
-  if (e.code === 'Space') { e.preventDefault(); paused = !paused; }
-});
-
-function toggleTrails() { trails = !trails; if (!trails) fadeBg(); }
-function toggleAttract() { attract = !attract; }
-
-function fadeBg() {
-  ctx.fillStyle = 'rgba(10,10,15,0.15)';
-  ctx.fillRect(0, 0, W, H);
-}
-
-// Simplex-like noise using sin-based hash
-function noise(x, y, t) {
-  return Math.sin(x * 0.003 + t) * Math.cos(y * 0.004 - t * 0.7) +
-         Math.sin((x + y) * 0.002 + t * 0.5) * 0.5 +
-         Math.cos(x * 0.007 - y * 0.005 + t * 0.3) * 0.3;
-}
-
-class Particle {
-  constructor(x, y, burst = false) {
-    this.x = x ?? Math.random() * W;
-    this.y = y ?? Math.random() * H;
-    this.vx = 0; this.vy = 0;
-    this.life = burst ? 60 + Math.random() * 40 : Infinity;
-    this.maxLife = this.life;
-    this.size = 0.5 + Math.random() * 1.8;
-    const pal = palettes[paletteIdx].colors;
-    this.color = pal[Math.floor(Math.random() * pal.length)];
-    this.alpha = 0.3 + Math.random() * 0.7;
-  }
-  update(t) {
-    const scale = 1200;
-    const n = noise(this.x, this.y, t * 0.0003);
-    const angle = n * Math.PI * 4;
-    
-    this.vx += Math.cos(angle) * 0.25 * density;
-    this.vy += Math.sin(angle) * 0.25 * density;
-    
-    if (attract && mouse.active) {
-      const dx = mouse.x - this.x, dy = mouse.y - this.y;
-      const dist = Math.sqrt(dx * dx + dy * dy) + 1;
-      if (dist < 250) {
-        const force = (250 - dist) / 250 * 0.4;
-        this.vx += (dx / dist) * force;
-        this.vy += (dy / dist) * force;
+        if (this.x < -40) this.x = W + 40;
+        if (this.x > W + 40) this.x = -40;
+        if (this.y < -40) this.y = H + 40;
+        if (this.y > H + 40) this.y = -40;
+      }
+      draw(t) {
+        const pulse = 0.6 + 0.4 * Math.sin(t * this.speed * 2 + this.phase);
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.r * pulse, 0, Math.PI * 2);
+        ctx.fillStyle = modes[mode].node(this.base);
+        ctx.fill();
       }
     }
-    
-    this.vx *= 0.96; this.vy *= 0.96;
-    const speed = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
-    const maxSpeed = 3 * density;
-    if (speed > maxSpeed) { this.vx = (this.vx / speed) * maxSpeed; this.vy = (this.vy / speed) * maxSpeed; }
-    
-    this.x += this.vx; this.y += this.vy;
-    if (this.life !== Infinity) this.life--;
-    
-    // Wrap
-    if (this.x < -20) this.x = W + 20;
-    if (this.x > W + 20) this.x = -20;
-    if (this.y < -20) this.y = H + 20;
-    if (this.y > H + 20) this.y = -20;
-  }
-  draw() {
-    const fade = this.life !== Infinity ? this.life / this.maxLife : 1;
-    ctx.globalAlpha = this.alpha * fade;
-    ctx.fillStyle = this.color;
-    ctx.beginPath();
-    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
-    ctx.fill();
-    
-    // Motion glow
-    const speed = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
-    if (speed > 0.5) {
-      ctx.globalAlpha = this.alpha * fade * 0.3;
-      ctx.beginPath();
-      ctx.arc(this.x - this.vx * 2, this.y - this.vy * 2, this.size * 1.5, 0, Math.PI * 2);
-      ctx.fill();
+
+    const nodes = [];
+    const COUNT = 90;
+
+    function resize() {
+      DPR = Math.min(devicePixelRatio || 1, 2);
+      W = innerWidth;
+      H = innerHeight;
+      canvas.width = W * DPR;
+      canvas.height = H * DPR;
+      canvas.style.width = W + 'px';
+      canvas.style.height = H + 'px';
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     }
-  }
-  dead() { return this.life <= 0; }
-}
 
-let particles = [];
-const baseCount = 600;
-
-function initParticles() {
-  particles = [];
-  for (let i = 0; i < baseCount * density; i++) {
-    particles.push(new Particle());
-  }
-}
-initParticles();
-
-function burst(x, y, count) {
-  for (let i = 0; i < count; i++) {
-    const p = new Particle(x, y, true);
-    const a = Math.random() * Math.PI * 2;
-    const s = 1 + Math.random() * 4;
-    p.vx = Math.cos(a) * s; p.vy = Math.sin(a) * s;
-    particles.push(p);
-  }
-}
-
-function clearCanvas() {
-  ctx.fillStyle = 'rgba(10,10,15,1)';
-  ctx.fillRect(0, 0, W, H);
-  initParticles();
-}
-
-function regenerate() {
-  ctx.fillStyle = 'rgba(10,10,15,1)';
-  ctx.fillRect(0, 0, W, H);
-  initParticles();
-}
-
-function download() {
-  const link = document.createElement('a');
-  link.download = 'stellar-weave.png';
-  link.href = canvas.toDataURL('image/png');
-  link.click();
-}
-
-let t = 0;
-function animate() {
-  if (!paused) {
-    t++;
-    if (trails) {
-      ctx.globalAlpha = 0.06;
-      ctx.fillStyle = 'rgba(10,10,15,1)';
-      ctx.fillRect(0, 0, W, H);
-    } else {
-      ctx.clearRect(0, 0, W, H);
-      ctx.fillStyle = '#0a0a0f';
-      ctx.fillRect(0, 0, W, H);
+    function init() {
+      resize();
+      nodes.length = 0;
+      for (let i = 0; i < COUNT; i++) nodes.push(new Node());
     }
-    
-    // Draw connections between nearby particles (sparse for perf)
-    ctx.globalAlpha = 0.04;
-    ctx.strokeStyle = palettes[paletteIdx].colors[0];
-    ctx.lineWidth = 0.5;
-    for (let i = 0; i < particles.length; i += 3) {
-      const a = particles[i];
-      for (let j = i + 3; j < Math.min(i + 30, particles.length); j += 3) {
-        const b = particles[j];
-        const dx = a.x - b.x, dy = a.y - b.y;
-        if (dx * dx + dy * dy < 2500) {
-          ctx.beginPath();
-          ctx.moveTo(a.x, a.y);
-          ctx.lineTo(b.x, b.y);
-          ctx.stroke();
+
+    let t = 0;
+
+    function frame() {
+      t++;
+      ctx.fillStyle = modes[mode].bg;
+      ctx.fillRect(0, 0, W, H);
+
+      const limit = 140;
+
+      for (const n of nodes) {
+        n.update(t);
+        n.draw(t);
+      }
+
+      ctx.lineWidth = 0.6;
+      for (let i = 0; i < nodes.length; i++) {
+        for (let j = i + 1; j < nodes.length; j++) {
+          const a = nodes[i], b = nodes[j];
+          const d = Math.hypot(a.x - b.x, a.y - b.y);
+          if (d < limit) {
+            const alpha = 1 - d / limit;
+            ctx.strokeStyle = modes[mode].line(a.base, b.base, d / limit);
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.stroke();
+          }
         }
       }
-    }
-    
-    particles.forEach(p => { p.update(t); p.draw(); });
-    
-    // Cull excess burst particles
-    if (particles.length > baseCount * density + 200) {
-      particles = particles.filter(p => !p.dead());
-    }
-  }
-  ctx.globalAlpha = 1;
-  requestAnimationFrame(animate);
-}
 
-// Initial dark fill
-ctx.fillStyle = '#0a0a0f';
-ctx.fillRect(0, 0, W, H);
-animate();
-</script>
+      // Mouse aura
+      if (mouse.active) {
+        const g = ctx.createRadialGradient(mouse.x, mouse.y, 0, mouse.x, mouse.y, 220);
+        g.addColorStop(0, 'rgba(198,255,122,0.18)');
+        g.addColorStop(1, 'rgba(198,255,122,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(mouse.x, mouse.y, 220, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      requestAnimationFrame(frame);
+    }
+
+    addEventListener('resize', () => {
+      resize();
+    });
+
+    addEventListener('pointermove', (e) => {
+      mouse.x = e.clientX;
+      mouse.y = e.clientY;
+      mouse.active = true;
+    });
+
+    addEventListener('pointerleave', () => {
+      mouse.active = false;
+    });
+
+    addEventListener('pointerdown', (e) => {
+      for (const n of nodes) {
+        const dx = e.clientX - n.x;
+        const dy = e.clientY - n.y;
+        const d = Math.hypot(dx, dy) + 1;
+        n.vx += (dx / d) * 6;
+        n.vy += (dy / d) * 6;
+      }
+    });
+
+    document.querySelectorAll('.chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.chip').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        mode = btn.dataset.mode;
+      });
+    });
+
+    init();
+    frame();
+  </script>
 </body>
 </html>
