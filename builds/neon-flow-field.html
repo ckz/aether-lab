@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Neon Flow Field — Aether Lab</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a0f;
+    overflow: hidden;
+    font-family: 'Courier New', monospace;
+    color: #00ffcc;
+  }
+  canvas {
+    display: block;
+    cursor: crosshair;
+  }
+  .overlay {
+    position: fixed;
+    top: 20px;
+    left: 20px;
+    z-index: 10;
+    background: rgba(10, 10, 15, 0.85);
+    border: 1px solid #00ffcc44;
+    padding: 15px 20px;
+    border-radius: 4px;
+    backdrop-filter: blur(10px);
+    max-width: 320px;
+  }
+  .overlay h1 {
+    font-size: 16px;
+    margin-bottom: 8px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+  .overlay p {
+    font-size: 11px;
+    opacity: 0.7;
+    line-height: 1.5;
+    margin-bottom: 4px;
+  }
+  .overlay .controls {
+    margin-top: 10px;
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .overlay button {
+    background: #00ffcc22;
+    border: 1px solid #00ffcc66;
+    color: #00ffcc;
+    padding: 6px 12px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    border-radius: 2px;
+    transition: all 0.2s;
+  }
+  .overlay button:hover {
+    background: #00ffcc44;
+    box-shadow: 0 0 15px #00ffcc33;
+  }
+  .stats {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    font-size: 10px;
+    opacity: 0.5;
+    z-index: 10;
+    text-align: right;
+  }
+</style>
+</head>
+<body>
+<div class="overlay">
+  <h1>✦ Neon Flow Field</h1>
+  <p>Generative particle system with Perlin-noise flow.</p>
+  <p>Move mouse to attract particles.</p>
+  <div class="controls">
+    <button onclick="resetField()">Reset</button>
+    <button onclick="togglePause()">Pause</button>
+    <button onclick="cyclePalette()">Palette</button>
+    <button onclick="toggleTrails()">Trails</button>
+  </div>
+</div>
+<div class="stats" id="stats"></div>
+<canvas id="c"></canvas>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+let W, H;
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+const mouse = { x: W/2, y: H/2, active: false };
+canvas.addEventListener('mousemove', e => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+  mouse.active = true;
+});
+canvas.addEventListener('mouseleave', () => mouse.active = false);
+
+// Simplex-like noise (fast permutation table)
+const perm = new Uint8Array(512);
+for (let i = 0; i < 256; i++) perm[i] = i;
+for (let i = 255; i > 0; i--) {
+  const j = Math.floor(Math.random() * (i + 1));
+  [perm[i], perm[j]] = [perm[j], perm[i]];
+}
+for (let i = 0; i < 256; i++) perm[i + 256] = perm[i];
+
+function fade(t) { return t * t * t * (t * (t * 6 - 15) + 10); }
+function lerp(a, b, t) { return a + t * (b - a); }
+function grad(hash, x, y, z) {
+  const h = hash & 15;
+  const u = h < 8 ? x : y;
+  const v = h < 4 ? y : (h === 12 || h === 14 ? x : z);
+  return ((h & 1) === 0 ? u : -u) + ((h & 2) === 0 ? v : -v);
+}
+
+function noise3D(x, y, z) {
+  const X = Math.floor(x) & 255;
+  const Y = Math.floor(y) & 255;
+  const Z = Math.floor(z) & 255;
+  x -= Math.floor(x); y -= Math.floor(y); z -= Math.floor(z);
+  const u = fade(x), v = fade(y), w = fade(z);
+  const A = perm[X] + Y, AA = perm[A] + Z, AB = perm[A + 1] + Z;
+  const B = perm[X + 1] + Y, BA = perm[B] + Z, BB = perm[B + 1] + Z;
+  return lerp(
+    lerp(lerp(grad(perm[AA], x, y, z), grad(perm[BA], x-1, y, z), u),
+         lerp(grad(perm[AB], x, y-1, z), grad(perm[BB], x-1, y-1, z), u), v),
+    lerp(lerp(grad(perm[AA+1], x, y, z-1), grad(perm[BA+1], x-1, y, z-1), u),
+         lerp(grad(perm[AB+1], x, y-1, z-1), grad(perm[BB+1], x-1, y-1, z-1), u), v),
+    w
+  );
+}
+
+// Palettes
+const palettes = [
+  { name: 'Cyan Magenta', colors: ['#00ffcc', '#ff00ff', '#0066ff', '#ff0066'] },
+  { name: 'Gold Emerald', colors: ['#ffd700', '#00ff88', '#ff8c00', '#00ffcc'] },
+  { name: 'Plasma', colors: ['#ff006e', '#8338ec', '#3a86ff', '#ffbe0b'] },
+  { name: 'Arctic', colors: ['#a8dadc', '#457b9d', '#e63946', '#f1faee'] },
+  { name: 'Matrix', colors: ['#00ff00', '#003300', '#33ff33', '#ccffcc'] }
+];
+let currentPalette = 0;
+
+// Particles
+const PARTICLE_COUNT = 2000;
+let particles = [];
+class Particle {
+  constructor() {
+    this.reset();
+  }
+  reset() {
+    this.x = Math.random() * W;
+    this.y = Math.random() * H;
+    this.vx = 0;
+    this.vy = 0;
+    this.life = Math.random() * 200 + 100;
+    this.age = 0;
+    this.color = palettes[currentPalette].colors[Math.floor(Math.random() * 4)];
+    this.size = Math.random() * 1.5 + 0.5;
+  }
+  update(time) {
+    const scale = 0.003;
+    const angle = noise3D(this.x * scale, this.y * scale, time * 0.0003) * Math.PI * 4;
+    const fx = Math.cos(angle) * 0.8;
+    const fy = Math.sin(angle) * 0.8;
+
+    this.vx += fx * 0.1;
+    this.vy += fy * 0.1;
+
+    if (mouse.active) {
+      const dx = mouse.x - this.x;
+      const dy = mouse.y - this.y;
+      const dist = Math.sqrt(dx * dx + dy * dy) + 1;
+      const force = Math.min(50 / dist, 2);
+      this.vx += (dx / dist) * force * 0.15;
+      this.vy += (dy / dist) * force * 0.15;
+    }
+
+    this.vx *= 0.95;
+    this.vy *= 0.95;
+    this.x += this.vx;
+    this.y += this.vy;
+    this.age++;
+
+    if (this.x < 0 || this.x > W || this.y < 0 || this.y > H || this.age > this.life) {
+      this.reset();
+    }
+  }
+  draw(ctx) {
+    const alpha = Math.min(1, 1 - this.age / this.life);
+    ctx.fillStyle = this.color;
+    ctx.globalAlpha = alpha * 0.8;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+for (let i = 0; i < PARTICLE_COUNT; i++) particles.push(new Particle());
+
+let paused = false;
+let showTrails = true;
+let time = 0;
+
+function resetField() {
+  ctx.fillStyle = '#0a0a0f';
+  ctx.fillRect(0, 0, W, H);
+  particles.forEach(p => p.reset());
+}
+
+function togglePause() { paused = !paused; }
+function cyclePalette() {
+  currentPalette = (currentPalette + 1) % palettes.length;
+  particles.forEach(p => {
+    p.color = palettes[currentPalette].colors[Math.floor(Math.random() * 4)];
+  });
+}
+function toggleTrails() { showTrails = !showTrails; }
+
+// Initial fill
+ctx.fillStyle = '#0a0a0f';
+ctx.fillRect(0, 0, W, H);
+
+function animate() {
+  if (!paused) {
+    time++;
+    if (showTrails) {
+      ctx.fillStyle = 'rgba(10, 10, 15, 0.03)';
+      ctx.fillRect(0, 0, W, H);
+    } else {
+      ctx.fillStyle = '#0a0a0f';
+      ctx.fillRect(0, 0, W, H);
+    }
+    particles.forEach(p => {
+      p.update(time);
+      p.draw(ctx);
+    });
+  }
+  document.getElementById('stats').textContent =
+    `Palette: ${palettes[currentPalette].name} | Particles: ${PARTICLE_COUNT} | ${paused ? 'PAUSED' : 'LIVE'}`;
+  requestAnimationFrame(animate);
+}
+animate();
+</script>
+</body>
+</html>
