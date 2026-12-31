@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Liquid Metal — Generative Art</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #000;
+    overflow: hidden;
+    font-family: 'Courier New', monospace;
+    cursor: crosshair;
+  }
+  canvas {
+    display: block;
+    position: fixed;
+    top: 0; left: 0;
+  }
+  .overlay {
+    position: fixed;
+    top: 20px; left: 20px;
+    color: #666;
+    font-size: 11px;
+    letter-spacing: 2px;
+    z-index: 10;
+    pointer-events: none;
+    text-transform: uppercase;
+  }
+  .overlay h1 {
+    font-size: 14px;
+    color: #999;
+    margin-bottom: 6px;
+  }
+  .controls {
+    position: fixed;
+    bottom: 20px; right: 20px;
+    color: #555;
+    font-size: 10px;
+    letter-spacing: 1px;
+    z-index: 10;
+    pointer-events: none;
+    text-transform: uppercase;
+  }
+</style>
+</head>
+<body>
+<div class="overlay">
+  <h1>Liquid Metal</h1>
+  <div>Metaball simulation — move your cursor</div>
+</div>
+<div class="controls">
+  <div>1-4 palettes · click to pulse · space to freeze</div>
+</div>
+<canvas id="canvas"></canvas>
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+let W, H;
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+const palettes = {
+  mercury: {
+    bg: '#0a0a0f',
+    gradient: ['#c0c5ce', '#8a9199', '#5a6066', '#e8eaed', '#a8adb5'],
+    threshold: 1.0,
+    contrast: 1.2
+  },
+  aurora: {
+    bg: '#050510',
+    gradient: ['#00ffa3', '#00b4d8', '#7209b7', '#f72585', '#4cc9f0'],
+    threshold: 0.9,
+    contrast: 1.4
+  },
+  lava: {
+    bg: '#0f0500',
+    gradient: ['#ff4500', '#ff8c00', '#ffd700', '#ff6347', '#dc143c'],
+    threshold: 1.1,
+    contrast: 1.3
+  },
+  ocean: {
+    bg: '#000510',
+    gradient: ['#00bfff', '#1e90ff', '#00ced1', '#40e0d0', '#7fffd4'],
+    threshold: 1.0,
+    contrast: 1.3
+  }
+};
+
+let currentPalette = 'mercury';
+let palette = palettes[currentPalette];
+let gradientLUT = createGradientLUT(palette.gradient, 512);
+let frozen = false;
+
+const NUM_BLOBS = 18;
+const blobs = [];
+for (let i = 0; i < NUM_BLOBS; i++) {
+  blobs.push({
+    x: Math.random() * (W || window.innerWidth),
+    y: Math.random() * (H || window.innerHeight),
+    vx: (Math.random() - 0.5) * 1.2,
+    vy: (Math.random() - 0.5) * 1.2,
+    radius: 40 + Math.random() * 80,
+    phase: Math.random() * Math.PI * 2,
+    speed: 0.02 + Math.random() * 0.04
+  });
+}
+
+let mouse = { x: W / 2, y: H / 2, active: false };
+let pulse = 0;
+
+canvas.addEventListener('mousemove', (e) => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+  mouse.active = true;
+});
+
+canvas.addEventListener('click', () => {
+  pulse = 1.0;
+});
+
+canvas.addEventListener('mouseleave', () => {
+  mouse.active = false;
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === '1') { currentPalette = 'mercury'; palette = palettes.mercury; }
+  if (e.key === '2') { currentPalette = 'aurora'; palette = palettes.aurora; }
+  if (e.key === '3') { currentPalette = 'lava'; palette = palettes.lava; }
+  if (e.key === '4') { currentPalette = 'ocean'; palette = palettes.ocean; }
+  if (e.key === ' ') { frozen = !frozen; }
+});
+
+// Pre-compute gradient lookup
+function createGradientLUT(gradientColors, steps) {
+  const lut = [];
+  for (let i = 0; i < steps; i++) {
+    const t = i / (steps - 1);
+    const idx = t * (gradientColors.length - 1);
+    const lower = Math.floor(idx);
+    const upper = Math.min(lower + 1, gradientColors.length - 1);
+    const frac = idx - lower;
+    
+    const c1 = hexToRgb(gradientColors[lower]);
+    const c2 = hexToRgb(gradientColors[upper]);
+    
+    lut.push({
+      r: c1.r + (c2.r - c1.r) * frac,
+      g: c1.g + (c2.g - c1.g) * frac,
+      b: c1.b + (c2.b - c1.b) * frac
+    });
+  }
+  return lut;
+}
+
+function hexToRgb(hex) {
+  const m = hex.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+  return {
+    r: parseInt(m[1], 16),
+    g: parseInt(m[2], 16),
+    b: parseInt(m[3], 16)
+  };
+}
+
+const gradientLUT = createGradientLUT(palette.gradient, 512);
+
+let time = 0;
+const RESOLUTION = 6;
+
+function render() {
+  if (!frozen) {
+    time += 0.016;
+  }
+  
+  // Update blobs
+  for (const blob of blobs) {
+    if (!frozen) {
+      blob.phase += blob.speed;
+      blob.vx += Math.sin(blob.phase) * 0.05;
+      blob.vy += Math.cos(blob.phase * 1.3) * 0.05;
+      
+      // Damping
+      blob.vx *= 0.99;
+      blob.vy *= 0.99;
+      
+      // Speed limit
+      const speed = Math.sqrt(blob.vx ** 2 + blob.vy ** 2);
+      if (speed > 2) {
+        blob.vx = (blob.vx / speed) * 2;
+        blob.vy = (blob.vy / speed) * 2;
+      }
+      
+      blob.x += blob.vx;
+      blob.y += blob.vy;
+      
+      // Wrap around
+      if (blob.x < -100) blob.x = W + 100;
+      if (blob.x > W + 100) blob.x = -100;
+      if (blob.y < -100) blob.y = H + 100;
+      if (blob.y > H + 100) blob.y = -100;
+    }
+    
+    // Pulse from click
+    if (pulse > 0) {
+      blob.radius += (Math.sin(pulse * Math.PI) * 30);
+    }
+  }
+  
+  // Mouse attraction
+  if (mouse.active && !frozen) {
+    for (const blob of blobs) {
+      const dx = mouse.x - blob.x;
+      const dy = mouse.y - blob.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < 300) {
+        const force = (300 - dist) / 300 * 0.03;
+        blob.vx += (dx / dist) * force;
+        blob.vy += (dy / dist) * force;
+      }
+    }
+  }
+  
+  // Decay pulse
+  pulse *= 0.95;
+  
+  // Metaball field
+  const imageData = ctx.createImageData(W, H);
+  const data = imageData.data;
+  
+  const threshold = palette.threshold;
+  const contrast = palette.contrast;
+  
+  for (let y = 0; y < H; y += RESOLUTION) {
+    for (let x = 0; x < W; x += RESOLUTION) {
+      let sum = 0;
+      for (const blob of blobs) {
+        const dx = x - blob.x;
+        const dy = y - blob.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        sum += (blob.radius * blob.radius) / (dist * dist + 1);
+      }
+      
+      if (sum > threshold) {
+        let t = (sum - threshold) * contrast;
+        t = Math.max(0, Math.min(1, t));
+        
+        const lutIdx = Math.floor(t * (gradientLUT.length - 1));
+        const c = gradientLUT[lutIdx];
+        
+        // Fill RESOLUTION x RESOLUTION block
+        for (let dy = 0; dy < RESOLUTION && y + dy < H; dy++) {
+          for (let dx = 0; dx < RESOLUTION && x + dx < W; dx++) {
+            const idx = ((y + dy) * W + (x + dx)) * 4;
+            data[idx] = c.r;
+            data[idx + 1] = c.g;
+            data[idx + 2] = c.b;
+            data[idx + 3] = 255;
+          }
+        }
+      }
+    }
+  }
+  
+  ctx.putImageData(imageData, 0, 0);
+  
+  requestAnimationFrame(render);
+}
+
+render();
+</script>
+</body>
+</html>
