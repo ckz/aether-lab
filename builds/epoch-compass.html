@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Epoch Compass — Unix Time Explorer</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a0f;
+    font-family: 'Courier New', monospace;
+    color: #ccc;
+    min-height: 100vh;
+    padding: 40px;
+    overflow-x: hidden;
+  }
+  h1 {
+    font-size: 22px;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+    color: #888;
+  }
+  .subtitle {
+    font-size: 11px;
+    color: #555;
+    margin-bottom: 30px;
+    letter-spacing: 2px;
+  }
+  .compass {
+    position: relative;
+    width: 300px;
+    height: 300px;
+    margin: 0 auto 40px;
+  }
+  .compass-ring {
+    position: absolute;
+    border-radius: 50%;
+    border: 1px solid #1a1a25;
+    top: 0; left: 0; right: 0; bottom: 0;
+  }
+  .compass-ring:nth-child(2) {
+    top: 20px; left: 20px; right: 20px; bottom: 20px;
+    border-color: #222;
+  }
+  .compass-ring:nth-child(3) {
+    top: 50px; left: 50px; right: 50px; bottom: 50px;
+    border-color: #2a2a35;
+  }
+  .compass-needle {
+    position: absolute;
+    top: 50%; left: 50%;
+    width: 2px;
+    height: 130px;
+    background: linear-gradient(to top, transparent, #0af);
+    transform-origin: bottom center;
+    transform: translate(-50%, -100%) rotate(0deg);
+    transition: transform 1s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: 0 0 10px rgba(0, 170, 255, 0.5);
+  }
+  .compass-center {
+    position: absolute;
+    top: 50%; left: 50%;
+    width: 12px; height: 12px;
+    background: #0af;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    box-shadow: 0 0 20px rgba(0, 170, 255, 0.8);
+  }
+  .compass-label {
+    position: absolute;
+    font-size: 9px;
+    color: #555;
+    letter-spacing: 1px;
+  }
+  .compass-label.top { top: 10px; left: 50%; transform: translateX(-50%); color: #888; }
+  .compass-label.bottom { bottom: 10px; left: 50%; transform: translateX(-50%); }
+  .compass-label.left { left: 10px; top: 50%; transform: translateY(-50%); }
+  .compass-label.right { right: 10px; top: 50%; transform: translateY(-50%); }
+  .compass-tick {
+    position: absolute;
+    font-size: 8px;
+    color: #444;
+  }
+  .panel {
+    background: #111118;
+    border: 1px solid #1a1a25;
+    border-radius: 8px;
+    padding: 20px;
+    margin-bottom: 20px;
+  }
+  .panel h2 {
+    font-size: 13px;
+    color: #888;
+    letter-spacing: 2px;
+    margin-bottom: 12px;
+    text-transform: uppercase;
+  }
+  .epoch-display {
+    font-size: 36px;
+    color: #0af;
+    text-align: center;
+    padding: 20px;
+    letter-spacing: 3px;
+    text-shadow: 0 0 20px rgba(0, 170, 255, 0.3);
+  }
+  .epoch-sub {
+    text-align: center;
+    font-size: 11px;
+    color: #555;
+    margin-top: 4px;
+  }
+  .input-group {
+    display: flex;
+    gap: 10px;
+    margin-top: 12px;
+  }
+  input[type="text"], input[type="number"] {
+    flex: 1;
+    background: #0a0a0f;
+    border: 1px solid #1a1a25;
+    color: #ccc;
+    padding: 10px 12px;
+    border-radius: 4px;
+    font-family: 'Courier New', monospace;
+    font-size: 13px;
+  }
+  input:focus {
+    outline: none;
+    border-color: #0af;
+  }
+  button {
+    background: #0af;
+    color: #000;
+    border: none;
+    padding: 10px 16px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-family: 'Courier New', monospace;
+    font-size: 11px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  button:hover {
+    background: #0cf;
+  }
+  .timezones {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 10px;
+  }
+  .tz-card {
+    background: #0a0a0f;
+    border: 1px solid #1a1a25;
+    border-radius: 4px;
+    padding: 12px;
+    transition: all 0.3s;
+  }
+  .tz-card:hover {
+    border-color: #0af;
+  }
+  .tz-name {
+    font-size: 10px;
+    color: #666;
+    letter-spacing: 1px;
+    margin-bottom: 4px;
+  }
+  .tz-time {
+    font-size: 14px;
+    color: #ccc;
+  }
+  .tz-offset {
+    font-size: 9px;
+    color: #555;
+    margin-top: 2px;
+  }
+  .timeline {
+    position: relative;
+    height: 60px;
+    background: #0a0a0f;
+    border-radius: 4px;
+    margin-top: 12px;
+    overflow: hidden;
+  }
+  .timeline-marker {
+    position: absolute;
+    top: 0; bottom: 0;
+    width: 2px;
+    background: #0af;
+    box-shadow: 0 0 10px rgba(0, 170, 255, 0.8);
+    transition: left 0.5s;
+  }
+  .timeline-label {
+    position: absolute;
+    top: 4px;
+    font-size: 9px;
+    color: #888;
+    transform: translateX(-50%);
+  }
+  .human-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 10px;
+  }
+  .human-card {
+    background: #0a0a0f;
+    border: 1px solid #1a1a25;
+    border-radius: 4px;
+    padding: 10px;
+  }
+  .human-label {
+    font-size: 9px;
+    color: #666;
+    letter-spacing: 1px;
+    margin-bottom: 4px;
+  }
+  .human-value {
+    font-size: 12px;
+    color: #ccc;
+    word-break: break-all;
+  }
+  .presets {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+  }
+  .preset-btn {
+    background: #1a1a25;
+    color: #888;
+    border: 1px solid #222;
+    padding: 6px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 10px;
+    letter-spacing: 1px;
+  }
+  .preset-btn:hover {
+    background: #222;
+    color: #ccc;
+    border-color: #0af;
+  }
+  .converter-row {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin-top: 10px;
+  }
+  .arrow {
+    color: #555;
+    font-size: 18px;
+  }
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .stat-box {
+    background: #0a0a0f;
+    border: 1px solid #1a1a25;
+    border-radius: 4px;
+    padding: 12px;
+    text-align: center;
+  }
+  .stat-value {
+    font-size: 18px;
+    color: #0af;
+  }
+  .stat-label {
+    font-size: 9px;
+    color: #666;
+    letter-spacing: 1px;
+    margin-top: 4px;
+  }
+  .footer {
+    text-align: center;
+    font-size: 10px;
+    color: #444;
+    margin-top: 40px;
+    letter-spacing: 2px;
+  }
+</style>
+</head>
+<body>
+<h1>Epoch Compass</h1>
+<p class="subtitle">Unix timestamp explorer — navigate time</p>
+
+<div class="compass">
+  <div class="compass-ring"></div>
+  <div class="compass-ring"></div>
+  <div class="compass-ring"></div>
+  <div class="compass-needle" id="needle"></div>
+  <div class="compass-center"></div>
+  <div class="compass-label top">NOW</div>
+  <div class="compass-label bottom">PAST</div>
+  <div class="compass-label left">←</div>
+  <div class="compass-label right">→</div>
+</div>
+
+<div class="panel">
+  <h2>Current Epoch</h2>
+  <div class="epoch-display" id="epochDisplay">—</div>
+  <div class="epoch-sub" id="epochSub">seconds since 1970-01-01 00:00:00 UTC</div>
+  <div class="stats">
+    <div class="stat-box">
+      <div class="stat-value" id="statMillis">—</div>
+      <div class="stat-label">MILLIS</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-value" id="statMicros">—</div>
+      <div class="stat-label">MICROS</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-value" id="statNanos">—</div>
+      <div class="stat-label">NANOS</div>
+    </div>
+  </div>
+  <div class="presets">
+    <button class="preset-btn" onclick="goTo('now')">NOW</button>
+    <button class="preset-btn" onclick="goTo('unix0')">EPOCH 0</button>
+    <button class="preset-btn" onclick="goTo('y2k')">Y2K</button>
+    <button class="preset-btn" onclick="goTo('firstTweet')">1ST TWEET</button>
+    <button class="preset-btn" onclick="goTo('bitcoin')">BITCOIN</button>
+    <button class="preset-btn" onclick="goTo('iphone')">1ST iPHONE</button>
+    <button class="preset-btn" onclick="goTo('snowden')">SNOWDEN</button>
+    <button class="preset-btn" onclick="goTo('chatgpt')">CHATGPT</button>
+    <button class="preset-btn" onclick="goTo('random')">RANDOM</button>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>Convert / Explore</h2>
+  <div class="converter-row">
+    <input type="text" id="epochInput" placeholder="Enter epoch (seconds or ms)...">
+    <button onclick="convertInput()">→</button>
+  </div>
+  <div class="converter-row" style="margin-top: 8px;">
+    <input type="text" id="dateInput" placeholder="Enter date (YYYY-MM-DD HH:MM:SS)...">
+    <button onclick="convertDate()">→</button>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>Human Time</h2>
+  <div class="human-grid" id="humanGrid"></div>
+</div>
+
+<div class="panel">
+  <h2>World Clocks</h2>
+  <div class="timezones" id="timezoneGrid"></div>
+</div>
+
+<div class="panel">
+  <h2>Timeline Position</h2>
+  <div class="timeline">
+    <div class="timeline-marker" id="timelineMarker"></div>
+    <div class="timeline-label" style="left: 0%;">1970</div>
+    <div class="timeline-label" style="left: 25%;">1990</div>
+    <div class="timeline-label" style="left: 50%;">2010</div>
+    <div class="timeline-label" style="left: 75%;">2030</div>
+    <div class="timeline-label" style="left: 100%;">2050</div>
+  </div>
+  <div style="text-align: center; font-size: 10px; color: #555; margin-top: 8px;" id="timelineYear">—</div>
+</div>
+
+<div class="footer">AETHER LAB — curiosity drop</div>
+
+<script>
+const PRESETS = {
+  unix0: { epoch: 0, label: 'Unix Epoch 0 — 1970-01-01 00:00:00 UTC' },
+  y2k: { epoch: 946684800, label: 'Y2K — 2000-01-01 00:00:00 UTC' },
+  firstTweet: { epoch: 1203847960, label: 'First Tweet — 2008-03-21 02:38:40 UTC' },
+  bitcoin: { epoch: 1231006505, label: 'Bitcoin Genesis — 2009-01-03 18:15:05 UTC' },
+  iphone: { epoch: 1192577640, label: 'First iPhone — 2007-06-29 00:00:00 UTC' },
+  snowden: { epoch: 1370048400, label: 'Snowden Leaks — 2013-06-05 21:00:00 UTC' },
+  chatgpt: { epoch: 1672531200, label: 'ChatGPT Launch — 2022-12-31 00:00:00 UTC' },
+};
+
+const TIMEZONES = [
+  { name: 'NYC', zone: 'America/New_York', city: 'New York' },
+  { name: 'LDN', zone: 'Europe/London', city: 'London' },
+  { name: 'TKY', zone: 'Asia/Tokyo', city: 'Tokyo' },
+  { name: 'SFO', zone: 'America/Los_Angeles', city: 'San Francisco' },
+  { name: 'SYD', zone: 'Australia/Sydney', city: 'Sydney' },
+  { name: 'BER', zone: 'Europe/Berlin', city: 'Berlin' },
+  { name: 'DXB', zone: 'Asia/Dubai', city: 'Dubai' },
+  { name: 'SGP', zone: 'Asia/Singapore', city: 'Singapore' },
+  { name: 'SAO', zone: 'America/Sao_Paulo', city: 'São Paulo' },
+  { name: 'BOM', zone: 'Asia/Kolkata', city: 'Mumbai' },
+  { name: 'REY', zone: 'Atlantic/Reykjavik', city: 'Reykjavik' },
+  { name: 'HNL', zone: 'Pacific/Honolulu', city: 'Honolulu' },
+];
+
+let currentEpoch = Date.now() / 1000;
+
+function pad(n, len = 2) {
+  return String(Math.floor(n)).padStart(len, '0');
+}
+
+function formatDate(epoch) {
+  const d = new Date(epoch * 1000);
+  const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  return `${days[d.getDay()]}, ${months[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+}
+
+function formatTime(epoch, timezone) {
+  try {
+    return new Date(epoch * 1000).toLocaleTimeString('en-US', {
+      timeZone: timezone,
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    });
+  } catch {
+    return '—';
+  }
+}
+
+function getOffset(epoch, timezone) {
+  try {
+    const d = new Date(epoch * 1000);
+    const utc = d.toLocaleString('en-US', { timeZone: 'UTC' });
+    const local = d.toLocaleString('en-US', { timeZone: timezone });
+    const diff = (new Date(local) - new Date(utc)) / 3600000;
+    return (diff >= 0 ? '+' : '') + diff.toFixed(1) + 'h';
+  } catch {
+    return '';
+  }
+}
+
+function updateAll() {
+  const now = Date.now() / 1000;
+  const delta = now - currentEpoch;
+  
+  document.getElementById('epochDisplay').textContent = Math.floor(currentEpoch);
+  document.getElementById('epochSub').textContent = formatDate(currentEpoch) + ' — seconds since epoch';
+  
+  document.getElementById('statMillis').textContent = Math.floor(currentEpoch * 1000);
+  document.getElementById('statMicros').textContent = Math.floor(currentEpoch * 1e6).toLocaleString();
+  document.getElementById('statNanos').textContent = Math.floor(currentEpoch * 1e9).toLocaleString();
+  
+  // Human forms
+  const humanData = [
+    { label: 'ISO 8601', value: new Date(currentEpoch * 1000).toISOString() },
+    { label: 'RFC 2822', value: new Date(currentEpoch * 1000).toUTCString() },
+    { label: 'RELATIVE', value: formatRelative(currentEpoch) },
+    { label: 'WEEKDAY', value: ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][new Date(currentEpoch * 1000).getDay()] },
+    { label: 'DAY OF YEAR', value: getDayOfYear(currentEpoch) + ' / 365/366' },
+    { label: 'WEEK NUMBER', value: getWeekNumber(currentEpoch) },
+    { label: 'LEAP YEAR', value: isLeapYear(new Date(currentEpoch * 1000).getFullYear()) ? 'Yes' : 'No' },
+    { label: 'UNIX WEEK', value: 'Week ' + Math.floor(currentEpoch / (7 * 24 * 3600)) },
+    { label: 'JULIAN DAY', value: getJulianDay(currentEpoch).toFixed(1) },
+    { label: 'HEURE', value: new Date(currentEpoch * 1000).toLocaleTimeString('fr-FR') },
+  ];
+  
+  const grid = document.getElementById('humanGrid');
+  grid.innerHTML = humanData.map(h => `
+    <div class="human-card">
+      <div class="human-label">${h.label}</div>
+      <div class="human-value">${h.value}</div>
+    </div>
+  `).join('');
+  
+  // Timezones
+  const tzGrid = document.getElementById('timezoneGrid');
+  tzGrid.innerHTML = TIMEZONES.map(tz => {
+    const isDay = isDaytime(currentEpoch, tz.zone);
+    const color = isDay ? '#0af' : '#f0a';
+    return `
+      <div class="tz-card" style="border-color: ${color}33;">
+        <div class="tz-name">${tz.city} / ${tz.name}</div>
+        <div class="tz-time" style="color: ${color}">${formatTime(currentEpoch, tz.zone)}</div>
+        <div class="tz-offset">UTC${getOffset(currentEpoch, tz.zone)}</div>
+      </div>
+    `;
+  }).join('');
+  
+  // Timeline
+  const epochStart = 0;
+  const epochEnd = 20500101000000 / 1000;
+  const pct = Math.max(0, Math.min(100, ((currentEpoch - epochStart) / (epochEnd - epochStart)) * 100));
+  document.getElementById('timelineMarker').style.left = pct + '%';
+  document.getElementById('timelineYear').textContent = new Date(currentEpoch * 1000).getFullYear();
+  
+  // Compass
+  const dayProgress = (currentEpoch % 86400) / 86400;
+  const needleAngle = dayProgress * 360;
+  document.getElementById('needle').style.transform = `translate(-50%, -100%) rotate(${needleAngle}deg)`;
+}
+
+function formatRelative(epoch) {
+  const diff = Date.now() / 1000 - epoch;
+  if (Math.abs(diff) < 60) return 'just now';
+  if (Math.abs(diff) < 3600) return Math.floor(Math.abs(diff) / 60) + ' min ' + (diff < 0 ? 'ahead' : 'ago');
+  if (Math.abs(diff) < 86400) return Math.floor(Math.abs(diff) / 3600) + ' hr ' + (diff < 0 ? 'ahead' : 'ago');
+  if (Math.abs(diff) < 31536000) return Math.floor(Math.abs(diff) / 86400) + ' days ' + (diff < 0 ? 'ahead' : 'ago');
+  return Math.floor(Math.abs(diff) / 31536000) + ' years ' + (diff < 0 ? 'ahead' : 'ago');
+}
+
+function getDayOfYear(epoch) {
+  const start = new Date(new Date(epoch * 1000).getFullYear(), 0, 0);
+  const diff = new Date(epoch * 1000) - start;
+  return Math.floor(diff / 86400000);
+}
+
+function getWeekNumber(epoch) {
+  const d = new Date(epoch * 1000);
+  const onejan = new Date(d.getFullYear(), 0, 1);
+  return Math.ceil((((d - onejan) / 86400000) + onejan.getDay() + 1) / 7);
+}
+
+function isLeapYear(year) {
+  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+}
+
+function getJulianDay(epoch) {
+  const d = new Date(epoch * 1000);
+  return d.getTime() / 86400000 + 2440587.5;
+}
+
+function isDaytime(epoch, tz) {
+  const h = parseInt(new Date(epoch * 1000).toLocaleTimeString('en-US', { timeZone: tz, hour: '2-digit', hour12: false }));
+  return h >= 6 && h < 20;
+}
+
+function goTo(preset) {
+  if (preset === 'now') {
+    currentEpoch = Date.now() / 1000;
+  } else if (preset === 'random') {
+    const keys = Object.keys(PRESETS);
+    const randomKey = keys[Math.floor(Math.random() * keys.length)];
+    currentEpoch = PRESETS[randomKey].epoch + (Math.random() - 0.5) * 86400 * 30;
+  } else if (PRESETS[preset]) {
+    currentEpoch = PRESETS[preset].epoch;
+  }
+  updateAll();
+}
+
+function convertInput() {
+  const val = document.getElementById('epochInput').value.trim();
+  if (!val) return;
+  const num = parseFloat(val);
+  if (isNaN(num)) return;
+  currentEpoch = num > 1e12 ? num / 1000 : num;
+  updateAll();
+}
+
+function convertDate() {
+  const val = document.getElementById('dateInput').value.trim();
+  if (!val) return;
+  const d = new Date(val);
+  if (isNaN(d.getTime())) return;
+  currentEpoch = d.getTime() / 1000;
+  updateAll();
+}
+
+document.getElementById('epochInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') convertInput();
+});
+document.getElementById('dateInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') convertDate();
+});
+
+// Live clock
+setInterval(() => {
+  currentEpoch = Date.now() / 1000;
+  updateAll();
+}, 100);
+
+updateAll();
+</script>
+</body>
+</html>
