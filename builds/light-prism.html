@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Light Prism — Aether Lab</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a0f;
+    font-family: 'Courier New', monospace;
+    color: #ccc;
+    overflow: hidden;
+  }
+  canvas { display: block; }
+  .panel {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    background: rgba(10, 10, 15, 0.9);
+    border: 1px solid #1a1a25;
+    border-radius: 8px;
+    padding: 20px;
+    font-size: 12px;
+    min-width: 220px;
+    z-index: 10;
+  }
+  .panel h2 {
+    font-size: 14px;
+    color: #fff;
+    letter-spacing: 2px;
+    margin-bottom: 12px;
+  }
+  .panel label {
+    display: block;
+    margin-bottom: 4px;
+    color: #888;
+  }
+  .panel input[type="range"] {
+    width: 100%;
+    margin-bottom: 12px;
+    accent-color: #7b68ee;
+  }
+  .panel button {
+    background: #1a1a25;
+    color: #fff;
+    border: 1px solid #333;
+    padding: 6px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 11px;
+    margin: 2px;
+    letter-spacing: 1px;
+  }
+  .panel button:hover {
+    background: #2a2a35;
+    border-color: #7b68ee;
+  }
+  .panel .value {
+    color: #7b68ee;
+    font-weight: bold;
+  }
+  .instructions {
+    position: fixed;
+    bottom: 20px;
+    left: 20px;
+    background: rgba(10, 10, 15, 0.85);
+    border: 1px solid #1a1a25;
+    border-radius: 8px;
+    padding: 14px 18px;
+    font-size: 11px;
+    color: #666;
+    line-height: 1.7;
+    z-index: 10;
+  }
+  .instructions span { color: #7b68ee; }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div class="panel">
+  <h2>⚙ LIGHT PRISM</h2>
+  <label>Refractive Index: <span class="value" id="riValue">1.50</span></label>
+  <input type="range" id="refractiveIndex" min="1.0" max="2.5" step="0.01" value="1.5">
+  <label>Dispersion: <span class="value" id="dispValue">0.04</span></label>
+  <input type="range" id="dispersion" min="0" max="0.15" step="0.005" value="0.04">
+  <label>Beam Intensity: <span class="value" id="intValue">1.00</span></label>
+  <input type="range" id="intensity" min="0.1" max="2" step="0.05" value="1">
+  <button id="addTriangle">+ Triangle</button>
+  <button id="addSquare">+ Square</button>
+  <button id="addHex">+ Hexagon</button>
+  <button id="clearPrisms">Clear</button>
+  <button id="toggleLight">Toggle Light</button>
+</div>
+<div class="instructions">
+  <span>DRAG</span> prism to move • <span>SCROLL</span> on prism to rotate • <span>DRAG EDGE</span> to reshape<br>
+  <span>1-4</span> switch palettes • <span>SPACE</span> pause ray tracing • <span>C</span> clear
+</div>
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+let W, H;
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// Palette system
+const palettes = [
+  { name: 'Prismatic', wavelengths: [380, 420, 460, 500, 540, 580, 620, 660, 700] },
+  { name: 'Infrared', wavelengths: [700, 720, 740, 760, 780, 800, 820, 840, 860] },
+  { name: 'Ultraviolet', wavelengths: [300, 320, 340, 360, 380, 400, 420, 440, 460] },
+  { name: 'Cosmic', wavelengths: [380, 440, 480, 520, 580, 640, 680, 720, 780] }
+];
+let currentPalette = 0;
+
+function wavelengthToRGB(wavelength) {
+  let r, g, b;
+  if (wavelength >= 380 && wavelength <= 440) {
+    r = -(wavelength - 440) / (440 - 380);
+    g = 0; b = 1;
+  } else if (wavelength <= 490) {
+    r = 0; g = (wavelength - 440) / (490 - 440); b = 1;
+  } else if (wavelength <= 510) {
+    r = 0; g = 1; b = -(wavelength - 510) / (510 - 490);
+  } else if (wavelength <= 580) {
+    r = (wavelength - 510) / (580 - 510); g = 1; b = 0;
+  } else if (wavelength <= 645) {
+    r = 1; g = -(wavelength - 645) / (645 - 580); b = 0;
+  } else {
+    r = 1; g = 0; b = 0;
+  }
+  // Intensity falloff at edges
+  let factor = 1;
+  if (wavelength >= 380 && wavelength <= 420) factor = 0.3 + 0.7 * (wavelength - 380) / (420 - 380);
+  else if (wavelength >= 700 && wavelength <= 780) factor = 0.3 + 0.7 * (780 - wavelength) / (780 - 700);
+  r = Math.round(255 * r * factor);
+  g = Math.round(255 * g * factor);
+  b = Math.round(255 * b * factor);
+  return `rgb(${r},${g},${b})`;
+}
+
+// Prism class
+class Prism {
+  constructor(cx, cy, radius, sides) {
+    this.cx = cx;
+    this.cy = cy;
+    this.radius = radius;
+    this.sides = sides;
+    this.rotation = Math.random() * Math.PI * 2;
+    this.vertices = [];
+    this.updateVertices();
+    this.dragging = false;
+    this.rotating = false;
+  }
+  
+  updateVertices() {
+    this.vertices = [];
+    for (let i = 0; i < this.sides; i++) {
+      const angle = this.rotation + (i / this.sides) * Math.PI * 2;
+      this.vertices.push({
+        x: this.cx + Math.cos(angle) * this.radius,
+        y: this.cy + Math.sin(angle) * this.radius
+      });
+    }
+  }
+  
+  draw(ctx) {
+    // Glass fill
+    ctx.beginPath();
+    ctx.moveTo(this.vertices[0].x, this.vertices[0].y);
+    for (let i = 1; i < this.vertices.length; i++) {
+      ctx.lineTo(this.vertices[i].x, this.vertices[i].y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(100, 150, 255, 0.06)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(180, 200, 255, 0.5)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    
+    // Vertex dots
+    for (let v of this.vertices) {
+      ctx.beginPath();
+      ctx.arc(v.x, v.y, 4, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(180, 200, 255, 0.8)';
+      ctx.fill();
+    }
+    
+    // Center
+    ctx.beginPath();
+    ctx.arc(this.cx, this.cy, 3, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+    ctx.fill();
+  }
+  
+  contains(px, py) {
+    // Check vertices first (for dragging)
+    for (let v of this.vertices) {
+      if (Math.hypot(px - v.x, py - v.y) < 15) return true;
+    }
+    // Check inside polygon
+    let inside = false;
+    const vs = this.vertices;
+    for (let i = 0, j = vs.length - 1; i < vs.length; j = i++) {
+      if ((vs[i].y > py) !== (vs[j].y > py) &&
+          px < (vs[j].x - vs[i].x) * (py - vs[i].y) / (vs[j].y - vs[i].y) + vs[i].x) {
+        inside = !inside;
+      }
+    }
+    return inside;
+  }
+}
+
+// Ray tracing
+function traceRay(startX, startY, dirX, dirY, wavelength, intensity, prisms, depth) {
+  if (depth > 12 || intensity < 0.005) return [];
+  
+  const ri = parseFloat(document.getElementById('refractiveIndex').value);
+  const dispersion = parseFloat(document.getElementById('dispersion').value);
+  const baseIntensity = parseFloat(document.getElementById('intensity').value);
+  
+  intensity *= baseIntensity;
+  
+  // Step along ray until hit
+  const stepSize = 4;
+  let x = startX, y = startY;
+  let hit = null;
+  let maxDist = 2000;
+  let steps = 0;
+  
+  while (steps < maxDist) {
+    for (let prism of prisms) {
+      if (pointInPolygon(x, y, prism.vertices)) {
+        hit = prism;
+        break;
+      }
+    }
+    if (hit) break;
+    x += dirX * stepSize;
+    y += dirY * stepSize;
+    steps++;
+  }
+  
+  const segments = [];
+  
+  if (hit) {
+    // Segment from start to hit point
+    segments.push({
+      x1: startX, y1: startY,
+      x2: x, y2: y,
+      wavelength, intensity
+    });
+    
+    // Find entry edge
+    const edgeResult = findExitEdge(x, y, dirX, dirY, hit);
+    const exitX = edgeResult.x;
+    const exitY = edgeResult.y;
+    const edge = edgeResult.edge;
+    
+    // Refract and disperse
+    const n1 = 1.0; // air
+    const n2 = ri + (wavelength - 550) * dispersion * 0.01;
+    
+    // Normal (pointing outward)
+    let nx = edge.nx;
+    let ny = edge.ny;
+    
+    // Incident direction
+    const idotn = dirX * nx + dirY * ny;
+    
+    // Check if entering or exiting
+    const entering = idotn < 0;
+    const n_in = entering ? n1 : n2;
+    const n_out = entering ? n2 : n1;
+    
+    if (entering) {
+      nx = -nx; ny = -ny; // normal should point toward incoming ray
+    }
+    
+    const eta = n_in / n_out;
+    const cosI = Math.abs(idotn);
+    const sinT2 = eta * eta * (1 - cosI * cosI);
+    
+    if (sinT2 > 1.0) {
+      // Total internal reflection
+      const rx = dirX - 2 * idotn * (entering ? -nx : nx);
+      const ry = dirY - 2 * idotn * (entering ? -ny : ny);
+      const reflected = traceRay(exitX, exitY, rx, ry, wavelength, intensity * 0.92, prisms, depth + 1);
+      segments.push(...reflected);
+    } else {
+      const cosT = Math.sqrt(1 - sinT2);
+      const tx = eta * dirX - (eta * cosI + cosT) * (entering ? nx : -nx);
+      const ty = eta * dirY - (eta * cosI + cosT) * (entering ? ny : -ny);
+      const refracted = traceRay(exitX, exitY, tx, ty, wavelength, intensity * 0.94, prisms, depth + 1);
+      segments.push(...refracted);
+    }
+  } else {
+    // Ray exits scene
+    segments.push({
+      x1: startX, y1: startY,
+      x2: x, y2: y,
+      wavelength, intensity
+    });
+  }
+  
+  return segments;
+}
+
+function pointInPolygon(x, y, vertices) {
+  let inside = false;
+  for (let i = 0, j = vertices.length - 1; i < vertices.length; j = i++) {
+    if ((vertices[i].y > y) !== (vertices[j].y > y) &&
+        x < (vertices[j].x - vertices[i].x) * (y - vertices[i].y) / (vertices[j].y - vertices[i].y) + vertices[i].x) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function findExitEdge(x, y, dirX, dirY, prism) {
+  // Ray marches to find exit point
+  const stepSize = 3;
+  let px = x, py = y;
+  let prevInside = true;
+  let exitX = x, exitY = y;
+  let edge = { nx: 0, ny: -1 };
+  
+  for (let s = 0; s < 300; s++) {
+    px += dirX * stepSize;
+    py += dirY * stepSize;
+    const inside = pointInPolygon(px, py, prism.vertices);
+    
+    if (prevInside && !inside) {
+      // Just exited — px,py is outside, prev was inside
+      // Interpolate back
+      exitX = px - dirX * stepSize;
+      exitY = py - dirY * stepSize;
+      break;
+    }
+    prevInside = inside;
+    exitX = px; exitY = py;
+  }
+  
+  // Compute edge normal
+  let minDist = Infinity;
+  const vs = prism.vertices;
+  for (let i = 0, j = vs.length - 1; i < vs.length; j = i++) {
+    const ex = vs[i].x, ey = vs[i].y;
+    const fx = vs[j].x, fy = vs[j].y;
+    const len = Math.hypot(ex - fx, ey - fy);
+    if (len < 0.001) continue;
+    // Distance from exit point to edge
+    const dist = Math.abs((ey - fy) * exitX - (ex - fx) * exitY + ex * fy - ey * fx) / len;
+    if (dist < minDist) {
+      minDist = dist;
+      // Edge normal
+      edge.nx = (ey - fy) / len;
+      edge.ny = (ex - fx) / len;
+      // Ensure normal points outward
+      const midX = (ex + fx) / 2;
+      const midY = (ey + fy) / 2;
+      const outsideX = midX + edge.nx * 10;
+      const outsideY = midY + edge.ny * 10;
+      if (pointInPolygon(outsideX, outsideY, vs)) {
+        edge.nx = -edge.nx;
+        edge.ny = -edge.ny;
+      }
+    }
+  }
+  
+  return { x: exitX, y: exitY, edge };
+}
+
+// State
+let prisms = [];
+let dragging = null;
+let rotateTarget = null;
+let mouseX = 0, mouseY = 0;
+let paused = false;
+let lightOn = true;
+
+// Add initial prism
+prisms.push(new Prism(W * 0.5, H * 0.5, 80, 3));
+
+// Add more shapes button handlers
+document.getElementById('addTriangle').onclick = () => {
+  prisms.push(new Prism(200 + Math.random() * (W - 400), 200 + Math.random() * (H - 400), 50 + Math.random() * 60, 3));
+};
+document.getElementById('addSquare').onclick = () => {
+  prisms.push(new Prism(200 + Math.random() * (W - 400), 200 + Math.random() * (H - 400), 50 + Math.random() * 60, 4));
+};
+document.getElementById('addHex').onclick = () => {
+  prisms.push(new Prism(200 + Math.random() * (W - 400), 200 + Math.random() * (H - 400), 50 + Math.random() * 60, 6));
+};
+document.getElementById('clearPrisms').onclick = () => { prisms = []; };
+document.getElementById('toggleLight').onclick = () => { lightOn = !lightOn; };
+
+// Controls
+document.getElementById('refractiveIndex').oninput = (e) => {
+  document.getElementById('riValue').textContent = parseFloat(e.target.value).toFixed(2);
+};
+document.getElementById('dispersion').oninput = (e) => {
+  document.getElementById('dispValue').textContent = parseFloat(e.target.value).toFixed(3);
+};
+document.getElementById('intensity').oninput = (e) => {
+  document.getElementById('intValue').textContent = parseFloat(e.target.value).toFixed(2);
+};
+
+// Mouse
+canvas.addEventListener('mousedown', (e) => {
+  mouseX = e.clientX; mouseY = e.clientY;
+  // Check if clicking vertex for rotation
+  for (let prism of prisms) {
+    for (let v of prism.vertices) {
+      if (Math.hypot(e.clientX - v.x, e.clientY - v.y) < 15) {
+        rotateTarget = prism;
+        return;
+      }
+    }
+  }
+  // Check if dragging prism
+  for (let prism of prisms) {
+    if (prism.contains(e.clientX, e.clientY)) {
+      dragging = prism;
+      return;
+    }
+  }
+});
+
+canvas.addEventListener('mousemove', (e) => {
+  mouseX = e.clientX; mouseY = e.clientY;
+  if (dragging) {
+    dragging.cx = e.clientX;
+    dragging.cy = e.clientY;
+    dragging.updateVertices();
+  }
+  if (rotateTarget) {
+    const dx = e.clientX - rotateTarget.cx;
+    const dy = e.clientY - rotateTarget.cy;
+    rotateTarget.rotation = Math.atan2(dy, dx) + Math.PI / 2;
+    rotateTarget.updateVertices();
+  }
+});
+
+canvas.addEventListener('mouseup', () => {
+  dragging = null;
+  rotateTarget = null;
+});
+
+canvas.addEventListener('wheel', (e) => {
+  for (let prism of prisms) {
+    for (let v of prism.vertices) {
+      if (Math.hypot(e.clientX - v.x, e.clientY - v.y) < 20) {
+        prism.rotation += e.deltaY * 0.005;
+        prism.updateVertices();
+        e.preventDefault();
+        return;
+      }
+    }
+  }
+});
+
+// Keyboard
+document.addEventListener('keydown', (e) => {
+  if (e.key === ' ') { paused = !paused; e.preventDefault(); }
+  if (e.key === 'c' || e.key === 'C') { prisms = []; }
+  const num = parseInt(e.key);
+  if (num >= 1 && num <= 4) {
+    currentPalette = num - 1;
+  }
+});
+
+// Render loop
+function render() {
+  ctx.fillStyle = '#0a0a0f';
+  ctx.fillRect(0, 0, W, H);
+  
+  // Subtle grid
+  ctx.strokeStyle = 'rgba(255,255,255,0.015)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < W; x += 40) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+  }
+  for (let y = 0; y < H; y += 40) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+  
+  if (lightOn) {
+    const wavelengths = palettes[currentPalette].wavelengths;
+    const allSegments = [];
+    
+    for (let wl of wavelengths) {
+      const dirX = 1;
+      const dirY = 0;
+      const segments = traceRay(0, H * 0.5, dirX, dirY, wl, 1.0, prisms, 0);
+      allSegments.push(...segments);
+    }
+    
+    // Draw rays
+    for (let seg of allSegments) {
+      const color = wavelengthToRGB(seg.wavelength);
+      ctx.beginPath();
+      ctx.moveTo(seg.x1, seg.y1);
+      ctx.lineTo(seg.x2, seg.y2);
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = Math.min(1, seg.intensity * 0.85);
+      ctx.lineWidth = Math.max(0.5, seg.intensity * 3);
+      ctx.stroke();
+      
+      // Glow
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = Math.min(1, seg.intensity * 0.3);
+      ctx.lineWidth = Math.max(1, seg.intensity * 10);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+  
+  // Draw prisms
+  for (let prism of prisms) {
+    prism.draw(ctx);
+  }
+  
+  requestAnimationFrame(render);
+}
+
+render();
+</script>
+</body>
+</html>
